@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ReferenceWithBrief } from '@/components/reference-with-brief';
+import { BotonBiblioteca } from '@/components/ad-library-picker';
 import { createClient } from '@/lib/supabase/client';
 import { buildIdeaPack, createIdea, looksLikeUrl, nextIdeaCode } from '@/lib/workspace-client';
+import { armarPickedAd, type AdEntry } from '@/lib/ad-library';
 import { Icon } from './ui/icons';
 
-type FormState = { title: string; type: 'Orgánico' | 'Pauta'; category: string; objective: string; description: string; camera: string; talent: string; edit: string; reference: string };
-const empty: FormState = { title: '', type: 'Orgánico', category: '', objective: '', description: '', camera: '', talent: '', edit: '', reference: '' };
+type FormState = { title: string; type: 'Orgánico' | 'Pauta'; category: string; objective: string; description: string; camera: string; talent: string; edit: string; reference: string; adId: string; adName: string };
+const empty: FormState = { title: '', type: 'Orgánico', category: '', objective: '', description: '', camera: '', talent: '', edit: '', reference: '', adId: '', adName: '' };
 
 /**
  * Guided capture. Two things were added after the audit: the piece gets its
@@ -66,6 +68,11 @@ export function NewIdeaForm({ projectSlug }: { projectSlug: string }) {
       talentBrief: form.talent.trim() || generated.talent,
       editBrief: form.edit.trim() || generated.edit,
       script: generated.script,
+      // El puntero al anuncio, si la pieza se creó eligiendo uno de la
+      // biblioteca. Es lo que hace que la ficha se LEA por relación en vez de
+      // copiar el copy del anuncio: 13 piezas que copien hoy el texto de un
+      // anuncio quedan desincronizadas la semana que ese anuncio se corrija.
+      adId: form.adId.trim() || null,
     });
     if (error || !id) { setSaving(false); avisar(error ?? 'No se guardó la idea.'); return; }
     router.push(`/${projectSlug}/ideas/${id}`);
@@ -82,6 +89,35 @@ export function NewIdeaForm({ projectSlug }: { projectSlug: string }) {
     window.setTimeout(() => {
       document.getElementById('aviso-crear')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 40);
+  }
+
+  /**
+   * Qué pasa cuando se elige un anuncio de la biblioteca.
+   *
+   * Rellena la referencia y, SOLO si estaban vacíos, propone título y objetivo.
+   * Nunca pisa un campo que la persona ya escribió: elegir un anuncio no borra
+   * el trabajo previo, y un campo que se vacía solo al hacer clic es un campo
+   * en el que nadie confiaría. La regla vive en `ad-library.ts` y está probada
+   * ahí; esto es solo el cableado al formulario.
+   */
+  function elegirAnuncio(ad: AdEntry) {
+    const pick = armarPickedAd(ad, {
+      title: form.title,
+      objective: form.objective,
+      reference: form.reference,
+    });
+    setForm((current) => ({
+      ...current,
+      reference: pick.referenceUrl,
+      title: pick.suggestedTitle || current.title,
+      objective: pick.suggestedObjective || current.objective,
+      adId: pick.adId,
+      adName: ad.name,
+    }));
+    // Se dice qué pasó en la misma línea donde va a caer la referencia, no solo
+    // en la línea de tiempo: quien elige tiene que ver el efecto en el campo,
+    // no tener que deducirlo.
+    avisar(`Referencia tomada del anuncio «${ad.name}». Revisa la previsualización y ajusta el brief si hace falta.`);
   }
 
   return <form onSubmit={submit} className="mt-10 space-y-6">
@@ -110,6 +146,36 @@ export function NewIdeaForm({ projectSlug }: { projectSlug: string }) {
     <div>
       <Field label="REFERENCIA VISUAL (INSTAGRAM, TIKTOK, YOUTUBE O FACEBOOK)" value={form.reference} onChange={(value) => update('reference', value)} placeholder="Pega un enlace: la previsualización aparece abajo" />
       {!referenceValid && <p role="alert" className="mt-2 border border-blanco-20 bg-blanco-05 p-2 font-mono text-[10px] text-blanco">Ese texto no parece un enlace válido. Debe empezar por https://</p>}
+
+      {/* La biblioteca SOLO para pauta, y solo aparece cuando es pauta.
+          El motivo está en `ad-library.ts`: una pauta nace de un anuncio que ya
+          funcionó, mientras que el orgánico nace de una referencia suelta. Poner
+          el botón en los dos casos sería ofrecer un catálogo de anuncios para
+          elegir contenido orgánico, que no es lo que hay.
+
+          Y está DEBAJO del campo, no lo sustituye: pegar el link a mano
+          sigue siendo la vía, y quien ya tiene el anuncio delante no necesita
+          un catálogo de 40 entradas para encontrarlo. */}
+      {contentType === 'paid' && (
+        <div className="mt-3">
+          <BotonBiblioteca
+            projectSlug={projectSlug}
+            onElegir={elegirAnuncio}
+          />
+          {form.adId && (
+            <p className="mt-2 flex items-start gap-2 border-l-2 border-l-fucsia bg-blanco-05 px-3 py-2 font-mono text-[10px] leading-5 text-blanco-70">
+              <span className="text-fucsia">▸</span>
+              <span>
+                PARTE DE «{form.adName}». La referencia se rellenó con el link del anuncio; puedes cambiarlo y sigue siendo válido.
+                {' '}
+                <button type="button" onClick={() => setForm((c) => ({ ...c, adId: '', adName: '' }))} className="underline hover:text-blanco">
+                  quitar
+                </button>
+              </span>
+            </p>
+          )}
+        </div>
+      )}
     </div>
     {form.reference.trim() && referenceValid && <section aria-live="polite"><p className="mono-label mb-2 text-blanco-50">// PREVISUALIZACIÓN AUTOMÁTICA</p><ReferenceWithBrief url={form.reference.trim()} title={form.title || 'Nueva idea'} brief={{ intention: form.objective, camera: form.camera, talent: form.talent, edit: form.edit }} /></section>}
 

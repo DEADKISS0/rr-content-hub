@@ -335,6 +335,8 @@ export async function createIdea(input: {
   projectSlug: string; title: string; description: string; objective: string;
   contentType: 'organic' | 'paid'; category: string; referenceUrls: string[];
   cameraBrief: string; talentBrief: string; editBrief: string; script: string;
+  /** Anuncio de la biblioteca del que parte la pieza, si se eligió uno. */
+  adId?: string | null;
 }): Promise<{ error?: string; id?: string }> {
   const supabase = createClient();
   // No se pide sesión: el hub está en modo abierto mientras el login de Google

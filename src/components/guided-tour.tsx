@@ -109,6 +109,13 @@ function pasosDe(ruta: string): Paso[] {
 export function GuidedTour() {
   const ruta = usePathname();
   const pasos = pasosDe(ruta ?? '');
+  // La guía NO se dibuja dentro de un marco embebido. Sus pasos apuntan al
+  // menú, al header y a las tarjetas del tablero, y en `?embed=1` nada de eso
+  // existe: el recuadro caía sobre las tarjetas de anuncios y, con su fondo
+  // `bg-negro/45` y su `pointer-events`, se comía el clic de "USAR ESTE" —
+  // medido el 2026-09-28, con el iframe cargando bien y el clic sin efecto.
+  // Además abriría sola en cada apertura del selector.
+  const embebido = (ruta ?? '').includes('embed=1');
   const [paso, setPaso] = useState<number | null>(null);
   const [caja, setCaja] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const tarjeta = useRef<HTMLDivElement>(null);
@@ -118,6 +125,7 @@ export function GuidedTour() {
   // una guía que vuelve a saltar en cada pantalla deja de ser ayuda y pasa a
   // ser estorbo. El botón flotante siempre está para volver a abrirla.
   useEffect(() => {
+    if (embebido) return;
     reducido.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
       if (window.localStorage.getItem(CLAVE) !== 'visto') {
@@ -127,7 +135,7 @@ export function GuidedTour() {
     } catch {
       /* sin localStorage, no se abre sola */
     }
-  }, []);
+  }, [embebido]);
 
   const medir = useCallback((indice: number) => {
     const objetivo = document.querySelector(pasos[indice]?.target ?? '');

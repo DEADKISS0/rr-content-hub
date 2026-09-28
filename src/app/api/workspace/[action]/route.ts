@@ -162,6 +162,7 @@ export async function POST(request: NextRequest) {
   // has no idea, and asking for one would 400 before ever getting to the lookup.
   if (action === 'create-idea') return createIdea(body, ctx);
   if (action === 'roster') return roster(body, ctx);
+  if (action === 'ads') return bibliotecaAnuncios(body, ctx);
 
   const ideaId = str(body.ideaId, 64);
   if (!ideaId) return error('Falta ideaId.', 400);
@@ -607,6 +608,50 @@ async function roster(body: Body, ctx: Ctx): Promise<NextResponse> {
 }
 
 /**
+ * La biblioteca de anuncios, leída por el servidor.
+ *
+ * Existe porque la tabla tiene `revoke` para `anon` y política `to
+ * authenticated`, y `lib/supabase/server.ts` construye el cliente de lectura
+ * con la anon key: leerla desde la página devolvía `permission denied` siempre,
+ * medido. Traerla por esta ruta usa el cliente `service`, que sí la ve, pero
+ * NO se salta el control: primero se comprueba el rol en el proyecto, igual que
+ * en `roster`. El `service` salta RLS —eso es lo suyo— así que el filtro por
+ * proyecto es el que pone esta función, y por eso el `projectId` del cuerpo no
+ * se usa para leer: se lee el del proyecto que se deduce del slug, que es el
+ * que la persona tiene delante.
+ *
+ * Modo abierto: se opera con `owner`, el mismo criterio que el resto de rutas
+ * mientras la puerta está apagada. Con la puerta encendida, `roleForProject`
+ * decide y el catálogo comercial deja de ser público.
+ */
+async function bibliotecaAnuncios(body: Body, ctx: Ctx): Promise<NextResponse> {
+  const { supabase, service, userId, email } = ctx;
+  const projectSlug = str(body.projectSlug, 60);
+  const { data: project } = await supabase
+    .from('rr_hub_projects').select('id').eq('slug', projectSlug).maybeSingle();
+  if (!project) return error('Ese proyecto no existe.', 404);
+
+  if (!ctx.abierto) {
+    const { data: acceso } = await supabase
+      .from('rr_hub_access').select('role_in_project')
+      .eq('user_id', userId!).eq('project_id', project.id).maybeSingle();
+    const rol = (acceso?.role_in_project as RoleKey | undefined)
+      ?? (email && isSuperAdmin(email) ? 'owner' : undefined);
+    if (!rol) return unauthorized();
+  }
+
+  const { data, error: errorAnuncios } = await service
+    .from('rr_hub_ad_library')
+    .select('id, project_id, name, platform, format, external_url, cover_url, objective, copy_text, brand, audience, metrics_note, active, created_at')
+    .eq('project_id', project.id)
+    .order('active', { ascending: false })
+    .order('name', { ascending: true });
+  if (errorAnuncios) return error(errorAnuncios.message, 500);
+
+  return NextResponse.json({ ads: data ?? [] });
+}
+
+/**
  * Idea creation lives in its own function because it is the one action without
  * an existing idea to authorise against: the role comes from the project in the
  * body, looked up before anything is written.
@@ -634,6 +679,40 @@ async function createIdea(body: Body, ctx: Ctx): Promise<NextResponse> {
     ? body.referenceUrls.map((value) => str(value, 300)).filter((value) => /^https?:\/\//.test(value)).slice(0, 10)
     : [];
 
+  // El anuncio de la biblioteca se valida AQUÍ y no se confía en el id que
+  // manda el navegador. Dos razones, y la segunda es la que importa:
+  //
+  //  1. Que el anuncio exista y sea de ESTE proyecto. Un id de otro proyecto
+  //     colaría en la pieza y dejaría una referencia cruzada entre marcas.
+  //  2. Que tenga un `external_url` utilizable. La columna es NOT NULL pero
+  //     admite cadena vacía, y una pieza de pauta sin referencia no la puede
+  //     revisar el cliente. Si el anuncio no sirve, se avisa con 400 y la
+  //     persona sigue usando el link pegado a mano, que es la vía que ya
+  //     existía y sigue funcionando.
+  //
+  // Solo aplica a piezas de pauta: una orgánica no tiene por qué venir de un
+  // anuncio, y mandarlo sería inventar un vínculo que nadie pidió.
+  let adId: string | null = null;
+  let adNombre: string | null = null;
+  const adPedido = str(body.adId, 64);
+  if (adPedido) {
+    if (contentType !== 'paid') {
+      return error('Un anuncio solo se puede elegir en una pieza de pauta.', 400);
+    }
+    const { data: anuncio } = await service
+      .from('rr_hub_ad_library')
+      .select('id, name, external_url')
+      .eq('id', adPedido)
+      .eq('project_id', project.id)
+      .maybeSingle();
+    if (!anuncio) return error('Ese anuncio no está en la biblioteca de este proyecto.', 404);
+    if (!/^https?:\/\//i.test(String(anuncio.external_url ?? '').trim())) {
+      return error('Ese anuncio no tiene un enlace público, así que la pieza se quedaría sin referencia.', 400);
+    }
+    adId = anuncio.id as string;
+    adNombre = (anuncio.name as string) ?? null;
+  }
+
   // The code is assigned here, not by the browser, for the same reason as in
   // /api/ideas: a max+1 read in two places at once hands out the same number
   // twice, and the browser is not the only writer.
@@ -657,12 +736,22 @@ async function createIdea(body: Body, ctx: Ctx): Promise<NextResponse> {
       edit_brief: str(body.editBrief, 4000),
       script_content: str(body.script, 60_000),
       reference_urls: references,
+      // El puntero al anuncio. Va en la misma fila que nace la pieza, no en
+      // un UPDATE después: una pieza guardada sin él y parcheada al momento
+      // es una pieza que quedó sin origen en medio.
+      ad_id: adId,
     }).select('id').single();
 
     if (!insertError && idea) {
+      // El evento dice de dónde salió la pieza. Sin esto, `ad_id` es un dato
+      // en una columna que nadie mira y la trazabilidad no cuenta que esta
+      // pauta viene de un anuncio y no de una idea en blanco.
+      const comentario = adNombre
+        ? `Idea creada a partir del anuncio «${adNombre}» de la biblioteca, con referencia, brief automático y guion inicial.`
+        : 'Idea creada con referencia, brief automático y guion inicial.';
       await service.from('rr_hub_events').insert({
         idea_id: idea.id, to_status: 'draft',
-        comment: 'Idea creada con referencia, brief automático y guion inicial.',
+        comment: comentario,
         actor_label: `${email ?? 'sin sesión'} · ${ROLE_LABEL[creatorRole]}`,
       });
       return NextResponse.json({ success: true, id: idea.id });

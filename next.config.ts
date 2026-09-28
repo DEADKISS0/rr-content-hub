@@ -36,8 +36,19 @@ const securityHeaders = [
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
-      // Once, and it must agree with X-Frame-Options: nobody frames the hub.
-      "frame-ancestors 'none'",
+      // Nobody frames the hub from OUTSIDE, but the hub frames ITSELF: the ad
+      // library is embedded in the new-piece form as an <iframe> to its own
+      // route `/[projectSlug]/biblioteca?embed=1`. With `frame-ancestors 'none'`
+      // the browser blocked it with a console error and an empty frame — the
+      // request went out and nothing rendered (measured 2026-09-28, and it is
+      // the kind of failure that looks like a broken component, not a policy).
+      //
+      // `self` does not weaken the clickjacking defence: the frame still may
+      // not come from a third-party origin, only from the hub itself. A
+      // malicious page embedding the hub is still refused, which is the whole
+      // point of the header. `X-Frame-Options: DENY` above has the same rule and
+      // stays, because it is the one older user agents honour.
+      "frame-ancestors 'self'",
     ].join("; "),
   },
 ];
