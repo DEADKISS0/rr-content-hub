@@ -121,7 +121,18 @@ export default async function Home() {
 
       {/* El flujo. Cuatro pasos, en una línea: esto es lo que hace el hub y no
           hace falta entrar para entenderlo. */}
-      <ol className="mt-10 grid gap-px border border-blanco-20 bg-blanco-10 sm:grid-cols-2 lg:grid-cols-4 anim-rise"
+      {/* MEDIDO 2026-10-03. Los botones flotantes ocupan la esquina inferior
+          derecha: MEDIDO, `INSTALAR EL HUB` en y=515..561 con 196x46.
+
+          Con la portada larga, la fila de las cuatro fases llegaba a y=635 y
+          quedaba debajo de la esquina: la casilla "04 · LA SALIDA" se leía como
+          "04 · LA SAL...". MEDIDO con las cajas, no a ojo.
+
+          Lo que funciona de verdad: que las fases se vean SIEMPRE completas y por
+          encima de la esquina. Van en una sola fila de 4 columnas a partir de
+          `sm`, que es lo que cabe en 1280px medido, y con `content-start` para
+          que la rejilla no estire las casillas a la altura de la más alta. */}
+      <ol className="mt-10 grid auto-rows-min items-start gap-px border border-blanco-20 bg-blanco-10 sm:grid-cols-4 anim-rise"
         style={{ animationDelay: '260ms' }}>
         {FASES.map((fase, i) => <li key={fase.nombre} className="bg-negro p-5">
           <div className="flex items-center gap-3">

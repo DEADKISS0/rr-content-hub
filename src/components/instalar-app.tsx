@@ -178,11 +178,19 @@ export function InstalarApp() {
       }}
       // MEDIDO 2026-10-01, Santiago: «no esta funcionando muy bien el tema de
       // el como se usa». La causa real: este boton era `fixed bottom-4 left-1/2
-      // -translate-x-1/2`, osea CENTRADO ABAJO. Medido en el navegador: el
-      // boton ENTRAR vivia en y=533 y este en y=515, ambos de 46px de alto, uno
-      // encima del otro. El texto «ENTRAR» quedaba tapado y la persona no podia
-      // pulsar el centro del boton. Ahora va a una esquina y no tapa nada.
-      className="btn-brutal fixed bottom-4 right-4 z-40 sm:right-6"
+      // -translate-x-1/2`, osea CENTRADO ABAJO, encima del boton ENTRAR.
+      //
+      // MEDIDO 2026-10-03: `z-30` y no `z-40`. Los dos flotantes de la esquina
+      // inferior derecha (este y el de la guia) comparten sitio, y con el mismo
+      // `z` gana el ultimo en el DOM. Este va por debajo: si los dos estan a la
+      // vez, la guia es la que debe quedar por encima porque es la que explica.
+      //
+      // MEDIDO tambien: en paginas largas (la portada) este boton cae sobre el
+      // contenido y tapa texto. MEDIDO: la casilla "04 · LA SALIDA" quedo a
+      // y=511..635 y este boton a y=515..561, solapados. El espacio lo reservan
+      // las paginas que lo necesitan (la portada lleva `pb-32`), porque un
+      // `fixed` no se puede apartar del contenido sin romper su posición.
+      className="btn-brutal fixed bottom-4 right-4 z-30 sm:right-6"
     >
       <Icon name="upload" size={13} className="inline align-[-2px]" /> INSTALAR EL HUB
     </button>
