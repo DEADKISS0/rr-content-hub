@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { quienEs } from '@/lib/quien-es';
 import { getIdeas, getClientesDeLaPersona } from '@/lib/data';
 import { statusMeta, type WorkflowStatus } from '@/lib/flow';
@@ -45,7 +44,15 @@ export default async function Home() {
   // `abiertos: []`, que haría pintar "todavía no tienes un cliente abierto" a
   // quien solo no se ha loggedeado todavía. Tampoco es verdad, y esconde la
   // puerta. Sin sesión se va al login, que es donde se teclea el código.
-  if (!sesion) redirect('/login');
+  // SIN PUERTA (2026-10-02). Este `redirect('/login')` venía de la portada de
+  // `main`, escrita cuando había un código de cuatro cifras. Con la puerta caída
+  // era un 404 para todo el mundo: `/` no llevaba a nada.
+  //
+  // Ahora, sin sesión, se listan los clientes abiertos (o sea, todos, que es el
+  // punto) y se deja elegir. La portada de `main` es mejor que la que había
+  // antes: explica de qué va y deja elegir con el conteo real al lado. Se queda
+  // esa y se le quita solo esto.
+
 
   const { abiertos, cerrados } = await getClientesDeLaPersona();
   // `sesion.proyecto` es el cliente de la cookie (el código con el que entraste).
@@ -54,7 +61,7 @@ export default async function Home() {
   // MEDIDO 2026-10-03: `quienEs()` devuelve `{email, nombre, proyecto}`. No hay
   // un campo `sesion.actual`: ese nombre venía de la idea, no de la base, y no
   // compilaba. Aquí `sesionActual` es el slug del cliente con el que se entró.
-  const sesionActual = sesion.proyecto || null;
+  const sesionActual = sesion?.proyecto || null;
 
   // Con sesión pero sin ningún cliente: se dice aquí, en la propia página, con lo
   // que sí se sabe. Un rebote a una pantalla que no existe es un 404.

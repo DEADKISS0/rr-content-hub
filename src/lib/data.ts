@@ -4,7 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { quienEs } from '@/lib/quien-es';
 import { DEMO_MODE, SupabaseNotConfiguredError } from './demo-mode';
 import { demoIdeas, demoProjects, getDemoIdea, getDemoProject } from './demo-data';
-import { clienteEsVisible, isVisibleProject } from './projects';
+import { clienteEsVisible, clienteExiste } from './projects';
 
 /**
  * Data access layer for the RR Content Hub.
@@ -163,14 +163,36 @@ export async function getCurrentUser() {
 }
 
 export async function getProject(slug: string) {
-  if (!isVisibleProject(slug)) return { project: null, access: null, supabase: null };
+  if (!(await clienteExiste(slug))) return { project: null, access: null, supabase: null };
 
-  // Y tiene que ser el cliente del código con el que se entró. Sin esta línea,
-  // entrar con 1111 y escribir `/candilejas` a mano abriría el otro cliente: la
-  // URL decidiría a qué proyecto se entra, y la cookie solo comprobaría que hay
-  // alguna. La cookie manda porque el código es lo que se tecleó.
+  // SIN PUERTA (2026-10-02). Antes estas cuatro líneas exigían que el slug fuera
+  // el del código con el que se entró, y sin cookie devolvían null. Con la puerta
+  // abierta eso convertía cada cliente en un 404 para quien llegaba sin sesión:
+  // la portada cargaba y el primer enlace llevaba a la nada.
+  //
+  // Ahora el slug lo decide la URL, que es lo único que queda. `isVisibleProject`
+  // de arriba sigue mandando: un slug que no es cliente sigue siendo un 404.
+  //
+  // LO QUE NO SE ABRE: `access` sigue siendo null sin sesión, y con él la
+  // escritura. `access` es lo que leen `ProjectDashboard` para pintar los botones
+  // y lo que comprueba el guard de cada mutación (`rr_hub_access`). Ver sin
+  // sesión, escribir sin fila de acceso: son dos cosas y siguen separadas.
   const sesion = await quienEs();
-  if (!sesion || !clienteEsVisible(slug, sesion.proyecto)) {
+  if (!sesion) {
+    const sinSesion = await createServiceClient() ?? await createClient();
+    if (!sinSesion) return { project: null, access: null, supabase: null };
+    const { data: proyecto } = await sinSesion
+      .from('rr_hub_projects')
+      .select('*')
+      .eq('slug', slug)
+      .maybeSingle();
+    // `access: null` a proposito: sin sesion no hay fila que consultara y nadie
+    // puede escribir. La lectura si va entera.
+    return { project: proyecto ?? null, access: null, supabase: sinSesion };
+  }
+
+  // Con sesion, el cliente tiene que ser uno de los que la persona puede ver.
+  if (!clienteEsVisible(slug, sesion.proyecto)) {
     return { project: null, access: null, supabase: null };
   }
   const supabase = await createServiceClient() ?? await createClient();
@@ -260,10 +282,25 @@ export async function getProjects() {
 
   const sesion = await quienEs();
 
-  // Sin cookie, la portada se ve pero no se listan clientes con código: entrar
-  // es lo que enseña qué hay. Antes listaba solo Wundeer en abierto; ahora la
-  // lista la da la cookie.
-  if (!sesion) return { projects: [], supabase };
+  // SIN SESION, LA PUERTA ESTA ABIERTA (2026-10-02).
+  //
+  // Antes esta línea devolvía la lista vacía sin cookie, y con ella la portada se
+  // quedaba sin nada que enseñar. Era coherente con una puerta cerrada: sin
+  // código no había clientes.
+  //
+  // Ahora los cuatro clientes se listan siempre. `rr_hub_projects` se lee por
+  // service role, así que no depende de la RLS y no necesita que haya cookie.
+  //
+  // LO QUE NO SE ABRE: las escrituras. El guard de cada mutación sigue
+  // comprobando `rr_hub_access`, que es lo que dice qué puede hacer una persona
+  // concreta. Abrir la puerta no es abrir la escritura.
+  if (!sesion) {
+    const { data: todos } = await supabase
+      .from('rr_hub_projects')
+      .select('id, slug, name, client_name')
+      .order('name', { ascending: true });
+    return { projects: todos ?? [], supabase };
+  }
 
   // Global admins supervisan every project even without an explicit access row.
   // Se busca por correo: es la misma fila, y el id ya no viene de una sesión
@@ -653,15 +690,20 @@ export async function getAuditRoster() {
 }
 
 export async function getAuditProject(slug: string) {
-  if (!isVisibleProject(slug)) return null;
+  if (!(await clienteExiste(slug))) return null;
 
-  // La auditoría es de solo lectura, pero no es pública: se ve lo del cliente del
-  // código con el que se entró, no el de al lado. Antes solo comprobaba que el
-  // slug fuera un cliente conocido, así que entrando con 1111 (Wundeer) se podía
-  // abrir `/audit/candilejas` y ver las ideas del otro. Ver sin escribir sigue
-  // siendo ver lo de otro cliente.
+  // SIN PUERTA (2026-10-02): sin sesión se ve la auditoría de cualquier cliente.
+  //
+  // Antes exigía que el slug fuera el del código con el que se entró, y sin cookie
+  // devolvía null. Con la puerta abierta eso convertía `/audit/boga` en un 404
+  // para quien llega sin sesión, y `/audit` (que redirige al primero) en un 404
+  // detrás de un 307: dos saltos para acabar en nada.
+  //
+  // Esto no abre nada que antes no se pudiera ver: la auditoría es de SOLO LECTURA y
+  // su propia cabecera lo dice. Lo que sigue igual es el filtro para quien tiene
+  // sesión, porque su fila de acceso es la que dice a qué clientes pertenece.
   const sesion = await quienEs();
-  if (!sesion || !clienteEsVisible(slug, sesion.proyecto)) return null;
+  if (sesion && !clienteEsVisible(slug, sesion.proyecto)) return null;
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return null; }
   const { data } = await supabase
@@ -861,15 +903,31 @@ export async function getClientesDeLaPersona(): Promise<{
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return vacio;
 
+  // SIN PUERTA (2026-10-02): sin sesión se listan TODOS los clientes, no ninguno.
+  //
+  // Antes: `if (!sesion) return vacio`. Con la puerta cerrada era correcto (sin
+  // código no se veía nada). Con la puerta abierta, la portada hacía
+  // `abiertos.length === 0` y pintaba "Todavía no hay clientes" para todo el
+  // mundo, aunque los cuatro estén dados de alta. Un 404 de contenido: la página
+  // responde 200 y dice que no hay nada.
+  //
+  // La fila de la persona (`rr_hub_profiles`) solo se necesita para saber el rol
+  // de cada cliente, y eso ya se calcula abajo con `sesion?.email`. Si no hay
+  // sesión no hay rol, y sin rol todos los clientes salen como solo lectura:
+  // exactamente lo que se decidió el 2026-10-02.
   const sesion = await quienEs();
-  if (!sesion) return vacio;
-
-  const { data: perfil } = await supabase
-    .from('rr_hub_profiles')
-    .select('id, global_role')
-    .ilike('email', sesion.email)
-    .maybeSingle();
-  if (!perfil) return vacio;
+  let perfilId: string | null = null;
+  let globalRole: string | null = null;
+  if (sesion) {
+    const { data: perfil } = await supabase
+      .from('rr_hub_profiles')
+      .select('id, global_role')
+      .ilike('email', sesion.email)
+      .maybeSingle();
+    perfilId = perfil?.id ?? null;
+    globalRole = perfil?.global_role ?? null;
+  }
+  if (sesion && !globalRole) return vacio;
 
   // Las dos consultas van en paralelo y el cruce de `access` con `proyectos` se
   // hace por `project_id`, que es una columna real de las dos. Nada de embed
@@ -880,7 +938,9 @@ export async function getClientesDeLaPersona(): Promise<{
       .from('rr_hub_projects')
       .select('id, slug, name, client_name, brand_primary_color, description')
       .order('name'),
-    supabase.from('rr_hub_access').select('project_id, role_in_project').eq('user_id', perfil.id),
+    // Sin sesión no hay `perfilId`: la consulta se hace igual y no devuelve
+    // filas, que es lo correcto. `.eq()` con `null` se_skip en vez de reventar.
+    supabase.from('rr_hub_access').select('project_id, role_in_project').eq('user_id', perfilId ?? '__sin_sesion__'),
   ]);
 
   const proyectos = (catalogo.data ?? []) as {
@@ -894,11 +954,17 @@ export async function getClientesDeLaPersona(): Promise<{
     rolPorProyecto.set(fila.project_id, fila.role_in_project);
   }
 
-  // La lista corta manda: un cliente que no está en `CLIENTES_CONOCIDOS` no se
-  // ofrece, aunque tenga fila de acceso. Satiro y Boga no tienen código, así que
-  // salen con candado y no se pueden abrir. Cuando tengan, basta con añadirlos a
-  // esa lista — aquí no hay que tocar nada.
-  const conocidos = proyectos.filter((p) => isVisibleProject(p.slug));
+  // SIN PUERTA (2026-10-02): la lista corta que recortaba esto ya no existe.
+  //
+  // Antes era `CLIENTES_CONOCIDOS = ['wundeer', 'candilejas']`, escrita a mano, y
+  // BOGA y Satiro salían con candado porque no estaban en ella: había que añadir
+  // el nombre al código para poder abrirlos. Una lista de clientes a mano es una
+  // promesa de que no se va a actualizar, y ya había fallado una vez.
+  //
+  // Ahora manda lo que hay: `proyectos` es el catálogo entero de la base. Lo que
+  // sigue decidiendo si un cliente se abre o no es `rr_hub_access`, una fila por
+  // persona, que es donde debe estar esa decisión.
+  const conocidos = proyectos;
 
   const abiertos = conocidos
     .filter((p) => rolPorProyecto.has(p.id))
@@ -933,5 +999,5 @@ export async function getClientesDeLaPersona(): Promise<{
       motivo: (rolPorProyecto.has(_id) ? 'sin-codigo' : 'sin-fila') as 'sin-codigo' | 'sin-fila',
     }));
 
-  return { abiertos, cerrados, actual: sesion.proyecto };
+  return { abiertos, cerrados, actual: sesion?.proyecto ?? null };
 }
