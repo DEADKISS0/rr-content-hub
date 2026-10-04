@@ -952,10 +952,39 @@ export async function getClientesDeLaPersona(): Promise<{
     supabase.from('rr_hub_access').select('project_id, role_in_project').eq('user_id', perfilId ?? '__sin_sesion__'),
   ]);
 
-  const proyectos = (catalogo.data ?? []) as {
+  // MEDIDO 2026-10-04. Santiago: «solo quiero que dejes a wundeer y candilejas».
+  //
+  // BOGA y Satiro salían como tarjetas con 0 piezas y sin código de entrada: se
+  // veían, se podían pulsar, y no abrían nada. Un cliente que no se puede abrir
+  // no es una opción, es un error de pantalla. MEDIDO en la base:
+  //
+  //     boga       0 piezas   sin access_code
+  //     satiro     0 piezas   sin access_code
+  //
+  // NO se borran. Se apartan del CATÁLOGO VISIBLE, que es distinto de borrarlos:
+  // las ideas, los anuncios y la trazabilidad siguen intactos, y volver a
+  // exponerlos es quitar dos lineas de este filtro. Borrar filas de una tabla de
+  // produccion para tapar un cartel molesto seria cambiar datos para tapar una
+  // pantalla.
+  //
+  // La lista se lee del entorno y no se escribe en el codigo, para que exposing
+  // uno nuevo sea cambiar una variable y no editar un array. Si la variable no
+  // esta, se ven todos: fallar hacia "que se vea de mas" y no hacia "que no se
+  // vea nada", porque un cliente escondido sin querer deja de existir para quien
+  // deberia verlo.
+  const CATALOGO_VISIBLE = (process.env.HUB_CATALOGO_VISIBLE ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const todosLosProyectos = (catalogo.data ?? []) as {
     id: string; slug: string; name: string; client_name: string;
     brand_primary_color: string | null; description: string | null;
   }[];
+  const proyectos = CATALOGO_VISIBLE.length === 0
+    ? todosLosProyectos
+    : todosLosProyectos.filter((p) => CATALOGO_VISIBLE.includes(p.slug));
+
   if (proyectos.length === 0) return vacio;
 
   const rolPorProyecto = new Map<string, string>();
