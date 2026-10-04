@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 
 const RAIZ = path.resolve(__dirname, '..');   // desde src/lib equivale a src/
 const REPO = path.resolve(__dirname, '../..');
 const leer = (rel: string) => fs.readFileSync(path.join(RAIZ, rel), 'utf8');
 const leerRepo = (rel: string) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+/** Lo que git REALLY versiona. Un `.gitignore` no basta: hay que ver la lista. */
+const listaVersionada = () =>
+  execSync('git ls-files', { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 22 });
 
 /**
  * MEDIDO 2026-10-04. Santiago: «solo quiero que dejes a wundeer y candilejas».
@@ -26,7 +30,13 @@ const leerRepo = (rel: string) => fs.readFileSync(path.join(REPO, rel), 'utf8');
  */
 describe('el catálogo visible deja solo los clientes que sirven', () => {
   const data = leer('lib/data.ts');
-  const ejemplo = leerRepo('.env.example');
+  const gitignore = leerRepo('.gitignore');
+  const versionados = listaVersionada();
+  // MEDIDO 2026-10-04: `.env*` esta en `.gitignore` (linea 34), `.env.example`
+  // INCLUIDO. O sea que el `.env.example` nunca sale del repo y no sirve como
+  // documentacion para el siguiente clon. La documentacion que si se versiona
+  // esta en `docs/ENTORNO.md`.
+  const ejemplo = leerRepo('docs/ENTORNO.md');
 
   it('el filtro se lee del entorno, no está escrito a mano en el código', () => {
     // Una lista de slugs en el código es una promesa de que no se va a
@@ -62,6 +72,20 @@ describe('el catálogo visible deja solo los clientes que sirven', () => {
     // cliente escondido sin querer deja de existir para quien debería verlo.
     expect(data).toMatch(/CATALOGO_VISIBLE\.length\s*===\s*0\s*\?/);
     expect(data).toMatch(/todosLosProyectos/);
+  });
+
+  it('.env.example NO sirve como documentación: está en .gitignore', () => {
+    // MEDIDO 2026-10-04: `.gitignore` tiene `.env*`, y eso incluye
+    // `.env.example`. El fichero-documentacion por excelencia no sale del
+    // repositorio, asi que el siguiente clon no sabe que la variable existe.
+    // Por eso la lista esta en `docs/ENTORNO.md`, que si se versiona.
+    expect(gitignore).toMatch(/^\.env\*/m);
+    // MEDIDO: el fichero esta en el disco de quien lo creo, pero `git
+    // check-ignore` lo marca y `git ls-files` no lo lista. Eso es lo que hace
+    // que no sirva: existe aqui y no existe en el siguiente clon.
+    const versionado = new RegExp('^\\.env\\.example$', 'm');
+    expect(versionado.test(versionados)).toBe(false);
+    expect(ejemplo).toContain('HUB_CATALOGO_VISIBLE');
   });
 
   it('el filtro se aplica al catálogo, no al resultado ya abierto', () => {
