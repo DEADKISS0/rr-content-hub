@@ -26,7 +26,7 @@ import { Icon } from '@/components/ui/icons';
  * pagina ya en pantalla.
  */
 
-/** Clave del aviso de iPhone en `sessionStorage`. */
+/** Clave del aviso de iPhone. */
 const CLAVE_IOS = 'rr_instalar_ios_cerrado';
 
 type Instalar = Event & {
@@ -39,12 +39,39 @@ type Instalar = Event & {
  * declara dentro, `useSyncExternalStore` recibe una función nueva en cada render
  * y se resuscribe sin parar.
  */
+const EVENTO_IOS = 'rr_instalar_ios_cerrado_cambio';
+
+/**
+ * MEDIDO 2026-10-05: el boton ENTENDIDO escribia y ya, pero el aviso seguia
+ * en pantalla. `storage` solo avisa a OTRAS pestanas —la que escribe nunca
+ * recibe su propio evento—, y por eso el cierre solo se veia al recargar. Se
+ * dispara un evento propio ademas de escribir.
+ */
+function avisarCambioAviso() {
+  window.dispatchEvent(new Event(EVENTO_IOS));
+}
+
 const oyenteIOS = (alCambiar: () => void) => {
   window.addEventListener('storage', alCambiar);
-  return () => window.removeEventListener('storage', alCambiar);
+  window.addEventListener(EVENTO_IOS, alCambiar);
+  return () => {
+    window.removeEventListener('storage', alCambiar);
+    window.removeEventListener(EVENTO_IOS, alCambiar);
+  };
 };
+/**
+ * MEDIDO 2026-10-05 (informe del tester): el aviso se guardaba en
+ * `sessionStorage`, que se OLVIDA al cerrar la pestana. El tester|reportaba
+ * «la ventana no cierra y permanece ahí todo el tiempo de navegacion» en las dos
+ * pruebas, porque en su caso la pestana nunca se cerraba — y porque lo que se
+ * guarda era la sesion, recargar ya lo hacia desaparecer, que es lo contrario de
+ * lo que se queria.
+ *
+ * `localStorage` es lo que hace falta: «ya lo lei, no me lo vuelvas a mostrar» es
+ * una decision de la persona, y una decision no se olvida al cambiar de pestana.
+ */
 const leerIOScerrado = () =>
-  typeof window === 'undefined' ? false : sessionStorage.getItem(CLAVE_IOS) === 'cerrado';
+  typeof window === 'undefined' ? false : localStorage.getItem(CLAVE_IOS) === 'cerrado';
 
 /**
  * "¿Ya estoy en la app?" y "¿esto es un iPhone?" son del ENTORNO, no de la
@@ -71,6 +98,17 @@ const oyenteEntorno = (alCambiar: () => void) => {
   return () => mq.removeEventListener('change', alCambiar);
 };
 const FALSO = () => false;
+
+/**
+ * MEDIDO 2026-10-05 (informe del tester): con el aviso respetado en
+ * `localStorage`, «cerrado» ya no es reversible desde la pagina. Se exporta
+ * esta funcion para que el menu pueda devolverlo con un toque, sin tener que
+ * inventar una pantalla nueva ni borrar los datos del navegador.
+ */
+export function reabrirAvisoDeInstalar() {
+  try { localStorage.removeItem(CLAVE_IOS); } catch { /* da igual */ }
+  avisarCambioAviso();
+}
 
 export function InstalarApp() {
   const [invitacion, setInvitacion] = useState<Instalar | null>(null);
@@ -146,7 +184,13 @@ export function InstalarApp() {
 
   // iOS: no hay evento, se le explica el camino. Un boton que no hace nada es peor
   // que un texto que dice que hacer.
-  if (esIOS && !cerradoIOS) {
+  //
+  // MEDIDO 2026-10-05: si la persona ya le dio ENTENDIDO, el aviso no vuelve a
+  // salir solo —pero tampoco se queda sin salida: desde el menu se puede volver
+  // a pedir con `PEDIR DE NUEVO`. Respetar la decision no es cerrar la
+  // puerta con llave.
+  if (esIOS) {
+    if (cerradoIOS) return null;
     return (
       <div className="fixed bottom-14 right-4 z-40 w-[min(92vw,26rem)] border border-blanco-20 bg-negro px-4 py-3 sm:right-6">
         <p className="font-mono text-[10px] tracking-widest text-mostaza">// INSTALAR EN EL IPHONE</p>
@@ -156,7 +200,13 @@ export function InstalarApp() {
         </p>
         <button
           type="button"
-          onClick={() => sessionStorage.setItem(CLAVE_IOS, 'cerrado')}
+          onClick={() => {
+            // MEDIDO 2026-10-05: escribia en `sessionStorage`, y el aviso
+            // voltaba en cada recarga. Ahora es `localStorage`: la decision se
+            // respeta, y se puede volver a abrir desde el menu.
+            localStorage.setItem(CLAVE_IOS, 'cerrado');
+            avisarCambioAviso();
+          }}
           className="mt-2 text-[11px] text-blanco-40 underline"
         >
           ENTENDIDO
