@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { postWorkspaceAction, transitionIdeaStatus, type TimelineEvent } from '@/lib/workspace-client';
 import { STATUS_META, TONE_CLASS, allowedTransitions, statusMeta, waitingOn, ROLE_KEYS, PUEDE_BORRAR, PUEDE_BORRAR_ESTADOS, type RoleKey, type WorkflowStatus } from '@/lib/flow';
@@ -37,8 +37,22 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
 
   useEffect(() => {
     const t0 = window.setTimeout(refresh, 0);
-    const id = window.setInterval(refresh, 20_000);
-    return () => { window.clearTimeout(t0); window.clearInterval(id); };
+    // La pestaña oculta no pregunta. MEDIDO 2026-10-07: este sondeo era el unico
+    // de los tres sin portón de visibilidad, así que una pestaña en segundo
+    // plano seguía pegando al servidor cada 20 s con nadie mirando. Un mes de
+    // eso son 129.600 llamadas por pestaña. Se reactiva al volver.
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, 20_000);
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      window.clearTimeout(t0);
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
   }, [refresh]);
   /**
    * `readOnly` no puede depender de `PUBLIC_MODE`.
