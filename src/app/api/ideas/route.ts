@@ -226,12 +226,21 @@ export async function POST(request: NextRequest) {
     script: body.script?.trim() || '',
   });
   if (insertError || !idea) { await recordDbFailure(ip, path); return error(insertError ?? 'No se pudo crear la idea.', 409); }
+  // El snapshot v1 es la línea de base del versionado: si no se guarda, la
+  // primera revisión del guion queda sin contra qué comparar. No se devuelve
+  // 500 (la idea YA existe y un reintento crearía otra), pero la pérdida no
+  // es silenciosa: se loguea y viaja como aviso en la respuesta.
+  let avisoSnapshot: string | null = null;
   if ((body.script ?? '').trim()) {
-    await setup.supabase.from('rr_hub_script_versions').insert({
+    const { error: snapshotError } = await setup.supabase.from('rr_hub_script_versions').insert({
       idea_id: idea.id,
       content: body.script!.trim(),
       version_label: 'v1',
     } as never);
+    if (snapshotError) {
+      console.error('[ideas] no se pudo guardar el snapshot v1 del guion:', snapshotError.message);
+      avisoSnapshot = 'La idea se creó, pero no se pudo guardar la versión v1 del guion. Revisala en la ficha.';
+    }
   }
   await setup.supabase.from('rr_hub_events').insert({
     idea_id: idea.id, to_status: 'voting',
@@ -239,5 +248,5 @@ export async function POST(request: NextRequest) {
     actor_label: 'Automatización API',
   });
   await recordDbSuccess(ip, path);
-  return NextResponse.json({ success: true, idea }, { status: 201 });
+  return NextResponse.json({ success: true, idea, ...(avisoSnapshot ? { aviso: avisoSnapshot } : {}) }, { status: 201 });
 }
