@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { allowedTransitions, STATUS_ORDER, type RoleKey } from '@/lib/flow';
 import { BOARD_COLUMNS } from '@/lib/queues';
 import { destinoDelDrop } from '@/lib/board-drag';
+import { transitionIdeaStatus } from '@/lib/workspace-client';
 
 /**
  * Arrastrar una tarjeta a otra columna del tablero.
@@ -242,5 +243,24 @@ describe('el tablero usa el helper y el rol del servidor', () => {
       const fuente = codigo(rel);
       expect(fuente, rel).not.toMatch(/\b(actorProfile|voterProfile|authorProfile)\s*:/);
     }
+  });
+});
+
+describe('el movimiento se cierra pase lo que pase', () => {
+  const mover = () => transitionIdeaStatus({ ideaId: 'idea-1', fromStatus: 'script_approved', toStatus: 'in_production', note: '', role: 'owner' });
+  afterEach(() => vi.unstubAllGlobals());
+  it('`mover` libera enVuelo y el override en el finally, y atrapa el rechazo', () => {
+    const mapa = codigo('src/components/project-map.tsx');
+    const cuerpo = mapa.slice(mapa.indexOf('const mover'), mapa.indexOf('}, [activeRole'));
+    expect(cuerpo).toMatch(/\.catch\(/);
+    expect(cuerpo).toMatch(/\.finally\(\(\) => \{[\s\S]*enVuelo\.current\.delete\(idea\.id\)[\s\S]*delete copia\[idea\.id\]/);
+  });
+  it('ni `{}` ni un rechazo son un éxito; `success: true` sí', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    expect((await mover()).error).toBeTruthy();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    expect((await mover()).error).toBeTruthy();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"success":true}', { status: 200 })));
+    expect((await mover()).error).toBeUndefined();
   });
 });

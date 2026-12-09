@@ -91,10 +91,14 @@ export async function transitionIdeaStatus(input: {
   // ella. Ahora la identidad sale de la cookie firmada, que el navegador no
   // puede escribir, y el cuerpo de esta petición es solo la intención: qué
   // pieza, de qué estado a cuál, y la nota.
+  // Un rechazo de red no puede parecer un éxito, y una respuesta vacía tampoco
+  // lo es: sin `success: true` no consta que el servidor haya movido nada.
   const response = await postWorkspaceAction('transition', {
     ideaId: input.ideaId, toStatus: to, fromStatus: from, note: input.note,
-  });
-  return response ?? {};
+  }).catch(() => null);
+  if (!response) return { error: 'No se pudo contactar al servidor.' };
+  if (response.success !== true) return { error: String(response.error ?? 'El servidor no confirmó el movimiento.') };
+  return {};
 }
 
 /**

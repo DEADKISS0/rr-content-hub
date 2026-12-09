@@ -124,10 +124,8 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
    * tarjeta se pinta en la columna destino como si ya se hubiera movido: soltar
    * una pieza y esperar dos segundos a que vuelva el servidor se siente roto.
    *
-   * Si el servidor falla, se borra y la tarjeta vuelve sola a su columna, con el
-   * mensaje del servidor. Si acierta, NO se borra acá: lo hace la reconciliación
-   * de abajo cuando los datos del servidor ya traen el estado nuevo, para que la
-   * tarjeta no parpadee de vuelta a la columna vieja mientras llega el refresh.
+   * `mover` lo borra en su `finally`, en éxito y en error: un override que
+   * sobrevive vuelve a aplicarse cuando la pieza cambie de estado más adelante.
    */
   const [pendiente, setPendiente] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState('');
@@ -152,12 +150,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
   // última lectura del servidor. Un solo punto de override: el resto del
   // componente sigue leyendo `idea.status` y ve el estado optimista.
   //
-  // Un override deja de aportar en cuanto el servidor ya trae ese mismo estado:
-  // la tarjeta está donde se pidió, con o sin él. Se filtra al LEER en vez de
-  // borrarlo desde un efecto — llamar a `setState` dentro de un efecto encadena
-  // renders (y el linter de hooks lo prohíbe), y lo que se quiere no es limpiar
-  // una tabla, es que el render diga la verdad y el refresh no se vea como un
-  // salto atrás.
+  // Solo quedan los movimientos EN VUELO: `mover` los borra al terminar.
   const enMovimiento = useMemo(() => {
     const vigentes: Record<string, string> = {};
     for (const idea of ideas) {
@@ -211,20 +204,11 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
       // movimiento salió del tablero y no de la ficha.
       note: `Movimiento desde el tablero: ${STATUS_LABEL[desde]} → ${STATUS_LABEL[toStatus]}.`,
       role: activeRole,
+    }).catch(() => ({ error: 'No se pudo contactar al servidor.' })).finally(() => {
+      enVuelo.current.delete(idea.id);
+      setPendiente((actual) => { const copia = { ...actual }; delete copia[idea.id]; return copia; });
     });
-    enVuelo.current.delete(idea.id);
-    if (error) {
-      // Rollback: la tarjeta vuelve a su columna. El mensaje es el del servidor
-      // tal cual — un 409 dice en qué estado está de verdad y un 403 qué rol
-      // falta. Cambiarlo por «no se pudo» tira la única información útil.
-      setPendiente((actual) => {
-        const copia = { ...actual };
-        delete copia[idea.id];
-        return copia;
-      });
-      setAviso(`No se movió · ${error}`);
-      return;
-    }
+    if (error) { setAviso(`No se movió · ${error}`); return; }
     // El servidor es el que manda: se relee la página.
     router.refresh();
     setAviso(`✓ ${STATUS_LABEL[toStatus]}.`);
