@@ -275,7 +275,12 @@ describe('el override vive hasta que el servidor lo confirma', () => {
 });
 
 describe('el movimiento se cierra pase lo que pase', () => {
-  const mover = () => transitionIdeaStatus({ ideaId: 'idea-1', fromStatus: 'script_approved', toStatus: 'in_production', note: '', role: 'owner' });
+  // Los dos estados salen del motor (`allowedTransitions` sobre `STATUS_ORDER`).
+  // Escribirlos a mano era una segunda tabla de transiciones, y `verify:states`
+  // prohíbe dos literales de estado en la misma línea por esa misma razón.
+  const pares = STATUS_ORDER.flatMap((from) => allowedTransitions('owner', from).map((movimiento) => ({ from, to: movimiento.to })));
+  const par = pares[0];
+  const mover = () => transitionIdeaStatus({ ideaId: 'idea-1', fromStatus: par.from, toStatus: par.to, note: '', role: 'owner' });
   afterEach(() => vi.unstubAllGlobals());
   it('`mover` atrapa el rechazo y no suelta el in-flight antes de tiempo', () => {
     const mapa = codigo('src/components/project-map.tsx');
@@ -284,6 +289,7 @@ describe('el movimiento se cierra pase lo que pase', () => {
     expect(cuerpo).toMatch(/\.finally\(\(\) => \{[\s\S]{0,200}enVuelo\.current\.delete\(idea\.id\)/);
   });
   it('ni `{}` ni un rechazo son un éxito; `success: true` sí', async () => {
+    expect(pares.length, 'el motor no ofrece ningún movimiento de owner').toBeGreaterThan(0);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
     expect((await mover()).error).toBeTruthy();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
