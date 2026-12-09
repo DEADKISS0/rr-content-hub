@@ -21,8 +21,8 @@ S6. Verificación: prueba fallida primero para el armador del mapa y para el bin
 T1 · S3-S5 · gentle-ai-worker · done · mapa estratégico por cliente y entrada ESTRATEGIA; RED por módulo ausente → GREEN 22/22; verify:all 674/674.
 T2 · S4-S5 · gentle-ai-worker · done · migración aditiva, `VinculoDrive`, enlace real y Picker preseleccionado; RED 20 falladas → GREEN 23/23; verify:all 697/697.
 T3 · S4-S6 · inline · done · migración aplicada por CLI porque `validar-sql.py` no tiene pglast y `aplicar-migracion.py` tiene token vencido; 2 columnas nullable verificadas y 7 proyectos sin cambios.
-T4 · S6 · inline · in_progress · gate, commit, push y deploy.
-T5 · S1-S6 · inline · pending · verificación pública y cierre del ODD.
+T4 · S6 · inline · done · commits `8f200a9` y `d9316b1` pusheados; deploy `rr-content-ork79oirx` READY.
+T5 · S1-S6 · inline · done · verificador independiente PASS en 6 puntos; migración verificada por el padre con `con_id=0, total=7`.
 
 ## Log
 
@@ -36,4 +36,8 @@ L4: Fase 0 terminada: `estrategia-map.ts` agrega ideas y votos reales sin leer `
 
 L5: Fase 1 en código: `20261209_hub_drive_binding.sql` agrega dos columnas nullable sin backfill; `data.ts` expone `VinculoDrive`; material muestra enlace real o «SIN CARPETA ASIGNADA» y etiqueta demo; Picker preselecciona carpeta válida. RED 20 falladas / 2 pasadas, GREEN 23/23; verify:all 73 archivos / 697 pruebas, 0 errores y 5 warnings preexistentes.
 
-L6: Migración aplicada en Producción con `supabase db query` porque las dos herramientas documentadas fallen por entorno (`pglast` ausente y token de Management API vencido). Verificación: `drive_folder_id` y `drive_shared_drive_id` existen, `data_type=text`, `is_nullable=YES`, `column_default=null`; `rr_hub_projects` sigue con 7 filas. No se cargaron ids reales: eso requiere decisión y links de Dirección.
+L6: Migración aplicada en Producción con `supabase db query` porque las dos herramientas documentadas fallan por entorno (`pglast` ausente y token de Management API vencido). Verificación: `drive_folder_id` y `drive_shared_drive_id` existen, `data_type=text`, `is_nullable=YES`, `column_default=null`; `rr_hub_projects` sigue con 7 filas. No se cargaron ids reales: eso requiere decisión y links de Dirección.
+
+L7: Work unit `8f200a9` pusheado. Revisión nativa `review-f9d850535c7b683a` encontró R4-001: cliente con solo `drive_shared_drive_id` mostraba el enlace pero el Picker abría en raíz. Corrección acotada a 29 líneas en `d9316b1`: `carpetaPadreDelPicker` delega en `carpetaDelCliente`, con una sola regla de preferencia; RED 2 falladas / 23 pasadas, GREEN 25/25. Validación aprobada y acknowledgeada (`gentle-ai.review-acknowledged/v1`, `e2effa8e…`). Advisories no bloqueantes: tipo `CarpetaVinculada` también representa shared drive; guard de términos prohibidos más angosto que su test; pruebas de UI leen texto, no render.
+
+L8: Deploy `rr-content-ork79oirx-rraliadosteam-2924s-projects.vercel.app` READY en el alias. Verificación pública: `/wundeer/estrategia` 200 en alias y deploy con MD5 idéntico y leyenda «PROCESO, NO RENDIMIENTO», sin KPIs inventados; menú con ESTRATEGIA, EDITAR FOTO y EDITAR VIDEO más las entradas anteriores; `/wundeer/material` muestra «SIN CARPETA ASIGNADA»; Craft editors siguen 200; 47/47 pruebas enfocadas; HEAD local=remoto. Verificador no pudo consultar Supabase desde su scratch; el padre cerró esa prueba con `con_id=0, total=7`.
