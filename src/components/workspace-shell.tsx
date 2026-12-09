@@ -60,8 +60,8 @@ const SECUNDARIO: readonly { label: string; path: string; help: string; icon: Ic
  * en el cliente con el que se probó y daría 404 en los otros.
  */
 const EDICION: readonly { label: string; path: string; help: string; icon: IconName }[] = [
-  { label: 'RR IMAGEN', path: '/editar/foto', help: 'Recortar y ajustar una foto', icon: 'image' },
-  { label: 'RR MOTION', path: '/editar/video', help: 'Sacar la portada de un video', icon: 'video' },
+  { label: 'EDITAR FOTO', path: '/editar/foto', help: 'Retocar, sin salir del hub', icon: 'image' },
+  { label: 'EDITAR VIDEO', path: '/editar/video', help: 'Montar y exportar', icon: 'video' },
 ];
 
 const STORAGE_KEY = 'rr-hub-aside';
@@ -182,6 +182,10 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         key={item.label}
         href={href}
         title={item.help}
+        // Las dos herramientas del estudio son subapps completas: se abren en
+        // pestaña nueva para que el hub no pierda el estado de la ficha.
+        target={item.path.startsWith('/editar/') ? '_blank' : undefined}
+        rel={item.path.startsWith('/editar/') ? 'noopener noreferrer' : undefined}
         onClick={() => setMenuOpen(false)}
         aria-current={active ? 'page' : undefined}
         className={`group flex items-center gap-3 border-l-2 py-3 transition-colors ${collapsed ? 'md:justify-center md:px-0' : 'items-start px-3'} ${active ? 'border-blanco bg-blanco-10 text-blanco' : 'border-transparent text-blanco-60 hover:border-blanco-40 hover:bg-blanco-05 hover:text-blanco'}`}

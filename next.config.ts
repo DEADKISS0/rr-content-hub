@@ -18,21 +18,19 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      // Next.js injects inline bootstrap scripts; the app itself ships no eval.
-      // platform.instagram.com is Meta's own embed script: it arrives from the
-      // `<script>` the InstagramEmbed component adds, so it must be allowed
-      // here or the preview silently never renders.
-      "script-src 'self' 'unsafe-inline' https://platform.instagram.com",
+      // Rust/WASM editors need WebAssembly compilation in the browser. This is
+      // narrower than `unsafe-eval`: it does not enable arbitrary string eval.
+      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://platform.instagram.com https://apis.google.com https://accounts.google.com",
       // The embed injects inline styles into our document.
       "style-src 'self' 'unsafe-inline' https://platform.instagram.com",
       // Reference embeds and delivered media come from Supabase and Drive.
       "img-src 'self' data: blob: https:",
       "media-src 'self' blob: https:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com",
       // Video previews are iframed, not pictured. Without these the embed is
       // refused and the piece looks broken: the `frame-src` list was Drive and
       // Supabase only, so no social platform could ever load here.
-      "frame-src 'self' https://www.instagram.com https://instagram.com https://www.tiktok.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.facebook.com https://drive.google.com https://*.supabase.co",
+      "frame-src 'self' https://www.instagram.com https://instagram.com https://www.tiktok.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.facebook.com https://drive.google.com https://*.supabase.co https://*.google.com",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
