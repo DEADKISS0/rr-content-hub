@@ -15,6 +15,11 @@
  * Es una lectura del equipo que ya puede votar —nombres y correos de gente que está
  * en `rr_hub_profiles` con `is_team_member` e `is_active`— que la pantalla de
  * votación ya muestra. No añade acceso a nada que no estuviera a la vista.
+ *
+ * DESDE 2026-10-04 responde también SIN sesión, y solo con esa lista de equipo
+ * (`clientes: []`): el selector necesita la lista para que alguien elija su
+ * perfil, y elegir su perfil es lo que crea la cookie. Los clientes del proyecto
+ * siguen exigiendo sesión. Ver el comentario del handler.
  */
 import { NextResponse } from 'next/server';
 
@@ -24,12 +29,22 @@ import { quienEs } from '@/lib/quien-es';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request): Promise<NextResponse> {
-  // REGLA: el equipo se lee solo con sesión. Sin sesión no hay contra quién
-  // comprobar acceso, y devolver correos a cualquiera es filtración de datos.
+  // Sin sesión se sigue respondiendo, pero SOLO con la lista del equipo interno.
+  //
+  // MEDIDO 2026-10-04 (L6): aquí había un 401, y era el huevo y la gallina del
+  // selector. El desplegable pide esta lista para que alguien elija su perfil, y
+  // elegir su perfil es lo que crea la cookie (`/api/perfil-sesion`). Con el 401,
+  // un navegador limpio decía «SIN EQUIPO DE VOTACIÓN CONFIGURADO» y no había
+  // forma de elegir a nadie: la ruta que da la lista pedía justo lo que la lista
+  // sirve para conseguir.
+  //
+  // Lo que se abre es lo mínimo: los nombres y correos del EQUIPO —personas de
+  // RR con `is_team_member` e `is_active`—, que es la misma lista que la pantalla
+  // de votación ya muestra en el desplegable. Los CLIENTES no: un cliente de este
+  // proyecto es un dato de un tercero, y sin sesión no hay contra quién comprobar
+  // acceso. Por eso sin sesión la respuesta lleva `clientes: []` y no se lee
+  // `rr_hub_access` en absoluto.
   const sesion = await quienEs();
-  if (!sesion) {
-    return NextResponse.json({ error: 'No has entrado.' }, { status: 401 });
-  }
 
   const proyecto = new URL(request.url).searchParams.get('proyecto');
   if (!proyecto) {
@@ -67,11 +82,19 @@ export async function GET(request: Request): Promise<NextResponse> {
   //
   // Lo que NO entra: los perfiles que no tienen fila en `rr_hub_access` para este
   // proyecto. Un nombre sin acceso es un botón que al tocarlo da error.
-  const { data: conAcceso } = await supabase
-    .from('rr_hub_access')
-    .select('user_id')
-    .eq('project_id', fila.id);
-  const conAccesoIds = new Set((conAcceso ?? []).map((a) => a.user_id as string));
+  //
+  // Con sesión, como siempre. Sin sesión no se lee: sin identidad no hay acceso
+  // que comprobar, y la lista de clientes sale vacía sin consultar la tabla.
+  const conAccesoIds = new Set<string>();
+  if (sesion) {
+    const { data: conAcceso } = await supabase
+      .from('rr_hub_access')
+      .select('user_id')
+      .eq('project_id', fila.id);
+    for (const acceso of conAcceso ?? []) {
+      if (acceso?.user_id) conAccesoIds.add(acceso.user_id as string);
+    }
+  }
 
   const { data, error } = await supabase
     .from('rr_hub_profiles')

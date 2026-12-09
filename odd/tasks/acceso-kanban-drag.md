@@ -18,12 +18,19 @@ S6. No cambiar lectura pública, catálogo visible, editores Craft, estrategia y
 
 S7. Verificación: pruebas RED→GREEN para suplantación de perfil, resolución de rol y destinos de arrastre; actualizar pruebas que hoy fijan el comportamiento viejo; `npm run verify:all`, build, deploy y comprobación de que portada, votación y editores siguen vivos.
 
+S10. Pedido nuevo del humano, literal: "[Image #1] aun no me deja votar ni crear pieza, porfavor quita esa restriccion". La restricción a quitar es la sesión huérfana: elegir un perfil del equipo debe crear una cookie firmada válida sin código de cuatro dígitos ni Google.
+
+S11. `/api/perfil-sesion`: acepta `{email, proyecto}`; comprueba en `rr_hub_profiles` que el correo existe, está activo y es `is_team_member` (o super-admin), y que el slug está en el catálogo. Compone la sesión desde los valores de la base, nunca desde el correo escrito por el navegador. Misma cookie `httpOnly`/`sameSite`/`secure`/`path` que `/api/entrar`. Sin service-role, sin tokens nuevos y sin aceptar correos arbitrarios.
+
+S12. El selector de perfil dispara esa bootstrap y los transportes (`postWorkspaceAction`, `createIdea`, `voteIdea`) esperan a que la cookie exista antes de mutar. Sin perfil válido siguen 403; con perfil verificado, votar y crear funcionan.
+
 ## Tasks
 
 T1 · S2-S4 · gentle-ai-worker · done · cookie-only, resolvedor único, voto/comentario por sesión y eventos con actor_id; RED 10 falladas → GREEN 52/52; verify:all 735/735.
 T2 · S5 · gentle-ai-worker · done · drag nativo con destino válido, optimismo/rollback, botones táctiles y limpieza de perfiles; RED 7 falladas → GREEN 16/16; verify:all 751/751.
 T3 · S7 · inline · done · commits `98d2d5e`/`1cbab19`/`3a43bc5`/`acb636a`; deploy `rr-content-brl0kx16a` READY.
 T4 · S1-S7 · inline · done · verificador independiente PASS en 6 afirmaciones; revisión aprobada y acknowledgeada.
+T9 · S10-S12 · gentle-ai-worker · pending · bootstrap de sesión desde perfil verificado y_tests RED→GREEN.
 
 ## Log
 
@@ -36,3 +43,5 @@ L3: T1 implementado: se borró `roleForPerfilElegido` y el modo `abierto:true` p
 L4: T2 implementado: `destinoDelDrop` usa solo `allowedTransitions` + columnas de `queues.ts`; 0 o >1 candidatos bloquean el drop. `ProjectMap` recibe rol obligatorio por `project-dashboard` e `ideas-board`; agarre `⋮⋮ ARRASTRAR` dentro de la tarjeta, `onDragOver`/`onDrop` por columna, override optimista con rollback y `role="status"`, in-flight set, `router.refresh()`, y botones táctiles de los mismos destinos. Se autorizó ampliar superficies con `ideas-board.tsx`. RED 7 falladas / 9 pasadas, GREEN 16/16; verify:all 75 archivos / 751 pruebas, 0 errores y 5 warnings preexistentes.
 
 L5: Revisión `review-7032d031cdbe688b` encontró 4 findings críticos en el override optimista; corrección 1 fue rechazada por regresión (limpiaba antes del refresh), corrección 2 conserva `{from,to}` hasta que `ideas` trae otro estado y limpia de inmediato en error. Nueva revisión `review-9c609e3bdedda42f` aprobada y acknowledgeada (`b0d3c549…`). `verify:all` final 756/756, build OK. Verificador independiente PASS: POST anónimo con `actorProfile` forjado devuelve 403 y no cambia la idea; sin campos de perfil como identidad; rol cookie-only; destino de drag desde `allowedTransitions` + `BOARD_COLUMNS`; portada, tablero, estrategia y editores 200; HEAD=remoto.
+
+L6: Screenshot del humano: perfil «ANDRÉS SANTIAGO ROSAS RIOS» elegido, `SIN EQUIPO DE VOTACIÓN CONFIGURADO` y mensaje «No se pudo comprobar tu acceso a esa operacion.». Causa medida: el perfil vive en `localStorage` y la API exige cookie firmada; `/api/workspace/equipo` también exige cookie, por eso el dropdown del shell sale vacío. `rr_hub_profiles` sí tiene el perfil activo y `is_team_member=true`, pero no hay fila en `rr_hub_access` para Pesquera; `esSuperAdmin` lo resolvería como owner si la cookie existiera.

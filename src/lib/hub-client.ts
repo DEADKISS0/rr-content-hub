@@ -13,6 +13,7 @@
  * 2. Con nombre: la persona elige y entra. El servidor comprueba el código Y que
  *    esa persona tenga fila de acceso en ese cliente, y pone la cookie firmada.
  */
+import { guardarPerfil } from '@/lib/perfil-votante';
 
 /** Un cliente que tiene código. */
 export type ClienteConCodigo = { slug: string; nombre: string };
@@ -76,9 +77,16 @@ export async function salir() {
   await fetch('/api/entrar', { method: 'DELETE' });
   // Limpia el selector de perfil para que el siguiente usuario tenga que
   // elegirlo de nuevo (seguridad: no dejar perfil persistente entre sesiones).
+  //
+  // MEDIDO 2026-10-04: aquí se borraba `rr-hub:perfil-elegido`, una clave que
+  // NO escribe nadie. El perfil se guarda en `rr_perfil_votante`, así que cerrar
+  // sesión dejaba puesta la identidad de la persona anterior en el navegador de
+  // la siguiente. Se borra con `guardarPerfil(null)`, que es la MISMA función que
+  // lo escribe: una sola definición de dónde vive y de qué hay que limpiar
+  // (incluida la cache de la sesión de perfil, que el servidor acaba de borrar).
   try {
-    localStorage.removeItem('rr-hub:perfil-elegido');
-    localStorage.removeItem('rr-hub:aviso-perfil-visto');
+    guardarPerfil(null);
+    window.localStorage.removeItem('rr-hub:aviso-perfil-visto');
   } catch {
     // noop: puede estar bloqueado o en modo privado
   }

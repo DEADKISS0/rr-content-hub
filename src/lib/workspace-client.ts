@@ -1,6 +1,7 @@
 'use client';
 
 import { ROLE_LABEL, allowedTransitions, type RoleKey, type WorkflowStatus, type DecisionVoto } from '@/lib/flow';
+import { asegurarSesionDePerfil } from '@/lib/perfil-votante';
 
 /**
  * Client-side workspace operations backed by Supabase.
@@ -113,6 +114,13 @@ export async function postWorkspaceAction(
   action: string,
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown> | null> {
+
+  // MEDIDO 2026-10-04: la API exige la cookie firmada y elegir perfil solo
+  // escribía `localStorage`, así que toda mutación respondía 403 con «No se pudo
+  // comprobar tu acceso a esa operacion.». Se pide la sesión ANTES de mutar, y
+  // el helper no lanza: sin perfil elegido esto no hace nada y el servidor
+  // responde lo mismo que respondería sin esta línea.
+  await asegurarSesionDePerfil();
 
   // La cookie de la puerta viaja sola: es la misma del navegador y no hace
   // falta ponerla a mano en una cabecera. Antes iba aquí un token de sesión de
@@ -409,6 +417,11 @@ export async function createIdea(input: {
    */
   origen?: never;
 }): Promise<{ error?: string; id?: string }> {
+
+  // Crear una pieza va por su propia ruta, no por `postWorkspaceAction`, así que
+  // también tiene que esperar la sesión: si no, «crear pieza» seguiría siendo el
+  // botón que responde 403 justo después de haber elegido perfil.
+  await asegurarSesionDePerfil();
 
   // La identidad va en la cookie de la puerta, que el navegador manda solo.
   // Antes hacía falta un token en la cabecera: sin él el servidor veía a nadie
