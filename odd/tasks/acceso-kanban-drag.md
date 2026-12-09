@@ -22,8 +22,8 @@ S7. Verificación: pruebas RED→GREEN para suplantación de perfil, resolución
 
 T1 · S2-S4 · gentle-ai-worker · done · cookie-only, resolvedor único, voto/comentario por sesión y eventos con actor_id; RED 10 falladas → GREEN 52/52; verify:all 735/735.
 T2 · S5 · gentle-ai-worker · done · drag nativo con destino válido, optimismo/rollback, botones táctiles y limpieza de perfiles; RED 7 falladas → GREEN 16/16; verify:all 751/751.
-T3 · S7 · inline · in_progress · gate, commit, push y deploy.
-T4 · S1-S7 · inline · pending · verificación pública y cierre del ODD.
+T3 · S7 · inline · done · commits `98d2d5e`/`1cbab19`/`3a43bc5`/`acb636a`; deploy `rr-content-brl0kx16a` READY.
+T4 · S1-S7 · inline · done · verificador independiente PASS en 6 afirmaciones; revisión aprobada y acknowledgeada.
 
 ## Log
 
@@ -34,3 +34,5 @@ L2: Exploración: `actorProfile`/`voterProfile`/`authorProfile` viajan en el cue
 L3: T1 implementado: se borró `roleForPerfilElegido` y el modo `abierto:true` para escrituras; `resolverRol`/`rolParaProyecto` usan solo cookie y `rr_hub_access`; voto/comentario por email de la cookie con `voterToken` anti-duplicado; eventos con `actor_id` y `actor_label`; `page.tsx` sin `?? 'owner'`; `workspace-client.ts` dejó de mandar perfiles. RED 10 falladas / 42 pasadas, GREEN 52/52; verify:all 74 archivos / 735 pruebas, 0 errores y 5 warnings preexistentes.
 
 L4: T2 implementado: `destinoDelDrop` usa solo `allowedTransitions` + columnas de `queues.ts`; 0 o >1 candidatos bloquean el drop. `ProjectMap` recibe rol obligatorio por `project-dashboard` e `ideas-board`; agarre `⋮⋮ ARRASTRAR` dentro de la tarjeta, `onDragOver`/`onDrop` por columna, override optimista con rollback y `role="status"`, in-flight set, `router.refresh()`, y botones táctiles de los mismos destinos. Se autorizó ampliar superficies con `ideas-board.tsx`. RED 7 falladas / 9 pasadas, GREEN 16/16; verify:all 75 archivos / 751 pruebas, 0 errores y 5 warnings preexistentes.
+
+L5: Revisión `review-7032d031cdbe688b` encontró 4 findings críticos en el override optimista; corrección 1 fue rechazada por regresión (limpiaba antes del refresh), corrección 2 conserva `{from,to}` hasta que `ideas` trae otro estado y limpia de inmediato en error. Nueva revisión `review-9c609e3bdedda42f` aprobada y acknowledgeada (`b0d3c549…`). `verify:all` final 756/756, build OK. Verificador independiente PASS: POST anónimo con `actorProfile` forjado devuelve 403 y no cambia la idea; sin campos de perfil como identidad; rol cookie-only; destino de drag desde `allowedTransitions` + `BOARD_COLUMNS`; portada, tablero, estrategia y editores 200; HEAD=remoto.
