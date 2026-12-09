@@ -8,6 +8,24 @@ import { clienteEsVisible, clienteExiste } from './projects';
 import { catalogoIncluye } from './config';
 
 /**
+ * Una lectura que falla es señal, no un tablero vacío.
+ *
+ * El modo de falla más caro de este repo fue siempre el "silencio cero": una
+ * consulta rota llega como {data: null} sin lanzar, y la pantalla la pinta
+ * como si la base estuviera vacía. supabase-js NO lanza: cada lectura tiene
+ * que mirar `error` a mano. Este helper centraliza esa mirada: loguea y lanza,
+ * para que un permiso caído se vea como un error y no como un tablero vacío.
+ */
+export function fallarSiHubo(
+  error: { message: string } | null | undefined,
+  contexto: string,
+): void {
+  if (!error) return;
+  console.error(`[hub] lectura fallida (${contexto}):`, error.message);
+  throw new Error(`[hub] lectura fallida (${contexto}): ${error.message}`);
+}
+
+/**
  * Data access layer for the RR Content Hub.
  *
  * The hub lives in the same Supabase project as other RR tools, so every table
@@ -153,11 +171,12 @@ export async function getCurrentUser() {
   const sesion = await quienEs();
   if (!sesion) return { user: null, supabase };
 
-  const { data: perfil } = await supabase
+  const { data: perfil, error } = await supabase
     .from('rr_hub_profiles')
     .select('id, full_name, email, global_role')
     .ilike('email', sesion.email)
     .maybeSingle();
+  fallarSiHubo(error, 'getCurrentUser');
   if (!perfil) return { user: null, supabase };
 
   return { user: { id: perfil.id, email: perfil.email, name: sesion.nombre }, supabase };
@@ -182,11 +201,12 @@ export async function getProject(slug: string) {
   if (!sesion) {
     const sinSesion = await createServiceClient() ?? await createClient();
     if (!sinSesion) return { project: null, access: null, supabase: null };
-    const { data: proyecto } = await sinSesion
+    const { data: proyecto, error: errorProyecto } = await sinSesion
       .from('rr_hub_projects')
       .select('*')
       .eq('slug', slug)
       .maybeSingle();
+    fallarSiHubo(errorProyecto, 'getProject');
     // `access: null` a proposito: sin sesion no hay fila que consultara y nadie
     // puede escribir. La lectura si va entera.
     return { project: proyecto ?? null, access: null, supabase: sinSesion };
@@ -211,11 +231,12 @@ export async function getProject(slug: string) {
     return { project: null, access: null, supabase: null };
   }
 
-  const { data: project } = await supabase
+  const { data: project, error } = await supabase
     .from('rr_hub_projects')
     .select('*')
     .eq('slug', slug)
     .maybeSingle();
+  fallarSiHubo(error, 'getProject');
   if (!project) return { project: null, access: null, supabase };
 
   // El `sesion` de arriba ya es el bueno: si no hubiera, `getProject` ya habría
@@ -237,6 +258,8 @@ export async function getProject(slug: string) {
     supabase.from('rr_hub_access').select('user_id, role_in_project').eq('project_id', project.id),
     supabase.from('rr_hub_profiles').select('id, email'),
   ]);
+  fallarSiHubo(acceso.error, 'getProject');
+  fallarSiHubo(perfiles.error, 'getProject');
 
   const idDeEsta = ((perfiles.data ?? []) as { id: string; email: string }[]).find(
     (fila) => fila.email?.toLowerCase() === sesion.email.toLowerCase(),
@@ -251,11 +274,12 @@ export async function getProject(slug: string) {
   // Global admins supervise every project even without an explicit access row.
   // El admin global es `owner` en todos los clientes. Se busca por correo: es la
   // misma fila y no depende de una sesión de Supabase para el id.
-  const { data: profile } = await supabase
+  const { data: profile, error: errorPerfilGlobal } = await supabase
     .from('rr_hub_profiles')
     .select('global_role')
     .ilike('email', sesion.email)
     .maybeSingle();
+  fallarSiHubo(errorPerfilGlobal, 'getProject');
   if (profile?.global_role === 'admin') return { project, access: { role_in_project: 'owner' }, supabase };
 
   return { project, access, supabase };
@@ -272,11 +296,12 @@ export async function getProject(slug: string) {
 export async function getProfileName(userId: string): Promise<{ full_name: string; email: string | null } | null> {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return null;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_profiles')
     .select('full_name, email')
     .eq('id', userId)
     .maybeSingle();
+  fallarSiHubo(error, 'getProfileName');
   if (!data) return null;
   const nombre = (data.full_name as string) || (data.email as string) || null;
   if (!nombre) return null;
@@ -305,26 +330,29 @@ export async function getProjects() {
   // comprobando `rr_hub_access`, que es lo que dice qué puede hacer una persona
   // concreta. Abrir la puerta no es abrir la escritura.
   if (!sesion) {
-    const { data: todos } = await supabase
+    const { data: todos, error } = await supabase
       .from('rr_hub_projects')
       .select('id, slug, name, client_name')
       .order('name', { ascending: true });
+    fallarSiHubo(error, 'getProjects');
     return { projects: (todos ?? []).filter((p) => catalogoIncluye(p.slug)), supabase };
   }
 
   // Global admins supervisan every project even without an explicit access row.
   // Se busca por correo: es la misma fila, y el id ya no viene de una sesión
   // de Supabase.
-  const { data: profile } = await supabase
+  const { data: profile, error: errorPerfilAdmin } = await supabase
     .from('rr_hub_profiles')
     .select('id, global_role')
     .ilike('email', sesion.email)
     .maybeSingle();
+  fallarSiHubo(errorPerfilAdmin, 'getProjects');
   if (profile?.global_role === 'admin') {
-    const { data: allProjects } = await supabase
+    const { data: allProjects, error: errorAllProjects } = await supabase
       .from('rr_hub_projects')
       .select('id, name, slug, client_name, brand_primary_color, description')
       .eq('slug', sesion.proyecto).order('name');
+    fallarSiHubo(errorAllProjects, 'getProjects');
     return {
       projects: (allProjects ?? []).filter((project) => clienteEsVisible(project.slug, sesion.proyecto)).map((project) => ({ projects: project, role_in_project: 'owner' })),
       supabase,
@@ -333,17 +361,19 @@ export async function getProjects() {
 
   // Los proyectos de esa persona, por correo: `rr_hub_access` no tiene columna
   // de correo, se une con `rr_hub_profiles` a través del `user_id`.
-  const { data: perfil } = await supabase
+  const { data: perfil, error: errorPerfilId } = await supabase
     .from('rr_hub_profiles')
     .select('id')
     .ilike('email', sesion.email)
     .maybeSingle();
+  fallarSiHubo(errorPerfilId, 'getProjects');
   if (!perfil) return { projects: [], supabase };
 
-  const { data } = await supabase
+  const { data, error: errorAccesos } = await supabase
     .from('rr_hub_access')
     .select('role_in_project, projects:rr_hub_projects(id, name, slug, client_name, brand_primary_color, description)')
     .eq('user_id', perfil.id);
+  fallarSiHubo(errorAccesos, 'getProjects');
 
   return { projects: (data ?? []).filter((row: any) => clienteEsVisible(row.projects?.slug, sesion.proyecto)), supabase };
 }
@@ -372,10 +402,11 @@ export async function getResponsables(ideas: { id: string; created_by?: string |
   const ids = [...new Set(ideas.map((i) => i.created_by).filter((id): id is string => Boolean(id)))];
   if (!ids.length) return vacio;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_profiles')
     .select('id, full_name')
     .in('id', ids);
+  fallarSiHubo(error, 'getResponsables');
 
   const porId = new Map((data ?? []).map((p) => [p.id as string, (p.full_name as string) ?? null]));
   return new Map(ideas.map((i) => [i.id, porId.get(i.created_by ?? '') ?? null]));
@@ -385,7 +416,7 @@ export async function getIdeas(projectId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return demoIdeas; }
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_ideas')
     .select('id, code, title, description, objective, content_type, category, origen, status, priority, created_at, updated_at, due_at, published_url, reference_urls, camera_brief, talent_brief, edit_brief, script_content, created_by, ad_id')
     .eq('project_id', projectId)
@@ -394,6 +425,7 @@ export async function getIdeas(projectId: string) {
     .is('archived_at', null)
     .order('created_at', { ascending: false })
     .limit(100);
+  fallarSiHubo(error, 'getIdeas');
 
   return (await conPortadas(supabase, data ?? [])).map(mapIdea);
 }
@@ -502,7 +534,7 @@ export async function getIdea(projectId: string, id: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return getDemoIdea(id); }
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_ideas')
     // El `cover_asset` NO viene en el `*`: es una relación por la columna
     // `cover_asset_id` y PostgREST solo la resuelve si se nombra. Con `select('*')`
@@ -514,6 +546,7 @@ export async function getIdea(projectId: string, id: string) {
     .eq('project_id', projectId)
     .eq('id', id)
     .maybeSingle();
+  fallarSiHubo(error, 'getIdea');
 
   return data ? mapIdea(data) : null;
 }
@@ -547,10 +580,11 @@ export async function getVotos(ideaId: string): Promise<ConteoVotos> {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return { aFavor: 0, enContra: 0, total: 0, detalle: [] };
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_votes')
     .select('decision')
     .eq('idea_id', ideaId);
+  fallarSiHubo(error, 'getVotos');
 
   const votos = data ?? [];
   const aFavor = votos.filter((v) => v.decision === 'yes').length;
@@ -578,11 +612,12 @@ export async function getCoverDelAnuncio(adId: string | null | undefined): Promi
   if (!adId) return null;
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return null;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_ad_library')
     .select('cover_url')
     .eq('id', adId)
     .maybeSingle();
+  fallarSiHubo(error, 'getCoverDelAnuncio');
   const url = (data?.cover_url as string | null) ?? null;
   return url && url.trim() ? url.trim() : null;
 }
@@ -599,9 +634,9 @@ export async function getCoverDelAnuncio(adId: string | null | undefined): Promi
  * ya calcula `days_in_stage` y `last_event_at` y la app no la mira, así que
  * esta se hace aquí a propósito y en una sola pasada.
  *
- * Devuelve un mapa vacío si algo falla, nolanza: que el tablero pinte los
- * botones en cero es mejor que no pintar el tablero. El servidor es la
- * autoridad cuando puede; cuando no, la pantalla no se cae.
+ * Si la lectura de votos falla, `fallarSiHubo` lanza: un tablero que dice
+ * "0 votos" cuando la consulta no corrió mentía, y era indistinguible de una
+ * idea sin votos. La pantalla muestra el error.
  */
 export async function getVotosDeVarias(
   ideaIds: readonly string[],
@@ -612,10 +647,11 @@ export async function getVotosDeVarias(
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return conteo;
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_votes')
     .select('idea_id, decision')
     .in('idea_id', [...ideaIds]);
+  fallarSiHubo(error, 'getVotosDeVarias');
 
   for (const id of ideaIds) conteo[id] = { aFavor: 0, enContra: 0 };
   for (const voto of data ?? []) {
@@ -642,10 +678,11 @@ export async function getVotosDeCambio(projectId: string): Promise<number> {
   // MEDIDO 2026-10-03: `rr_hub_votes` NO tiene columna `project_id`. Solo tiene
   // `idea_id`, así que el proyecto se resuelve cruzando por la idea. Filtrar por
   // `project_id` devolvía error y la función respondía 0 siempre.
-  const { data: ideas } = await supabase
+  const { data: ideas, error: errorIdeas } = await supabase
     .from('rr_hub_ideas')
     .select('id')
     .eq('project_id', projectId);
+  fallarSiHubo(errorIdeas, 'getVotosDeCambio');
   const ids = (ideas ?? []).map((i) => i.id as string);
   if (!ids.length) return 0;
 
@@ -654,7 +691,7 @@ export async function getVotosDeCambio(projectId: string): Promise<number> {
     .select('id')
     .eq('decision', 'change')
     .in('idea_id', ids);
-  if (error) return 0;
+  fallarSiHubo(error, 'getVotosDeCambio');
   return data?.length ?? 0;
 }
 
@@ -671,19 +708,21 @@ export async function getPresencia(): Promise<PresenciaFila[]> {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_presencia')
     .select('email, profile_id, last_seen_at')
     .order('last_seen_at', { ascending: false })
     .limit(50);
+  fallarSiHubo(error, 'getPresencia');
 
   const filas = data ?? [];
   if (!filas.length) return [];
 
   const ids = filas.map((f) => f.profile_id).filter((id): id is string => Boolean(id));
-  const { data: perfiles } = ids.length
+  const { data: perfiles, error: errorPerfiles } = ids.length
     ? await supabase.from('rr_hub_profiles').select('id, full_name').in('id', ids)
-    : { data: [] as { id: string; full_name: string | null }[] };
+    : { data: [] as { id: string; full_name: string | null }[], error: null as null };
+  fallarSiHubo(errorPerfiles, 'getPresencia');
 
   const nombrePorId = new Map((perfiles ?? []).map((p) => [p.id, p.full_name]));
 
@@ -702,11 +741,12 @@ export async function getPresencia(): Promise<PresenciaFila[]> {
 export async function getAuditSettings() {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return { enabled: false, opens_at: null, expires_at: null, updated_at: null };
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_audit_settings')
     .select('enabled, opens_at, expires_at, updated_at')
     .eq('id', true)
     .maybeSingle();
+  fallarSiHubo(error, 'getAuditSettings');
   return data ?? { enabled: false, opens_at: null, expires_at: null, updated_at: null };
 }
 
@@ -714,10 +754,11 @@ export async function getAuditSettings() {
 export async function getAuditProjects() {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return []; }
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_projects')
     .select('id, name, slug, client_name, description, brand_primary_color')
     .order('name');
+  fallarSiHubo(error, 'getAuditProjects');
   const sesion = await quienEs();
   return (data ?? []).filter((project) => clienteEsVisible(project.slug, sesion?.proyecto));
 }
@@ -731,6 +772,9 @@ export async function getAuditRoster() {
     supabase.from('rr_hub_access').select('user_id, project_id, role_in_project, granted_at'),
     supabase.from('rr_hub_invites').select('email, project_id, role_in_project').order('email'),
   ]);
+  fallarSiHubo(profiles.error, 'getAuditRoster');
+  fallarSiHubo(access.error, 'getAuditRoster');
+  fallarSiHubo(invites.error, 'getAuditRoster');
   return { profiles: profiles.data ?? [], access: access.data ?? [], invites: invites.data ?? [] };
 }
 
@@ -751,34 +795,37 @@ export async function getAuditProject(slug: string) {
   if (sesion && !clienteEsVisible(slug, sesion.proyecto)) return null;
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return null; }
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_projects')
     .select('id, name, slug, client_name, description, brand_primary_color, public_audit')
     .eq('slug', slug)
     .maybeSingle();
+  fallarSiHubo(error, 'getAuditProject');
   return data ?? null;
 }
 
 export async function getAuditIdeas(projectId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return demoIdeas; }
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_ideas')
     .select('id, code, title, description, objective, content_type, category, origen, status, priority, created_at, updated_at, reference_urls, camera_brief, talent_brief, edit_brief, script_content')
     .eq('project_id', projectId)
     .order('code', { ascending: true });
+  fallarSiHubo(error, 'getAuditIdeas');
   return (data ?? []).map(mapIdea);
 }
 
 export async function getAuditIdea(projectId: string, id: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return getDemoIdea(id); }
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_ideas')
     .select('*')
     .eq('project_id', projectId)
     .eq('id', id)
     .maybeSingle();
+  fallarSiHubo(error, 'getAuditIdea');
   return data ? mapIdea(data) : null;
 }
 
@@ -793,11 +840,12 @@ export async function getAuditStats(projectId: string) {
 export async function getAuditTimeline(ideaId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_events')
     .select('id, to_status, comment, actor_label, created_at')
     .eq('idea_id', ideaId)
     .order('created_at', { ascending: false });
+  fallarSiHubo(error, 'getAuditTimeline');
   return (data ?? []).map((row: any) => ({
     id: row.id as string,
     status: row.to_status as string,
@@ -810,11 +858,12 @@ export async function getAuditTimeline(ideaId: string) {
 export async function getAuditComments(ideaId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_comments')
     .select('id, body, role_label, author_label, resolved_at, created_at')
     .eq('idea_id', ideaId)
     .order('created_at', { ascending: true });
+  fallarSiHubo(error, 'getAuditComments');
   return (data ?? []).map((row: any) => ({
     id: row.id as string,
     author: (row.author_label as string) || 'RR ALIADOS',
@@ -828,11 +877,12 @@ export async function getAuditComments(ideaId: string) {
 export async function getAuditAssets(ideaId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_assets')
     .select('id, file_name, asset_stage, version_label, created_at, external_url')
     .eq('idea_id', ideaId)
     .order('created_at', { ascending: true });
+  fallarSiHubo(error, 'getAuditAssets');
   return (data ?? []).map((row: any) => ({
     id: row.id as string,
     name: row.file_name as string,
@@ -856,12 +906,13 @@ export async function getAuditAssets(ideaId: string) {
 export async function getComentarios(ideaId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_comments')
     .select('id, body, author_label, resolved_at, created_at')
     .eq('idea_id', ideaId)
     .order('created_at', { ascending: true })
     .limit(100);
+  fallarSiHubo(error, 'getComentarios');
   // Se devuelve con la forma que el componente ya espera (`text`, `author`,
   // `createdAt`), no con los nombres de columna. Que el mapeo esté aquí y no
   // en el componente es lo que evita tener dos versiones de la misma cosa: si
@@ -879,12 +930,13 @@ export async function getComentarios(ideaId: string) {
 export async function getAssets(ideaId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_assets')
     .select('id, asset_stage, storage_path, external_url, file_name, mime_type, version_label, created_at')
     .eq('idea_id', ideaId)
     .order('created_at', { ascending: true })
     .limit(100);
+  fallarSiHubo(error, 'getAssets');
   return (data ?? []).map((f) => ({
     id: f.id as string,
     name: (f.file_name as string) || 'archivo',
@@ -906,12 +958,13 @@ export async function getAssets(ideaId: string) {
 export async function getTimeline(ideaId: string) {
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_events')
     .select('id, from_status, to_status, comment, actor_label, created_at')
     .eq('idea_id', ideaId)
     .order('created_at', { ascending: true })
     .limit(100);
+  fallarSiHubo(error, 'getTimeline');
   return (data ?? []).map((e) => ({
     id: e.id as string,
     status: (e.to_status as string) ?? '',
@@ -967,11 +1020,12 @@ export async function getClientesDeLaPersona(): Promise<{
   let perfilId: string | null = null;
   let globalRole: string | null = null;
   if (sesion) {
-    const { data: perfil } = await supabase
+    const { data: perfil, error: errorPerfil } = await supabase
       .from('rr_hub_profiles')
       .select('id, global_role')
       .ilike('email', sesion.email)
       .maybeSingle();
+    fallarSiHubo(errorPerfil, 'getClientesDeLaPersona');
     perfilId = perfil?.id ?? null;
     globalRole = perfil?.global_role ?? null;
   }
@@ -990,6 +1044,8 @@ export async function getClientesDeLaPersona(): Promise<{
     // filas, que es lo correcto. `.eq()` con `null` se_skip en vez de reventar.
     supabase.from('rr_hub_access').select('project_id, role_in_project').eq('user_id', perfilId ?? '__sin_sesion__'),
   ]);
+  fallarSiHubo(catalogo.error, 'getClientesDeLaPersona');
+  fallarSiHubo(accesos.error, 'getClientesDeLaPersona');
 
   // MEDIDO 2026-10-04. Santiago: «solo quiero que dejes a wundeer y candilejas».
   //
@@ -1106,12 +1162,13 @@ export async function getEquipoVotante(): Promise<{ email: string; nombre: strin
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return [];
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('rr_hub_profiles')
     .select('email, full_name')
     .eq('is_team_member', true)
     .eq('is_active', true)
     .order('full_name', { ascending: true });
+  fallarSiHubo(error, 'getEquipoVotante');
 
   return (data ?? [])
     .map((f) => ({
