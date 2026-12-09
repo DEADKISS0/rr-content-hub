@@ -70,9 +70,16 @@ export async function GET(request: NextRequest) {
   // lo pide, así que esta rama exige la identidad de la puerta del hub —
   // `quienEs()`, la misma guarda que usan las demás rutas. El historial de la
   // ficha sigue abriendo por su URL pública, sin pasar por aquí.
+  //
+  // Y tampoco a la sesión de otro cliente: entrar por la puerta de un cliente y
+  // pedir la ruta de otro devolvería sus bytes. La comparación es la misma que
+  // hace `/api/workspace/pieza` (`sesion.proyecto`).
   if (request.nextUrl.searchParams.get('bytes') === '1') {
     const sesion = await quienEs();
     if (!sesion) return NextResponse.json({ error: 'Entra con el código de tu cliente para editar aquí.' }, { status: 401 });
+    if (sesion.proyecto !== clienteDeLaRuta) {
+      return NextResponse.json({ error: 'Ese archivo es de otro cliente. Entra con su código.' }, { status: 403 });
+    }
     return bytesDeImagen(service, path);
   }
 

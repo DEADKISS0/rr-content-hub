@@ -82,6 +82,20 @@ describe('editor embebido', () => {
     expect(ruta).toContain("includes('..')");
   });
 
+  // Advisory (item 2): una sesión válida de OTRO cliente no puede bajar los
+  // bytes de este. El campo real es `sesion.proyecto` (quien-es.ts), el mismo
+  // que compara `/api/workspace/pieza`.
+  it('los bytes de un cliente no se sirven a la sesión de otro cliente', () => {
+    const ruta = leer('../app/api/archivo/route.ts');
+    const sesion = ruta.indexOf('await quienEs()');
+    const compara = ruta.indexOf('sesion.proyecto !== clienteDeLaRuta');
+    const bytes = ruta.indexOf('bytesDeImagen(service, path)');
+    expect(sesion).toBeGreaterThan(-1);
+    expect(compara).toBeGreaterThan(sesion);
+    expect(bytes).toBeGreaterThan(compara);
+    expect(ruta).toMatch(/clienteDeLaRuta[\s\S]{0,200}status: 403/);
+  });
+
   // R2/R3/R4: lo que no es una foto editable se abre como antes. PDF, texto,
   // enlaces y videos nunca pasan por los bytes del editor.
   it('el historial no manda PDF, texto, enlaces ni videos a los bytes del editor', () => {
