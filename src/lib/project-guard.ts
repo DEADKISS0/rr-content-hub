@@ -70,19 +70,20 @@ export async function rolEnProyecto(projectId: string): Promise<VeredictoProyect
   const sesion = await quienEs();
   const email = sesion?.email ?? null;
 
-  // Sin sesión. El hub está en modo abierto (el login de Google pelea con
-  // Medellín Guide) y el servidor de escritura opera con rol `owner` en esa
-  // MISMA situación — ver `ABIERTO` en `api/workspace/[action]/route.ts`. Si
-  // aquí devolviera lectura, la interfaz escondería los botones de transición
-  // que el servidor sí aceptaría: el bug exacto de "no tiene transiciones".
-  // La puerta y el rol tienen que contarse la misma historia.
+  // Sin sesión. La API exige la cookie firmada para CUALQUIER mutación, así que
+  // la pantalla tiene que contar lo mismo: `client_viewer` es un rol real de
+  // `rr_hub_access` (hay 22 filas con ese valor y está en el CHECK de la
+  // columna) y es de solo lectura. Antes aquí se devolvía `owner` para que la
+  // interfaz ofreciera lo que el servidor aceptaba en modo abierto; ese modo se
+  // fue, y un rol que promete escritura sin sesión solo produce botones que
+  // responden 403.
   //
   // Nunca devolver `sin_rol`: no existe en `flow.ts` (`ROLE_KEYS`), así que
   // `allowedTransitions` la degradaría igual a lectura, y el perfil lo mostraría
   // como un rol roto en vez de como lo que es — nadie dentro.
   if (!email) {
-    // Misma regla que la API (`resolverRol`): sin sesión no hay rol propio. El rol
-    // de quien eligió un perfil en el selector lo resuelve `/api/workspace/mi-rol`.
+    // Misma regla que la API (`resolverRol`): sin sesión no hay rol propio, y sin
+    // rol propio no hay escritura.
     return { rol: 'client_viewer', email: null, puedeEscribir: false, puedeAprobar: false, via: 'sin-sesion' };
   }
 
@@ -116,7 +117,8 @@ export async function rolEnProyecto(projectId: string): Promise<VeredictoProyect
   // Aquí NO se mira el error, igual que antes de este cambio: el guard nunca
   // lanza. Si la lectura falla, `rolDeLaBase` es null y se cae a `sin_rol`, que
   // no existe en `ROLE_KEYS` y por lo tanto no concede nada. Un fallo de lectura
-  // no puede traducirse en más permisos.
+  // no puede traducirse en más permisos — y la API traduce `sin_rol` a `null`,
+  // que es el mismo 403 de quien no entró.
   const { data: rolDeLaBase } = await supabase.rpc('rr_hub_role_for', {
     p_email: email,
     p_project_id: projectId,

@@ -95,35 +95,26 @@ describe('la puerta del hub se queda abierta', () => {
   it('la portada no rebota a una pantalla de acceso', () => {
     expect(codigo('src/app/page.tsx')).not.toMatch(/redirect\(/);
   });
-  it('sin sesion el rol es REAL y no el mas alto', () => {
+  it('sin sesion el rol sale del guard, no de un default en la pagina', () => {
     // El fallo que este test caza, medido: `role={access?.role_in_project ?? 'owner'}`
     // daba el rol mas alto a quien no habia entrado. La pagina se abria y ensenaba
     // los botones de escribir; el guard los rechazaba al pulsarlos.
     //
-    // Se comprueba contra la LISTA REAL de roles, no contra una constante del
-    // propio codigo: si el rol por defecto fuera uno inventado, `tsc` no lo
-    // detectaria si el tipo fuera `string`, y la pantalla compararia contra
-    // strings que la base nunca tiene.
-    // MEDIDO 2026-10-04. Este test exigía que el rol por defecto NO fuera `owner`,
-    // y el motivo estaba escrito: «sin sesion no hay fila de acceso». Santiago
-    // pidio lo contrario dos veces — «100% libre» y «todos los del equipo entran
-    // como owner en todo»— y el servidor ya da owner a todo el que llega.
-    //
-    // El default `client_viewer` mentia: la pantalla decia LECTURA mientras el
-    // servidor permitia aprobar y borrar.
+    // MEDIDO 2026-10-04. Despues el default paso a `client_viewer` y luego a
+    // `owner` con el acceso libre: dos formas de que la pantalla contara una
+    // historia distinta de la del servidor. Ahora la pagina NO inventa ningun
+    // rol: le pregunta al mismo resolvedor que la API y los votos
+    // (`rolEnProyecto`, en `project-guard.ts`).
     const pagina = codigo('src/app/[projectSlug]/page.tsx');
-    const ROLES_REALES = [
-      'owner', 'creator', 'camera', 'model', 'editor',
-      'publisher', 'media_buyer', 'client_approver', 'client_viewer',
-    ];
-    const porDefecto = pagina.match(/role_in_project\s*\?\?\s*'([a-z_]+)'/);
-    expect(porDefecto, 'no hay un rol por defecto en la pagina').not.toBeNull();
-    // Sigue siendo un rol REAL de la base, no uno inventado para rellenar.
-    expect(ROLES_REALES).toContain(porDefecto![1]);
-    expect(porDefecto![1]).toBe('owner');
+    expect(pagina).not.toMatch(/\?\?\s*'owner'/);
+    expect(pagina).not.toMatch(/access\?\.role_in_project/);
+    expect(pagina).toContain('rolEnProyecto');
+    expect(pagina).toMatch(/role=\{veredicto\.rol\}/);
 
-    // Y la fila real de `rr_hub_access` sigue mandando cuando existe.
-    expect(pagina).toMatch(/access\?\.role_in_project/);
+    // Y el guard es el que decide: sin cookie el rol es real y de solo lectura,
+    // no el mas alto.
+    const guard = codigo('src/lib/project-guard.ts');
+    expect(guard).toMatch(/rol: 'client_viewer'[\s\S]{0,160}puedeEscribir: false/);
   });
 
   it('sin sesion el cliente se abre y la escritura no', () => {

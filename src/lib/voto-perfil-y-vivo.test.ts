@@ -18,6 +18,11 @@ import { join } from 'node:path';
  *    número viejo hasta recargar.
  * 4. `vote-quick.tsx` —el botón de la TARJETA— no mandaba perfil, así que el
  *    servidor caía al correo de la sesión y, sin sesión, el voto no se guardaba.
+ *
+ * MEDIDO 2026-10-04, y esto anula el remedio de los puntos 1 y 4: el perfil que
+ * el navegador declaraba (`voterProfile`, `authorProfile`) era una identidad que
+ * quien pedía el permiso escribía en el cuerpo. La identidad sale ahora de la
+ * cookie firmada, y el cuerpo ya no declara quién vota ni quién comenta.
  */
 
 const raiz = join(__dirname, '..', '..');
@@ -25,35 +30,44 @@ const raiz = join(__dirname, '..', '..');
 const sinComentarios = (c: string) => c.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 const leer = (ruta: string) => readFileSync(join(raiz, ruta), 'utf8');
 
-describe('el perfil de votante se elige, no se deduce', () => {
-  it('la ruta de vote lee el perfil elegido del cuerpo', () => {
-    expect(leer('src/app/api/workspace/[action]/route.ts')).toContain('body.voterProfile');
+describe('el votante es la cookie, no el cuerpo', () => {
+  it('la ruta de vote NO lee un perfil del cuerpo', () => {
+    // MEDIDO 2026-10-04: `body.voterProfile` se aceptaba para que votara quien
+    // no tenía sesión. Escribir el correo de otra persona en el cuerpo era
+    // votar en su nombre, porque la base decía que sí: su fila existe.
+    const ruta = sinComentarios(leer('src/app/api/workspace/[action]/route.ts'));
+    expect(ruta).not.toMatch(/body\.voterProfile/);
+    expect(ruta).not.toMatch(/body\.authorProfile/);
   });
 
-  it('sin perfil elegido ni sesión, el voto se rechaza con un mensaje útil', () => {
-    const ruta = leer('src/app/api/workspace/[action]/route.ts');
-    expect(ruta).toMatch(/Elige con qué perfil vas a votar/);
+  it('el voto usa el correo de la sesión, y sin sesión no hay voto', () => {
+    const ruta = sinComentarios(leer('src/app/api/workspace/[action]/route.ts'));
+    expect(ruta).toMatch(/if \(!userId \|\| !email\) return unauthorized\(\)/);
+    expect(ruta).toMatch(/const identidad = email/);
+    // El mensaje que pedía elegir un perfil ya no existe: no hay nada que elegir.
+    expect(ruta).not.toMatch(/Elige con qué perfil vas a votar/);
   });
 
   it('el correo se comprueba contra la base, no contra el cuerpo', () => {
     // El nombre del campo importa: `voterEmail` es un campo que la ruta IGNORA a
     // propósito. Si el perfil se mandara ahí, escribir el correo de otra persona
     // en el cuerpo sería votar en su nombre con una línea de código.
-    const ruta = leer('src/app/api/workspace/[action]/route.ts');
-    expect(ruta).toContain('body.voterProfile');
+    const ruta = sinComentarios(leer('src/app/api/workspace/[action]/route.ts'));
+    expect(ruta).not.toMatch(/body\.voterProfile/);
     expect(ruta).toMatch(/ilike\('email', identidad\)/);
   });
 
-  it('LOS DOS botones de votar mandan perfil, no solo el de la ficha', () => {
-    // MEDIDO: `vote-quick.tsx` es el botón de la TARJETA del tablero y no mandaba
-    // perfil. El clic se registraba y no pasaba nada en la base. La ficha
-    // (`idea-voting.tsx`) sí lo mandaba: son dos caminos distintos al mismo
-    // endpoint, y basta con que uno se quede atrás.
+  it('los dos botones de votar siguen votando por el mismo camino', () => {
+    // MEDIDO: `vote-quick.tsx` es el botón de la TARJETA del tablero y la ficha
+    // (`idea-voting.tsx`) es el otro camino al mismo endpoint. Los dos siguen
+    // llamando a `voteIdea()`; lo que ya no viaja es el perfil: lo pone la
+    // cookie en el servidor y el navegador no declara quién vota.
     for (const archivo of ['src/components/vote-quick.tsx', 'src/components/idea-voting.tsx']) {
       const codigo = leer(archivo);
       expect(codigo.length, `${archivo} no se pudo leer`).toBeGreaterThan(0);
-      expect(codigo, archivo).toMatch(/voteIdea\([^)]*emailElegido\(\)/);
+      expect(codigo, archivo).toMatch(/voteIdea\(/);
     }
+    expect(leer('src/lib/workspace-client.ts')).not.toMatch(/\bvoterProfile/);
   });
 
   it('el token del navegador sigue siendo la clave del voto', () => {
@@ -189,29 +203,31 @@ describe('el selector de clientes prometía puertas que no abrían', () => {
   });
 });
 
-describe('el hilo de comentarios se usa sin sesion', () => {
-  it('el autor sale del perfil elegido, no de la sesion', () => {
-    // MEDIDO 2026-10-03. Publicar en el hilo respondia «Entra con el codigo de tu
-    // cliente»: el comentario era la parte del hub que mas se usa sin ser
-    // cliente, y era la unica que exigia sesion. MEDIDO en produccion: el boton
-    // se activaba, se pulsaba y no se publicaba nada.
-    const cliente = leer('src/lib/workspace-client.ts');
-    expect(cliente).toMatch(/authorProfile/);
-
-    const ruta = leer('src/app/api/workspace/[action]/route.ts');
-    expect(ruta).toContain('body.authorProfile');
+describe('el hilo de comentarios usa la identidad de la cookie', () => {
+  it('el autor es quien tiene la cookie, no el cuerpo', () => {
+    // Antes: `authorProfile` viajaba en el cuerpo para que comentara quien no
+    // tenía sesión. El correo lo escribía el navegador, así que se podía
+    // publicar como otra persona.
+    const cliente = sinComentarios(leer('src/lib/workspace-client.ts'));
+    expect(cliente).not.toMatch(/authorProfile: input\.authorProfile/);
+    const ruta = sinComentarios(leer('src/app/api/workspace/[action]/route.ts'));
+    expect(ruta).not.toMatch(/body\.authorProfile/);
+    expect(ruta).toMatch(/const identidad = email/);
   });
 
-  it('el perfil se comprueba en la base, y sin perfil se explica', () => {
+  it('la fila del autor se comprueba en la base, no en el cuerpo', () => {
     // Acotado al bloque de `comment`. Hay otro `identidad` en la ruta de `vote`
     // (el perfil de quien vota), y un aserto sobre el archivo entero loaba con
     // el del voto: quitar el del comentario dejaba el test verde sin comprobar
     // nada. Dos caminos, mismo nombre de variable, un solo aserto: no sirve.
-    const ruta = leer('src/app/api/workspace/[action]/route.ts');
+    const ruta = sinComentarios(leer('src/app/api/workspace/[action]/route.ts'));
     const bloque = ruta.slice(ruta.indexOf("action === 'comment'"));
-    expect(bloque).toMatch(/const identidad = perfil \|\| email/);
+    expect(bloque).toMatch(/const identidad = email/);
     expect(bloque).toMatch(/ilike\('email', identidad\)/);
-    expect(bloque).toMatch(/Elige con qué perfil/);
+    // Y sigue exigiendo ser del equipo, con la fila activa.
+    expect(bloque).toMatch(/is_team_member/);
+    expect(bloque).toMatch(/is_active/);
+    expect(bloque).not.toMatch(/Elige con qué perfil/);
   });
 
   it('el rol sale de la idea, no del slug que dice quien llama', () => {

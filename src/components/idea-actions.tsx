@@ -89,9 +89,12 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
     const preguntar = async () => {
       const perfil = perfilElegido();
       if (!perfil) { setRolServidor(null); return; }
-      const cuerpo = await postWorkspaceAction('mi-rol', {
-        projectSlug, actorProfile: perfil.email,
-      }).catch(() => null);
+      // El perfil elegido ya NO viaja en el cuerpo: la identidad la pone la
+      // cookie firmada y el servidor resuelve el rol con ella. Se conserva la
+      // pregunta (y la suscripción al selector) porque cambiar de perfil puede
+      // cambiar la cookie con la que se entra; lo que se fue es el correo
+      // declarado por el navegador, que el servidor ya ignora.
+      const cuerpo = await postWorkspaceAction('mi-rol', { projectSlug }).catch(() => null);
       if (vivo && cuerpo && typeof cuerpo.role === 'string') setRolServidor(cuerpo.role);
     };
     void preguntar();

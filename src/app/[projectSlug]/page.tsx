@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getIdeas, getProject, getVotosDeVarias, getResponsables } from '@/lib/data';
+import { rolEnProyecto } from '@/lib/project-guard';
 import { ProjectDashboard } from '@/components/project-dashboard';
 
 export async function generateMetadata({ params }: { params: Promise<{ projectSlug: string }> }): Promise<Metadata> {
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ projectSl
 
 export default async function ProjectDashboardPage({ params }: { params: Promise<{ projectSlug: string }> }) {
   const { projectSlug } = await params;
-  const { project, access } = await getProject(projectSlug);
+  const { project } = await getProject(projectSlug);
   if (!project) notFound();
 
   const ideas = await getIdeas(project.id);
@@ -50,27 +51,28 @@ export default async function ProjectDashboardPage({ params }: { params: Promise
     enContra: conteos[idea.id]?.enContra ?? 0,
   }));
 
-    // SIN SESION, EL ROL ES LECTOR, NO `owner` (2026-10-02).
+  // EL ROL NO SE INVENTA AQUÍ (2026-10-04).
   //
-  // Antes: `access?.role_in_project ?? 'owner'`. Sin sesion `access` es null y el
-  // `?? 'owner'` le regalaba el rol mas alto a quien no habia entrado: la pagina
-  // se abria y ensegnaba los botones de escribir. La escritura la rechazaba el
-  // guard, o sea que el boton existia y al pulsarlo salia un 401.
+  // Antes: `access?.role_in_project ?? 'owner'`. Sin sesión `access` es null y
+  // el `?? 'owner'` le regalaba el rol más alto a quien no había entrado: la
+  // página se abría y enseñaba los botones de escribir, que el servidor luego
+  // rechazaba. Después el default pasó a `client_viewer` y luego volvió a
+  // `owner` con el «acceso libre»: tres historias distintas de la del servidor.
   //
-  // Ahora el valor por defecto es `client_viewer`, que es un rol REAL: hay 22
-  // filas con ese valor en `rr_hub_access` y esta en el CHECK de la columna. Se
-  // eligio ese y no uno inventado (`lector` no existe en el enum) para que la
-  // pantalla no tenga que inventarse un rol que la base no reconoce.
-  //
-  // MEDIDO 2026-10-04. Este default era `client_viewer` y la regla era «no se
-  // regala el mas alto»: la pantalla enseña lo que se puede ver y no ofrece lo
-  // que la base va a negar. Con el modelo libre esa regla se invierte: el
-  // servidor da `owner` a quien llega, asi que anunciar LECTURA era mentiro.
-  //
-  // Lo que se conserva igual: si la persona tiene fila en `rr_hub_access`, su rol
-  // de ahi manda. Y sin sesion tampoco se inventa un nombre: eso lo resuelve el
-  // selector de perfil cuando hace falta escribir.
-  const rol = access?.role_in_project ?? 'owner';
+  // Ahora hay UN resolvedor para la página, la API y los votos: `rolEnProyecto`
+  // (`project-guard.ts`). Sin cookie devuelve `client_viewer` (solo lectura),
+  // con cookie sin fila devuelve `sin_rol` (ningún permiso) y con fila devuelve
+  // `role_in_project`. La pantalla dice lo que el servidor va a hacer, porque
+  // lee la misma respuesta.
+  const veredicto = await rolEnProyecto(project.id);
 
-  return <ProjectDashboard project={project} projectSlug={projectSlug} ideas={conVotos} role={rol} responsables={responsables} />;
+  return (
+    <ProjectDashboard
+      project={project}
+      projectSlug={projectSlug}
+      ideas={conVotos}
+      role={veredicto.rol}
+      responsables={responsables}
+    />
+  );
 }

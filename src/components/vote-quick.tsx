@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { Icon } from './ui/icons';
 import { Chip } from './ui/chips';
 import { voteIdea, type VotoResultado } from '@/lib/workspace-client';
-import { emailElegido } from '@/lib/perfil-votante';
 import { useVotosEnVivo } from '@/lib/use-votos-vivo';
 import { votosParaDecidir, VOTOS_NECESARIOS, type DecisionVoto } from '@/lib/flow';
 
@@ -100,12 +99,11 @@ export function VoteQuick({
       if (isSubmitting) return;
       setIsSubmitting(true);
       setFallo('');
-      // MEDIDO 2026-10-03: este botón NO mandaba perfil, así que el servidor
-      // caía al correo de la sesión. Y aquí, en el tablero, casi siempre no hay
-      // ninguna: quien abre el hub sin puerta recibía «no entra con tu correo»
-      // y el botón se quedaba sin efecto. MEDIDO: el clic se registraba y no
-      // pasaba nada en la base.
-      const resultado: VotoResultado = await voteIdea(ideaId, decision, '', emailElegido());
+      // El perfil elegido ya NO va en el cuerpo: el voto es de quien tiene la
+      // cookie firmada, y el servidor ignora cualquier correo declarado por el
+      // navegador. Lo único que este botón aporta es el token anti-duplicado,
+      // que vive dentro de `voteIdea()`.
+      const resultado: VotoResultado = await voteIdea(ideaId, decision, '');
       setIsSubmitting(false);
       if (resultado.error) {
         setFallo(resultado.error);

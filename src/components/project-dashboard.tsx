@@ -139,7 +139,11 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
           </div>
         </header>
 
-        <ProjectMap ideas={ideas} projectSlug={projectSlug} />
+        {/* El tablero necesita el rol para saber qué movimientos ofrecer. Llega
+            resuelto del servidor (`rolEnProyecto` en la página) y es el mismo
+            que valida la API: la interfaz no concede nada, solo no promete lo
+            que el servidor va a negar. */}
+        <ProjectMap ideas={ideas} projectSlug={projectSlug} role={role} />
 
         <section className="mt-10 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
           {/*

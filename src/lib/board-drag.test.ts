@@ -1,0 +1,246 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { allowedTransitions, STATUS_ORDER, type RoleKey } from '@/lib/flow';
+import { BOARD_COLUMNS } from '@/lib/queues';
+import { destinoDelDrop } from '@/lib/board-drag';
+
+/**
+ * Arrastrar una tarjeta a otra columna del tablero.
+ *
+ * El riesgo de esta función no es que no mueva nada: es que invente un destino.
+ * Una columna agrupa VARIOS estados (`IDEAS` son cinco), así que "soltar en
+ * IDEAS" no dice a qué estado va la pieza. El destino solo es honesto cuando
+ * `allowedTransitions(role, from)` produce EXACTAMENTE UN estado que viva en esa
+ * columna. Con cero candidatos el movimiento no existe; con dos, la columna no
+ * sabe qué pedir y elegir uno sería decidir por la persona — y la decisión que
+ * se tomara no sería la que el motor permite.
+ *
+ * La autoridad de qué movimientos existen es `allowedTransitions` (`flow.ts`), y
+ * las columnas son `BOARD_COLUMNS` (`queues.ts`). Aquí no se escribe ninguna
+ * lista de estados: si se escribiera, el tablero y la API podrían contar
+ * historias distintas, que es el fallo que este repo ya pagó varias veces.
+ */
+
+const columna = (key: string) => {
+  const encontrada = BOARD_COLUMNS.find((c) => c.key === key);
+  if (!encontrada) throw new Error(`No existe la columna ${key}`);
+  return encontrada.statuses as readonly string[];
+};
+
+describe('el destino del drop sale del motor de flujo', () => {
+  it('cruza de columna cuando hay un solo estado posible', () => {
+    // `script_approved` solo puede ir a `in_production`, y ese estado vive en
+    // PRODUCCIÓN. Es el caso normal: una pieza que avanza de columna.
+    //
+    // Los estados se nombran en constantes, uno por línea: `verify:states`
+    // prohíbe dos literales de estado en la misma línea porque así es como
+    // aparecen las listas escritas a mano. Acá no hay lista: hay casos.
+    const guionAprobado = 'script_approved';
+    const rodaje = 'in_production';
+    expect(destinoDelDrop('owner', guionAprobado, columna('production'))).toBe(rodaje);
+    // La misma pieza, soltada en su propia columna, no tiene destino ahí.
+    expect(destinoDelDrop('owner', guionAprobado, columna('scripts'))).toBeNull();
+  });
+
+  it('el cliente también arrastra lo que el cliente puede mover', () => {
+    // `client_approver` es quien aprueba: `pending_approval → approved`. Si esto
+    // devolviera null, el cliente vería el arrastre y el servidor lo aceptaría
+    // (o al revés), que es el «botón que responde 403» de siempre.
+    const alCliente = 'pending_approval';
+    const aprobada = 'approved';
+    expect(destinoDelDrop('client_approver', alCliente, columna('scripts'))).toBe(aprobada);
+    // Y el atajo de descartar, que también es suyo.
+    const descartada = 'closed';
+    expect(destinoDelDrop('client_approver', alCliente, columna('closed'))).toBe(descartada);
+  });
+
+  it('cerrar una pieza publicada tiene destino; una cerrada no tiene ninguno', () => {
+    const publicada = 'published';
+    const cerrada = 'closed';
+    expect(destinoDelDrop('owner', publicada, columna('closed'))).toBe(cerrada);
+    // `closed` es terminal: la columna de descartadas no acepta nada más.
+    expect(destinoDelDrop('owner', cerrada, columna('ideas'))).toBeNull();
+  });
+
+  it('un rol de solo lectura no arrastra nada', () => {
+    // `client_viewer` no está en ninguna lista del motor. Devolver un destino
+    // aquí sería prometer un movimiento que la API rechaza con 403.
+    const alCliente = 'pending_approval';
+    for (const column of BOARD_COLUMNS) {
+      expect(destinoDelDrop('client_viewer', alCliente, column.statuses)).toBeNull();
+    }
+  });
+
+  it('una columna sin candidatos no es un destino', () => {
+    // `voting` solo sale a `pending_approval` o `internal_review`, los dos en
+    // IDEAS. Soltarla en GUIONES no mueve nada, y no puede inventarse `approved`.
+    const enVotacion = 'voting';
+    expect(destinoDelDrop('creator', enVotacion, columna('scripts'))).toBeNull();
+    expect(destinoDelDrop('owner', enVotacion, columna('production'))).toBeNull();
+  });
+
+  it('con DOS candidatos en la misma columna no hay drop: es ambiguo', () => {
+    // `internal_review` puede ir a `voting` o a `pending_approval`, y las dos
+    // viven en IDEAS. Elegir una sería decidir por la persona: el tablero tiene
+    // que pedir el movimiento concreto (los botones de la ficha) en vez de
+    // adivinar.
+    const enRevision = 'internal_review';
+    const movimientos = allowedTransitions('owner', enRevision).map((m) => m.to);
+    expect(movimientos).toContain('voting');
+    expect(movimientos).toContain('pending_approval');
+    expect(destinoDelDrop('owner', enRevision, columna('ideas'))).toBeNull();
+  });
+
+  it('un estado o una columna que no existen no devuelven destino', () => {
+    // `draft` sigue en la base aunque ya no sea el arranque del flujo, así que
+    // el tablero puede recibir estados que no están en la tabla. Un `null` es la
+    // respuesta honesta: no se mueve.
+    expect(destinoDelDrop('owner', 'estado_que_no_existe', columna('ideas'))).toBeNull();
+    const guionAprobado = 'script_approved';
+    expect(destinoDelDrop('owner', guionAprobado, [])).toBeNull();
+  });
+
+  it('nunca devuelve un estado que no esté en la columna destino', () => {
+    // Propiedad sobre TODO el tablero real: el resultado, cuando existe, es un
+    // estado de esa columna y un movimiento que el rol tiene permitido. Es la
+    // regla que impide que una columna mueva una pieza a un estado que no le
+    // corresponde, sin repetir la tabla de transiciones en el test.
+    let validos = 0;
+    for (const col of BOARD_COLUMNS) {
+      for (const from of STATUS_ORDER) {
+        for (const role of ['owner', 'creator', 'editor', 'publisher', 'client_approver', 'client_viewer'] as RoleKey[]) {
+          const destino = destinoDelDrop(role, from, col.statuses as readonly string[]);
+          if (destino === null) continue;
+          validos += 1;
+          expect(col.statuses as readonly string[], `${role}: ${from} → ${destino}`).toContain(destino);
+          expect(allowedTransitions(role, from).map((m) => m.to), `${role}: ${from} → ${destino}`).toContain(destino);
+        }
+      }
+    }
+    // Y el tablero SÍ tiene drops posibles: si el recorrido no encontrara
+    // ninguno, el aserto de arriba pasaría sin haber comprobado nada.
+    expect(validos).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * El cableado del tablero.
+ *
+ * La regla de arriba no sirve de nada si `ProjectMap` no la usa: un helper
+ * perfecto que nadie importa es un archivo, no una función. Estos asertos miran
+ * el código del tablero porque lo que hay que fijar es una CADENA —rol del
+ * servidor → helper → `transitionIdeaStatus` → rollback— y un eslabón que se
+ * caiga no rompe el render: simplemente deja de mover cosas, en silencio.
+ */
+const RAIZ = join(__dirname, '..', '..');
+/** El código sin comentarios: acá sobran explicaciones del porqué. */
+const codigo = (rel: string) =>
+  readFileSync(join(RAIZ, rel), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+
+/** Del `<article>` a su cierre: la tarjeta, sin contar caracteres. */
+const tarjeta = (fuente: string) => {
+  const desde = fuente.indexOf('<article');
+  const hasta = fuente.indexOf('</article>', desde);
+  return desde < 0 ? '' : fuente.slice(desde, hasta > 0 ? hasta : undefined);
+};
+
+describe('el tablero usa el helper y el rol del servidor', () => {
+  const mapa = codigo('src/components/project-map.tsx');
+
+  it('ProjectMap recibe `role` OBLIGATORIO y no lo inventa', () => {
+    // Sin rol no hay drag: el rol lo resuelve el servidor (`rolEnProyecto`) y
+    // una prop opcional dejaría que alguien montara el tablero sin él y el
+    // arrastre desapareciera sin avisar.
+    expect(mapa).toMatch(/ProjectMap\(\{[^}]*\brole\b[^}]*\}\s*:\s*\{[^}]*\brole:\s*string/);
+    expect(mapa).not.toMatch(/role\?:\s*string/);
+    // Y se normaliza con `ROLE_KEYS`, que es la lista real de `flow.ts`.
+    expect(mapa).toMatch(/ROLE_KEYS\.includes/);
+  });
+
+  it('las dos entradas le pasan el rol resuelto por el servidor', () => {
+    expect(codigo('src/components/project-dashboard.tsx'))
+      .toMatch(/<ProjectMap[^>]*role=\{role\}/);
+    // `/ideas` no habla con `ProjectMap` directo: pasa por `IdeasBoard`, que es
+    // un passthrough. Las dos piezas tienen que reenviarlo.
+    expect(codigo('src/components/ideas-board.tsx'))
+      .toMatch(/role: string[\s\S]{0,200}role=\{role\}/);
+    const pagina = codigo('src/app/[projectSlug]/ideas/page.tsx');
+    expect(pagina).toContain('rolEnProyecto');
+    expect(pagina).toMatch(/role=\{veredicto\.rol\}/);
+  });
+
+  it('la columna valida el drop con el helper, no con una lista propia', () => {
+    expect(mapa).toContain('destinoDelDrop(activeRole');
+    // El estado de la tarjeta NO se escribe a mano: sale de `allowedTransitions`
+    // por dentro del helper. Si apareciera acá una lista de estados, habría dos.
+    expect(mapa).not.toMatch(/\.to ===|statuses\.includes\('\w+'\)/);
+    // El destino que se manda al servidor es el que devolvió el helper.
+    expect(mapa).toMatch(/transitionIdeaStatus\(/);
+    expect(mapa).toMatch(/toStatus/);
+    expect(mapa).toMatch(/fromStatus/);
+  });
+
+  it('el drag vive en un agarre pequeño, no en la tarjeta ni en el enlace', () => {
+    // Arrastrar el `<article>` entero (o el `<a>` estirable) rompe el clic que
+    // abre la ficha: el navegador convierte cada intento de tocar en un drag.
+    expect(mapa).toMatch(/onDragStart=/);
+    expect(mapa).toContain("dataTransfer.setData('text/plain', idea.id)");
+    const laTarjeta = tarjeta(mapa);
+    expect(laTarjeta.length).toBeGreaterThan(0);
+    // La etiqueta de apertura del `<article>` —lo que se arrastraría si el drag
+    // viviera en la tarjeta— no puede tener `draggable`. El agarre SÍ vive
+    // dentro de la tarjeta: por eso se mira la etiqueta, no el bloque entero.
+    const apertura = laTarjeta.match(/^<article[\s\S]{0,600}?>/)?.[0] ?? '';
+    expect(apertura, 'no se encuentra la etiqueta <article>').toBeTruthy();
+    expect(apertura).not.toMatch(/draggable|onDragStart/);
+    // El enlace del título tampoco se arrastra.
+    const enlace = mapa.match(/href=\{`\/\$\{projectSlug\}\/ideas\/\$\{idea\.id\}`\}[\s\S]{0,400}?>/)?.[0] ?? '';
+    expect(enlace).toBeTruthy();
+    expect(enlace).not.toMatch(/draggable|onDragStart/);
+  });
+
+  it('el optimismo se revierte con el mensaje del servidor', () => {
+    expect(mapa).toMatch(/setPendiente/);
+    // El mensaje va en una región `role="status"`, que es lo que lo anuncia.
+    expect(mapa).toMatch(/role="status"/);
+    // Y el error del servidor se pinta tal cual: es el que dice POR QUÉ no se
+    // movió (409 por estado viejo, 403 por rol).
+    expect(mapa).toMatch(/error/);
+    // Éxito = el servidor manda: nada de quedarse con el estado local.
+    expect(mapa).toMatch(/router\.refresh\(\)/);
+  });
+
+  it('no se puede soltar dos veces la misma pieza', () => {
+    // Doble drop = dos eventos en el historial y una transición que ya no
+    // existe. El set de «en vuelo» lo corta en el cliente; el servidor lo
+    // vuelve a cortar con el 409 de estado.
+    expect(mapa).toMatch(/enVuelo\.current\.has\(/);
+    expect(mapa).toMatch(/enVuelo\.current\.add\(/);
+    expect(mapa).toMatch(/enVuelo\.current\.delete\(/);
+  });
+
+  it('hay una alternativa táctil con los MISMOS destinos', () => {
+    // En un celular no hay drag nativo. Los botones salen de la misma lista
+    // (`destinosValidos`) que hace válido el drop, así que no pueden ofrecer un
+    // movimiento que el arrastre no permita, ni al revés.
+    expect(mapa).toMatch(/destinosValidos/);
+    expect(mapa).toMatch(/<button[\s\S]{0,300}onClick=\{\(\) => void mover\(/);
+  });
+
+  it('los campos de perfil no vuelven a los componentes', () => {
+    // El servidor los ignora desde T1 (S2), pero mandarlos otra vez volvería a
+    // sugerir que el navegador elige la identidad. Se prohíben en el cuerpo.
+    for (const rel of [
+      'src/components/project-map.tsx',
+      'src/components/idea-actions.tsx',
+      'src/components/collaboration-enhanced.tsx',
+      'src/components/vote-quick.tsx',
+    ]) {
+      const fuente = codigo(rel);
+      expect(fuente, rel).not.toMatch(/\b(actorProfile|voterProfile|authorProfile)\s*:/);
+    }
+  });
+});

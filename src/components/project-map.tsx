@@ -1,8 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import { actGroup, daysSince, statusMeta, TONE_CLASS, type WorkflowStatus } from '@/lib/flow';
+import { useRouter } from 'next/navigation';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { actGroup, daysSince, statusMeta, ROLE_KEYS, STATUS_LABEL, TONE_CLASS, type RoleKey, type WorkflowStatus } from '@/lib/flow';
+import { destinoDelDrop } from '@/lib/board-drag';
+import { transitionIdeaStatus } from '@/lib/workspace-client';
 import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { VoteQuick } from './vote-quick';
 import { BOARD_COLUMNS } from '@/lib/queues';
@@ -96,13 +99,136 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
  * recortaron a lo mínimo: crear vive en el header del shell y en los estados
  * vacíos, no repetido en cada sección. Cada filtro tiene un solo lugar.
  */
-export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; projectSlug: string }) {
+export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; projectSlug: string; role: string }) {
+  const router = useRouter();
   const [filters, setFilters] = useState<BoardFilters>({ query: '', phase: 'all', act: 'all', view: 'map', category: 'all' });
   const [contentType, setContentType] = useState<ContentTypeFilter>('all');
   const [origen, setOrigen] = useState<OrigenTab>('all');
   const onChange = (next: Partial<BoardFilters>) => setFilters((current) => ({ ...current, ...next }));
 
-  const visible = useMemo(() => ideas.filter((idea) => matches(idea, filters, contentType, origen)), [ideas, filters, contentType, origen]);
+  /**
+   * El rol con el que se puede arrastrar.
+   *
+   * Llega del servidor y NO se inventa acá: es el mismo `rolEnProyecto` que
+   * resuelve la API, así que el arrastre ofrece exactamente lo que la transición
+   * va a aceptar. Se normaliza con `ROLE_KEYS` (la lista real de `flow.ts`) en
+   * vez de con una lista de roles escrita a mano; fuera de esa lista, solo
+   * lectura. Es el mismo narrowing que hace la ficha (`idea-actions.tsx`).
+   */
+  const activeRole = (ROLE_KEYS.includes(role as RoleKey) ? role : 'client_viewer') as RoleKey;
+
+  /**
+   * Estado optimista del movimiento.
+   *
+   * `pendiente[idea.id]` es el destino que se pidió. Mientras esté ahí, la
+   * tarjeta se pinta en la columna destino como si ya se hubiera movido: soltar
+   * una pieza y esperar dos segundos a que vuelva el servidor se siente roto.
+   *
+   * Si el servidor falla, se borra y la tarjeta vuelve sola a su columna, con el
+   * mensaje del servidor. Si acierta, NO se borra acá: lo hace la reconciliación
+   * de abajo cuando los datos del servidor ya traen el estado nuevo, para que la
+   * tarjeta no parpadee de vuelta a la columna vieja mientras llega el refresh.
+   */
+  const [pendiente, setPendiente] = useState<Record<string, string>>({});
+  const [aviso, setAviso] = useState('');
+  /**
+   * La pieza que se está arrastrando.
+   *
+   * Hace falta en estado porque `onDragOver` NO puede leer `dataTransfer` (el
+   * navegador lo esconde durante el arrastre, por seguridad). Y es lo que deja
+   * iluminar solo las columnas que de verdad aceptan esta pieza.
+   */
+  const [arrastrando, setArrastrando] = useState<{ id: string; status: string } | null>(null);
+  /**
+   * Las piezas con un movimiento en vuelo.
+   *
+   * Un `Set` en un `ref` y no en estado: no se pinta, y un segundo drop de la
+   * misma tarjeta tiene que verlo en el acto, sin esperar un render. El servidor
+   * vuelve a cortar el doble movimiento con el 409 de estado.
+   */
+  const enVuelo = useRef(new Set<string>());
+
+  // La tarjeta se pinta con el estado que pidió el usuario, no con el de la
+  // última lectura del servidor. Un solo punto de override: el resto del
+  // componente sigue leyendo `idea.status` y ve el estado optimista.
+  //
+  // Un override deja de aportar en cuanto el servidor ya trae ese mismo estado:
+  // la tarjeta está donde se pidió, con o sin él. Se filtra al LEER en vez de
+  // borrarlo desde un efecto — llamar a `setState` dentro de un efecto encadena
+  // renders (y el linter de hooks lo prohíbe), y lo que se quiere no es limpiar
+  // una tabla, es que el render diga la verdad y el refresh no se vea como un
+  // salto atrás.
+  const enMovimiento = useMemo(() => {
+    const vigentes: Record<string, string> = {};
+    for (const idea of ideas) {
+      const destino = pendiente[idea.id];
+      if (destino && destino !== idea.status) vigentes[idea.id] = destino;
+    }
+    return vigentes;
+  }, [ideas, pendiente]);
+  const conPendiente = useMemo(
+    () => ideas.map((idea) => (enMovimiento[idea.id] ? { ...idea, status: enMovimiento[idea.id] } : idea)),
+    [ideas, enMovimiento],
+  );
+  const visible = useMemo(() => conPendiente.filter((idea) => matches(idea, filters, contentType, origen)), [conPendiente, filters, contentType, origen]);
+
+  /**
+   * Los movimientos que esta tarjeta puede hacer, por columna.
+   *
+   * Es la MISMA lista para el arrastre y para los botones táctiles: el drop es
+   * válido si la columna aparece aquí, y los botones son estos. Una sola regla
+   * (`destinoDelDrop` → `allowedTransitions`), dos formas de dispararla.
+   *
+   * Se excluye la columna donde la pieza YA está: soltar sobre tu propia columna
+   * no es un movimiento, y en una columna de varios estados `destinoDelDrop`
+   * podría devolver un estado hermano que nadie pidió.
+   */
+  const destinosValidos = (idea: BoardIdea) =>
+    BOARD_COLUMNS
+      .filter((column) => !(column.statuses as readonly string[]).includes(idea.status))
+      .map((column) => ({ column, to: destinoDelDrop(activeRole, idea.status, column.statuses) }))
+      .filter((destino): destino is { column: (typeof BOARD_COLUMNS)[number]; to: WorkflowStatus } => destino.to !== null);
+
+  /**
+   * Mueve una pieza y deja el tablero coherente pase lo que pase.
+   *
+   * El cuerpo va sin perfiles: desde T1 la identidad y el rol salen de la cookie
+   * firmada, y `role` aquí es solo la comprobación local de la interfaz. El
+   * servidor decide de nuevo con la suya.
+   */
+  const mover = useCallback(async (idea: BoardIdea, toStatus: WorkflowStatus) => {
+    if (enVuelo.current.has(idea.id)) return;
+    const desde = idea.status as WorkflowStatus;
+    if (desde === toStatus) return;
+    enVuelo.current.add(idea.id);
+    setPendiente((actual) => ({ ...actual, [idea.id]: toStatus }));
+    setAviso('');
+    const { error } = await transitionIdeaStatus({
+      ideaId: idea.id,
+      fromStatus: desde,
+      toStatus,
+      // La nota queda en el historial: es lo que explica después que el
+      // movimiento salió del tablero y no de la ficha.
+      note: `Movimiento desde el tablero: ${STATUS_LABEL[desde]} → ${STATUS_LABEL[toStatus]}.`,
+      role: activeRole,
+    });
+    enVuelo.current.delete(idea.id);
+    if (error) {
+      // Rollback: la tarjeta vuelve a su columna. El mensaje es el del servidor
+      // tal cual — un 409 dice en qué estado está de verdad y un 403 qué rol
+      // falta. Cambiarlo por «no se pudo» tira la única información útil.
+      setPendiente((actual) => {
+        const copia = { ...actual };
+        delete copia[idea.id];
+        return copia;
+      });
+      setAviso(`No se movió · ${error}`);
+      return;
+    }
+    // El servidor es el que manda: se relee la página.
+    router.refresh();
+    setAviso(`✓ ${STATUS_LABEL[toStatus]}.`);
+  }, [activeRole, router]);
   const maxColumn = Math.max(1, ...BOARD_COLUMNS.map((column) => visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status)).length));
 
   const waitingClient = ideas.filter((idea) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
@@ -160,6 +286,14 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
         <p className="eyebrow">[MAPA DE OPERACIÓN]</p>
         <h2 id="board-title" className="section-heading mt-2">Todo el flujo, en una vista.</h2>
       </div>
+
+      {/* El resultado de un movimiento, en una región viva: es el mensaje del
+          servidor el que dice qué pasó (o por qué no), no un texto inventado. */}
+      {aviso && (
+        <div role="status" className="mb-4 border border-blanco-20 bg-blanco-05 p-3 font-mono text-xs leading-5 text-blanco">
+          {aviso}
+        </div>
+      )}
 
       {/* Lo primero ya no son 25 tarjetas: es lo que necesita respuesta. */}
       <StartHere ideas={ideas} projectSlug={projectSlug} />
@@ -221,7 +355,39 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
             const originalIndex = BOARD_COLUMNS.findIndex((item) => item.key === column.key);
             const filtered = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all';
             return (
-              <section key={column.key} aria-label={column.label} className="flex min-h-[22rem] flex-col bg-negro p-4">
+              <section
+                key={column.key}
+                aria-label={column.label}
+                className={`flex min-h-[22rem] flex-col bg-negro p-4 ${
+                  arrastrando && destinoDelDrop(activeRole, arrastrando.status, column.statuses)
+                    ? 'outline outline-2 -outline-offset-2 outline-mostaza'
+                    : ''
+                }`}
+                onDragOver={(event) => {
+                  // `onDragOver` es el ÚNICO sitio donde el navegador decide si
+                  // una columna acepta el drop: sin `preventDefault` aquí,
+                  // `onDrop` no llega nunca. Y solo se acepta si el helper da un
+                  // destino: 0 candidatos o dos no son un movimiento.
+                  if (!arrastrando) return;
+                  if (!destinoDelDrop(activeRole, arrastrando.status, column.statuses)) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const ideaId = event.dataTransfer.getData('text/plain');
+                  const idea = conPendiente.find((item) => item.id === ideaId);
+                  setArrastrando(null);
+                  if (!idea) return;
+                  // Soltar en la columna donde ya está no es mover: en una
+                  // columna de varios estados el helper podría devolver un
+                  // estado hermano que nadie pidió.
+                  if ((column.statuses as readonly string[]).includes(idea.status)) return;
+                  const destino = destinoDelDrop(activeRole, idea.status, column.statuses);
+                  if (!destino) return;
+                  void mover(idea, destino);
+                }}
+              >
                 <header className="mb-4 border-b border-blanco-10 pb-3">
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-mono text-[10px] text-blanco-40">0{originalIndex + 1} / 04</span>
@@ -253,6 +419,9 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
                     const rotuloReferencia = ref
                       ? { icon: KIND_ICON[ref.kind], label: ref.label }
                       : null;
+                    // Los destinos de ESTA pieza con ESTE rol: la misma lista
+                    // para el arrastre y para los botones táctiles.
+                    const destinos = destinosValidos(idea);
                     return (
                       /*
                        * MEDIDO 2026-10-01: esto era un `<Link>` que envolvía toda
@@ -317,6 +486,48 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
                               </span>
                             )}
                           </div>
+                          {/* MOVER: el agarre para arrastrar y, para el dedo,
+                              los botones con los MISMOS destinos válidos.
+
+                              Va aparte del `<article>` y del `<a>` estirable a
+                              propósito: poner `draggable` en la tarjeta o en el
+                              enlace convertiría cada intento de abrir la ficha
+                              en un arrastre. El agarre es chico y lleva
+                              `relative z-10`, como la zona de voto, para quedar
+                              por encima del pseudo-elemento del título. */}
+                          {destinos.length > 0 && (
+                            <div className="relative z-10 flex flex-wrap items-center gap-1.5">
+                              <span
+                                draggable
+                                aria-label="Arrastrar para mover la pieza"
+                                title="Arrastra esta pieza a otra columna"
+                                onDragStart={(event) => {
+                                  event.dataTransfer.setData('text/plain', idea.id);
+                                  event.dataTransfer.effectAllowed = 'move';
+                                  setArrastrando({ id: idea.id, status: idea.status });
+                                }}
+                                onDragEnd={() => setArrastrando(null)}
+                                className="inline-flex min-h-[28px] cursor-grab select-none items-center gap-1 border border-blanco-20 bg-blanco-05 px-2 font-mono text-[10px] uppercase tracking-wider text-blanco-50 transition-colors hover:border-blanco-40 hover:text-blanco active:cursor-grabbing"
+                              >
+                                <span aria-hidden>⋮⋮</span> ARRASTRAR
+                              </span>
+                              {destinos.map(({ column, to }) => (
+                                <button
+                                  key={column.key}
+                                  type="button"
+                                  onClick={() => void mover(idea, to)}
+                                  disabled={enMovimiento[idea.id] !== undefined}
+                                  title={`Mover a ${column.label}: ${STATUS_LABEL[to]}`}
+                                  // 44 px de alto: es la alternativa TÁCTIL del
+                                  // arrastre, y por debajo de eso el dedo la roza
+                                  // (la misma medida que se aplicó a las pestañas).
+                                  className="inline-flex min-h-[44px] items-center border border-blanco-20 px-3 font-mono text-[10px] uppercase tracking-wider text-blanco-60 transition-colors hover:border-blanco-40 hover:text-blanco disabled:opacity-50"
+                                >
+                                  → {column.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                           {/* MEDIDO 2026-10-04 en 390 px con dedo real: el
                               `after:absolute after:inset-0` de este patron es un
                               *stretched link*: el titulo se estira a toda la

@@ -13,7 +13,7 @@ import {
   type TimelineEvent,
 } from '@/lib/workspace-client';
 import { statusMeta } from '@/lib/flow';
-import { emailElegido, esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
+import { esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
 import { SelectorPerfil } from '@/components/selector-perfil';
 import { EditorEmbebido } from '@/components/editor-embebido';
 import { etiquetaDeVersion, modoDeArchivo, type ModoEditor } from '@/lib/editor-embebido';
@@ -135,12 +135,13 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
      * en puerta por código. El comentario exigía sesión, y el hilo —que es lo
      * que más se usa sin ser cliente— quedaba sin poder usarse.
      *
-     * Ahora el autor sale del perfil elegido, el mismo que usa la votación. El
-     * servidor lo vuelve a comprobar contra `rr_hub_profiles`; escribir el
-     * nombre de otra persona en el cuerpo no publica en su nombre.
+     * MEDIDO 2026-10-04: el remedio de entonces mandaba el correo del perfil
+     * elegido en `authorProfile`, y el servidor lo usaba como autor. Eso es una
+     * identidad que escribe quien publica. Ahora el autor sale de la cookie
+     * firmada y el cuerpo no lleva ningún perfil: el servidor lo ignoraría igual.
      */
     const { error } = await addComment({
-      ideaId, body: text.trim(), authorProfile: emailElegido(), roleLabel: 'RR ALIADOS',
+      ideaId, body: text.trim(), roleLabel: 'RR ALIADOS',
     });
     setBusy(false);
     if (error) { 

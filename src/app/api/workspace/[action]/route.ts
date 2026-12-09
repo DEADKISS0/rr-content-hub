@@ -22,25 +22,12 @@ export const dynamic = 'force-dynamic';
  * posted by the caller. RLS stays on as the second layer.
  */
 /**
- * Who the caller is, with one documented escape hatch.
- *
- * Why this exists: the hub reads its roles from `rr_hub_access`, and in
- * production that table is EMPTY — as is `rr_hub_profiles`. So the rule was,
- * literally: log in and still get a 401, with no way in but SQL. That is what
- * "no me deja crear ideas" was. `SUPER_ADMIN_EMAILS` already existed for
- * `/audit/admin`; the same list now also unlocks the project role, so a human
- * can keep working while the roster is being filled in.
- *
- * It is deliberately the SAME env var and the SAME semantics as
- * `admin-guard.ts`: an operator-configured list, never in the repo, and never
- * widening what a project role can do — a super admin is `owner`, which is the
- * top of the existing ladder, not a new bypass.
+ * El rol lo decide `rolEnProyecto` (`project-guard.ts`), que es el mismo
+ * resolvedor que usan la página y los votos. Ahí vive también la lista de
+ * emergencia `SUPER_ADMIN_EMAILS` (misma variable y mismo significado que
+ * `admin-guard.ts`): un super admin es `owner`, el techo de la escalera que ya
+ * existe, no un permiso nuevo.
  */
-import { esSuperAdmin } from '@/lib/config';
-
-function isSuperAdmin(email: string): boolean {
-  return esSuperAdmin(email);
-}
 
 function error(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -86,9 +73,8 @@ function unauthorized() {
  */
 
 /** Quien figura en las piezas cuando la subida no trae id resuelto. */
-const SIN_QUIEN = 'sin-quien';
 
-async function context(request: NextRequest, accion: string) {
+async function context(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -106,42 +92,24 @@ async function context(request: NextRequest, accion: string) {
   // `rr_hub_profiles.id` sigue siendo la PK pero ya no hay sesión de Supabase
   // que lo dé. Buscar por correo es la misma fila y no depende de que exista
   // una cuenta en `auth.users`.
-  /**
-   * MEDIDO 2026-10-03. `comment` y `vote` devolvían «Entra con el código de tu
-   * cliente» a quien no tuviera sesión, y en el hub en puerta por código casi
-   * nadie la tiene. MEDIDO en producción: el botón de comentar se activaba, se
-   * pulsaba y no se publicaba nada; el de votar, igual.
-   *
-   * Las dos acciones son del EQUIPO, y el equipo se identifica por el perfil que
-   * elige en la pantalla, no por la sesión. Así que sin sesión no se corta aquí:
-   * se sigue, y cada una vuelve a comprobar su perfil contra `rr_hub_profiles`.
-   *
-   * Lo que NO cambia: el resto de acciones siguen exigiendo sesión, y estas dos no
-   * abren nada que estuviera cerrado — quien no está en la lista del equipo recibe
-   * 403 igual que antes.
-   */
-  // MEDIDO 2026-10-04. Santiago: «no pidas nada de acceso, que sea 100% libre»
-  // y «todos los del equipo entran como owner en todo».
   //
-  // Lo que cambia, y es un cambio de MODELO, no un ajuste: `comment` y `vote`
-  // ya se permitian sin sesion desde el 2026-10-03. Ahora es TODA accion, y el
-  // rol pasa a ser `owner` sin condiciones.
+  // MEDIDO 2026-10-04 — LA AUTORIDAD ES LA COOKIE, Y SOLO LA COOKIE.
   //
-  // Que queda sin proteccion, y hay que decirlo claro: con esto, cualquier
-  // persona con la URL puede aprobar, mover, editar y borrar ideas de Wundeer y
-  // de Candilejas. No hay lista, no hay codigo y no hay sesion que comprobar. Es
-  // exactamente lo que se pidio, y el unico sitio donde sigue habiendo un limite
-  // es el catalogo: solo se ven los clientes de `HUB_CATALOGO_VISIBLE`.
+  // Entre el 2026-10-03 y hoy, `comment`, `vote` y luego toda acción aceptaban
+  // como identidad un perfil que el navegador declaraba en el cuerpo
+  // (`actorProfile`, `voterProfile`, `authorProfile`). Eso no es una identidad:
+  // es una cadena que quien pide el permiso escribe. Escribir el correo de otra
+  // persona en el cuerpo concedía lo que esa persona concede — mientras su fila
+  // existiera, que es justo el caso normal.
   //
-  // Lo que NO se pierde: la trazabilidad. `created_by` y `actor_label` siguen
-  // saliendo de la fila de perfil comprobada por el servidor, o del perfil
-  // elegido en el selector cuando no hay sesion. Entrar libre no significa
-  // escribir sin nombre.
+  // Ahora sin cookie firmada no hay identidad, y sin identidad no se escribe.
+  // Lo que el cuerpo traiga de más se ignora: el navegador viejo que todavía
+  // mande esos campos no rompe, simplemente no consigue nada con ellos.
   const sesion = await quienEs();
   if (!sesion) {
     return {
       supabase: service, service, userId: null, email: null,
-      proyecto: null, abierto: true, cabeceras: request.headers,
+      proyecto: null, cabeceras: request.headers,
     };
   }
   const { data: perfil } = await service
@@ -149,14 +117,14 @@ async function context(request: NextRequest, accion: string) {
     .select('id')
     .ilike('email', sesion.email)
     .maybeSingle();
-  // MEDIDO 2026-10-04: con la sesion valida pero SIN fila en `rr_hub_profiles`
-  // (correo tecleado que no existe en la base), el camino es el mismo que sin
-  // sesion: se sigue como visitante y el rol sale del perfil que elija en el
-  // selector. Antes esto cortaba con 401 para todo menos `comment` y `vote`.
+  // Cookie válida SIN fila en `rr_hub_profiles` (un correo que la base no
+  // conoce): no hay `user_id` que atar a ninguna escritura. Se devuelve la
+  // petición sin identidad y `resolverRol` la niega con el mismo 403 que a
+  // quien no entró — responder distinto diría quién está en la base.
   if (!perfil) {
     return {
       supabase: service, service, userId: null, email: null,
-      proyecto: null, abierto: true, cabeceras: request.headers,
+      proyecto: null, cabeceras: request.headers,
     };
   }
 
@@ -164,36 +132,12 @@ async function context(request: NextRequest, accion: string) {
   // nada aquí porque ya no hay identidad de Supabase que comparar; lo que
   // autoriza es el guard de cada mutación, que corre con estos mismos datos.
   return {
-    supabase: service, service, userId: perfil.id, email: sesion.email, proyecto: sesion.proyecto, abierto: false,
+    supabase: service, service, userId: perfil.id, email: sesion.email, proyecto: sesion.proyecto,
     // Lo que el servidor LEYO de la peticion, no lo que el navegador pidio. La
     // cabecera se lee aqui, una vez, y de aqui sale el `origen`: ningun
     // `body.origen` se consulta en ningun sitio.
     cabeceras: request.headers,
   };
-}
-
-/** The caller's real role in the project that owns this idea. Never from the body. */
-async function roleForIdea(supabase: SupabaseClient, userId: string, email: string, ideaId: string): Promise<RoleKey | null> {
-  const { data } = await supabase
-    .from('rr_hub_ideas')
-    .select('project:rr_hub_projects!inner(id)')
-    .eq('id', ideaId)
-    .maybeSingle();
-  const project = (data?.project as { id?: string } | undefined)?.id;
-  if (!project) return null;
-
-  const { data: access } = await supabase
-    .from('rr_hub_access')
-    .select('role_in_project')
-    .eq('user_id', userId)
-    .eq('project_id', project)
-    .maybeSingle();
-  if (access?.role_in_project) return access.role_in_project as RoleKey;
-
-  // The roster is empty in production; without this nobody could ever move a
-  // piece, not even the owner. Same list and same meaning as admin-guard.ts.
-  if (isSuperAdmin(email)) return 'owner';
-  return null;
 }
 
 /** El proyecto al que pertenece una idea. `null` si la idea no existe. */
@@ -207,64 +151,33 @@ async function projectIdDeIdea(supabase: SupabaseClient, ideaId: string): Promis
 }
 
 /**
- * El rol que corresponde al PERFIL ELEGIDO en el selector, sin sesión.
+ * El rol de quien llama sobre UNA idea, sobre un proyecto, o ninguno.
  *
- * MEDIDO 2026-10-04. Santiago: «asegúrate de que el perfil de los dos de Wundeer
- * [puedan] entrar desde esos perfiles y poder aprobar». El cliente abre el hub en
- * el celular sin iniciar sesión con Google: elige «Cliente Wundeer 1» en el
- * selector. Ese perfil vive en `localStorage`, o sea en el navegador, y el
- * servidor se.renderiza sin él: `rolEnProyecto()` caía a `client_viewer` y la
- * ficha llegaba con «SIN ACCIÓN DISPONIBLE». El rol del cliente era
- * `client_viewer` (solo lectura) además, así que aunque el botón hubiera salido,
- * la transición se rechazaba con 403.
+ * Única fuente: la cookie firmada. `ctx.userId` y `ctx.email` los leyó el
+ * servidor de esa cookie, y el rol sale de `rr_hub_access` a través de
+ * `rolEnProyecto` — el MISMO resolvedor que usan la página, el layout y los
+ * votos. Antes había un segundo camino: el correo que el navegador declaraba en
+ * `body.actorProfile`, contrastado con la misma tabla. Eso no era una identidad,
+ * era una petición: con el correo de otra persona en el cuerpo se obtenía su
+ * rol. Se eliminó con su función (`roleForPerfilElegido`).
  *
- * Aquí se resuelve contra la fila REAL de `rr_hub_access`, no contra lo que
- * pidió el navegador: se acepta el correo que el cliente eligió como identidad
- * declarada y se devuelve el rol que la base le tiene asignado. Alguien que se
- * haga pasar por un correo ajeno recibe el rol de ese correo, no el suyo, así que
- * escribir «cliente@wundeer.co» desde otro celular concede lo que ese perfil
- * concede y nada más — igual que con la lista blanca de votación. No se inventa
- * ningún permiso: solo se deja de tirar el que sí tiene.
+ * `sin_rol` no existe en `ROLE_KEYS`, así que se traduce a `null`: sin fila de
+ * acceso no hay nada que conceder, y la respuesta es el mismo 403 que "no
+ * entraste" (no se distingue quién tiene acceso a qué).
  */
-async function roleForPerfilElegido(
-  service: SupabaseClient,
-  projectId: string,
-  identidad: string,
-): Promise<RoleKey | null> {
-  const correo = identidad.trim().toLowerCase();
-  if (!correo) return null;
-
-  const { data: perfil } = await service
-    .from('rr_hub_profiles')
-    .select('id, is_active')
-    .ilike('email', correo)
-    .maybeSingle();
-  if (!perfil || perfil.is_active === false) return null;
-
-  const { data: acceso } = await service
-    .from('rr_hub_access')
-    .select('role_in_project')
-    .eq('user_id', perfil.id)
-    .eq('project_id', projectId)
-    .maybeSingle();
-  return (acceso?.role_in_project as RoleKey) ?? null;
+async function resolverRol(ctx: Ctx, ideaId: string): Promise<RoleKey | null> {
+  if (!ctx.userId || !ctx.email) return null;
+  const projectId = await projectIdDeIdea(ctx.supabase, ideaId);
+  if (!projectId) return null;
+  const veredicto = await rolEnProyecto(projectId);
+  return veredicto.rol === 'sin_rol' ? null : veredicto.rol;
 }
 
-/**
- * El rol de quien llama sobre UNA idea. Única fuente: lo usan el despacho y `borrar`.
- *
- * Orden: (1) la cookie firmada + su fila en `rr_hub_access`; (2) el perfil elegido
- * en el selector (`actorProfile`) contrastado con su fila REAL en `rr_hub_access`.
- * Sin ninguna de las dos: `null`. Ya NO existe el "anónimo es owner".
- */
-async function resolverRol(ctx: Ctx, ideaId: string, identidad: string): Promise<RoleKey | null> {
-  if (!ctx.abierto) {
-    const porSesion = await roleForIdea(ctx.supabase, ctx.userId!, ctx.email!, ideaId);
-    if (porSesion) return porSesion;
-  }
-  if (!identidad) return null;
-  const projectId = await projectIdDeIdea(ctx.supabase, ideaId);
-  return projectId ? roleForPerfilElegido(ctx.service, projectId, identidad) : null;
+/** Lo mismo que `resolverRol`, para las acciones que no van sobre una idea. */
+async function rolParaProyecto(ctx: Ctx, projectId: string): Promise<RoleKey | null> {
+  if (!ctx.userId || !ctx.email) return null;
+  const veredicto = await rolEnProyecto(projectId);
+  return veredicto.rol === 'sin_rol' ? null : veredicto.rol;
 }
 
 type Body = Record<string, unknown>;
@@ -281,8 +194,6 @@ type Ctx = {
    * cliente de quien llama — el bypass está documentado en la acción.
    */
   proyecto: string | null;
-  /** Modo abierto: no hay sesión que comprobar y el rol no se consulta. */
-  abierto: boolean;
   /** Las cabeceras REALES de la petición, leídas en el servidor. */
   cabeceras: Headers;
 };
@@ -301,7 +212,7 @@ export async function POST(request: NextRequest) {
   const route = request.nextUrl.pathname;
   const action = route.split('/').pop() ?? '';
 
-  const ctx = await context(request, action);
+  const ctx = await context(request);
   if ('response' in ctx) return ctx.response;
   const { service, supabase, userId, email } = ctx;
 
@@ -316,40 +227,23 @@ export async function POST(request: NextRequest) {
   // El rol real del perfil elegido, para que la ficha muestre sus botones. Va
   // aparte de la página porque el perfil vive en `localStorage`: el servidor
   // renderiza sin él y no puede saber, al pintar, quién va a mirar.
+  // El rol real, para que la ficha muestre sus botones. Es DIAGNÓSTICO: el
+  // resolvedor es el mismo que el de la página (`rolEnProyecto`), así que dice
+  // lo que la API hará. Nunca lo que el navegador pida en el cuerpo.
   if (action === 'mi-rol') return miRol(body, ctx);
 
   const ideaId = str(body.ideaId, 64);
   if (!ideaId) return error('Falta ideaId.', 400);
 
-  // En modo abierto no hay a quién preguntar: se opera con el rol de
-  // administración, que es el más alto de la escalera que ya existe. No se
-  // inventa un rol nuevo, y en cuanto la puerta vuelva a encendirse este
-  // camino deja de alcanzarse.
+  // TODA mutación exige sesión, y la sesión es la cookie firmada.
   //
-  // MEDIDO 2026-10-03 — CORRECCIÓN IMPORTANTE. Este `owner` era inocuo mientras
-  // `ctx.abierto` era siempre `false`: el interruptor que lo activaba ya no
-  // controlaba nada. Al abrir `comment` y `vote` sin sesión, `abierto` pasó a ser
-  // `true` de verdad, y este `owner` habría dado TODO el poder de escritura a
-  // cualquiera que abriera la URL: `transition`, `borrar`, `script`, `update`.
-  //
-  // MEDIDO 2026-10-04, el modelo cambió. Antes `owner` en abierto valía SOLO para
-  // `comment` y `vote`, y para el resto caía al camino normal: sin sesión, 401.
-  // Ese recorte lo protects a propósito cuando se abrieron esas dos (2026-10-03),
-  // porque dar `owner` a cualquiera que abriera la URL significaba que un
-  // desconocido podía aprobar y borrar piezas de Wundeer.
-  //
-  // Santiago pidió lo contrario y lo dijo dos veces: «100% libre» y «todos los
-  // del equipo entran como owner en todo». Así que `abierto` da `owner` para
-  // TODA acción. Lo que protege ya no es el rol sino el catálogo: solo son
-  // visibles los clientes de `HUB_CATALOGO_VISIBLE`.
-  // MEDIDO 2026-10-04: el cliente de Wundeer entra desde el selector del celular
-  // y no tenía forma de aprobar — la ficha salía con «SIN ACCIÓN DISPONIBLE»
-  // porque sin sesión el rol cae a `client_viewer`. Antes de ceder `owner` a
-  // cualquiera (que es lo que hace `abierto`), se pregunta a la base qué rol
-  // tiene el perfil que el cliente declaró. Si hay fila, ese rol manda: un
-  // `client_approver` aprueba y un `client_viewer` solo mira, y el equipo sin
-  // sesión sigue entrando por el modelo abierto de siempre.
-  const role = await resolverRol(ctx, ideaId, str(body.actorProfile, 200));
+  // Esta línea es la que cierra la rama vieja: sin cookie, `context()` devolvía
+  // `abierto: true` y con él un rol `owner` para cualquier acción, o sea que
+  // cualquiera con la URL podía aprobar, mover, editar y borrar. El cuerpo
+  // tampoco aporta identidad: si un navegador viejo manda `actorProfile`, se
+  // ignora — no rompe, pero no concede nada.
+  if (!userId || !email) return unauthorized();
+  const role = await resolverRol(ctx, ideaId);
   if (!role) return unauthorized();
 
   if (action === 'transition') {
@@ -374,7 +268,13 @@ export async function POST(request: NextRequest) {
 
     const { error: eventError } = await service.from('rr_hub_events').insert({
       idea_id: ideaId, from_status: from, to_status: to,
-      comment: str(body.note, 1000) || null, actor_label: ROLE_LABEL[role],
+      comment: str(body.note, 1000) || null,
+      // Las dos columnas de atribución, y las dos verificables: `actor_id` es el
+      // `user_id` que salió de la cookie y `actor_label` lleva el correo de la
+      // misma cookie. Sin sesión no se llega aquí, así que no hay evento sin
+      // quién.
+      actor_id: userId,
+      actor_label: `${email} · ${ROLE_LABEL[role]}`,
     });
     if (eventError) return error(eventError.message, 500);
     return NextResponse.json({ success: true });
@@ -413,7 +313,11 @@ export async function POST(request: NextRequest) {
     const proyectoRelacionado = ideaConProyecto?.project as { slug?: string } | { slug?: string }[] | undefined;
     const slugIdea = Array.isArray(proyectoRelacionado) ? proyectoRelacionado[0]?.slug : proyectoRelacionado?.slug;
     if (!slugIdea) return error('Esa idea no existe.', 404);
-    if (ctx.proyecto && slugIdea !== ctx.proyecto) {
+    // Sin el `ctx.proyecto &&` de antes: con sesión, `ctx.proyecto` es el
+    // cliente de la cookie y la comparación siempre se hace. El `&&` dejaba
+    // pasar cualquier idea si el slug venía nulo, o sea que la comprobación
+    // existía solo cuando ya había algo con lo que comparar.
+    if (slugIdea !== ctx.proyecto) {
       return error('Esa idea no es de tu cliente.', 403);
     }
     const { data, error: historyError } = await service
@@ -583,11 +487,11 @@ export async function POST(request: NextRequest) {
    *
    * Decisiones que no son obvias:
    *
-   * - El votante NO es la sesión. Antes de encender el acceso, el hub estaba abierto y la
-   *   identidad la daba un token opaco que el navegador generaba la primera vez,
-   *   sin nombre ni correo. Eso era un clic, no un voto. Con el acceso
-   *   encendido, el voto es de alguien que entró con su correo y cuya fila está
-   *   en la lista blanca del equipo y activa.
+   * - El votante ES la sesión. Antes de encender el acceso, el hub estaba
+   *   abierto y la identidad la daba un token opaco que el navegador generaba la
+   *   primera vez, sin nombre ni correo: eso era un clic, no un voto. Ahora el
+   *   voto es de quien tiene la cookie firmada, y su fila tiene que existir,
+   *   estar activa y ser del equipo o del proyecto.
    *
    * - Se puede CAMBIAR el voto, no solo emitirlo. Un voto irrevocable obliga a
    *   acertar la primera vez; la `unique (idea_id, voter_token)` es la que impide
@@ -647,38 +551,23 @@ export async function POST(request: NextRequest) {
       return error(`Esta idea no está en votación (está en ${idea.status}).`, 409);
     }
 
-    // La identidad del voto, en este orden (2026-09-28, Santiago encendió el
-    // acceso): el voto es SIEMPRE DE ALGUIEN, y ese alguien tiene que haber
-    // entrado con su correo. Sin sesión no hay voto: un token suelto no es una
-    // persona, y antes bastaba con inventar uno y el conteo que decide si una
-    // pieza avanza al cliente lo podía falsear cualquiera que abriera la URL.
+    // La identidad del voto es la cookie firmada, y solo la cookie.
     //
-    // Tres condiciones, y las tres se comprueban contra la base, no contra el
-    // cuerpo de la petición: correo de la SESIÓN, fila en la lista blanca del
-    // equipo (`is_team_member`), y fila activa. Que alguien se registrara ayer
-    // no lo hace miembro del equipo.
+    // Historia, porque el remedio anterior era peor que la enfermedad: entre el
+    // 2026-10-03 y el 2026-10-04 el voto se identificó con `body.voterProfile`,
+    // el perfil que el navegador declaraba para que pudiera votar quien no tenía
+    // sesión. Se comprobaba contra la base —pero la base dice que sí, porque la
+    // fila de ese correo existe—, así que escribir el correo de otra persona en
+    // el cuerpo era emitir su voto.
     //
-    // MEDIDO 2026-10-03. Antes: `body.voterEmail` NO se miraba, y la identidad
-    // era el correo de la SESIÓN. Consecuencia medida: quien entraba al tablero
-    // sin puerta veía un cartel de SOLO LECTURA y no podía votar — y la
-    // votación interna es justamente lo que el equipo hace sin ser cliente.
+    // Ahora `email` sale de la cookie (`context()` la leyó del servidor) y el
+    // cuerpo no aporta identidad. Lo único que el navegador sigue aportando es
+    // `voterToken`, y solo sirve para no duplicar el voto del mismo aparato:
+    // la fila es `UNIQUE (idea_id, voter_token)`.
     //
-    // Ahora la identidad es `body.voterProfile`: el perfil QUE SE ELIGE en la
-    // pantalla. Lo que no cambia:
-    //
-    // - El token del navegador sigue siendo la clave del upsert. Es lo que
-    //   impide que una sola máquina emita los votos de tres personas: la fila
-    //   sigue siendo `UNIQUE (idea_id, voter_token)`.
-    // - El correo se comprueba contra la base, no contra el cuerpo. Escribir el
-    //   de otra persona no vota en su nombre: se busca su fila en
-    //   `rr_hub_profiles` y, si no es del equipo o está desactivada, se rechaza.
-    // - Sin perfil elegido se cae al correo de la sesión, que es lo que pasaba
-    //   antes. Nadie que votaba antes deja de poder votar.
-    const perfilPedido = str(body.voterProfile, 200);
-    const identidad = perfilPedido || email;
-    if (!identidad) {
-      return error('Elige con qué perfil vas a votar antes de emitir tu voto.', 400);
-    }
+    // Las tres condiciones siguen comprobándose contra la base: la fila de ese
+    // correo existe, está activa, y es del equipo o tiene acceso al proyecto.
+    const identidad = email;
 
     const { data: enEquipo } = await service
       .from('rr_hub_profiles')
@@ -791,7 +680,8 @@ export async function POST(request: NextRequest) {
         const { error: eventoGanadoError } = await service.from('rr_hub_events').insert({
           idea_id: ideaId, from_status: ESTADO_VOTANDO, to_status: SALIDA_VOTACION,
           comment: `Aprobada por votación interna: ${aFavor} a favor, ${enContra} en contra (mínimo ${VOTOS_NECESARIOS}).`,
-          actor_label: 'VOTACIÓN INTERNA',
+          actor_id: userId,
+          actor_label: `${votanteEmail} · VOTACIÓN INTERNA`,
         });
         if (eventoGanadoError) return error(eventoGanadoError.message, 500);
       }
@@ -819,7 +709,8 @@ export async function POST(request: NextRequest) {
         const { error: eventoPerdidoError } = await service.from('rr_hub_events').insert({
           idea_id: ideaId, from_status: ESTADO_VOTANDO, to_status: CAIDA,
           comment: `Descartada por votación interna: ${aFavor} a favor, ${enContra} en contra. Vuelve a revisión interna.`,
-          actor_label: 'VOTACIÓN INTERNA',
+          actor_id: userId,
+          actor_label: `${votanteEmail} · VOTACIÓN INTERNA`,
         });
         if (eventoPerdidoError) return error(eventoPerdidoError.message, 500);
       }
@@ -845,7 +736,8 @@ export async function POST(request: NextRequest) {
         await service.from('rr_hub_events').insert({
           idea_id: ideaId, from_status: ESTADO_VOTANDO, to_status: REVISION,
           comment: `Cambio pedido en la votación (${cambiosPedidos}). Vuelve a revisión interna: ${nota}`,
-          actor_label: 'VOTACIÓN INTERNA',
+          actor_id: userId,
+          actor_label: `${votanteEmail} · VOTACIÓN INTERNA`,
         });
       }
     }
@@ -877,11 +769,11 @@ export async function POST(request: NextRequest) {
   /**
    * Asignar responsable.
    *
-   * En modo abierto todo cambio queda como "sin sesión", y eso es honesto pero
-   * inútil: nadie sabe a quién preguntarle por la pieza. Esta acción deja que se
-   * nombre a una persona REAL del roster, y escribe esa persona en
-   * `rr_hub_ideas.created_by`, que es la columna que ya existía para eso y nunca
-   * se usaba.
+   * Nombrar responsable quedaba como un cambio sin dueño: nadie sabía a quién
+   * preguntarle por la pieza. Esta acción deja que se nombre a una persona REAL
+   * del roster, y escribe esa persona en `rr_hub_ideas.created_by`, que es la
+   * columna que ya existía para eso y nunca se usaba. El evento lleva `actor_id`
+   * y `actor_label` de quien asigna, leídos de la cookie.
    *
    * La autoridad NO viene del body: el `userId` se resuelve contra
    * `rr_hub_access` en el servidor, y se comprueba que esa persona tenga acceso
@@ -934,14 +826,12 @@ export async function POST(request: NextRequest) {
    * pieza ya se votó, se produjo o salió, responde 409 y la vía es archivar.
    *
    * El permiso NO viene del body: es el rol que el servidor resolvió con
-   * `roleForIdea`, y solo `owner` pasa `PUEDE_BORRAR`.
+   * `resolverRol` desde la cookie firmada, y solo `owner` pasa `PUEDE_BORRAR`.
    */
   if (action === 'borrar') {
     const ideaId = str(body.ideaId, 64);
     if (!ideaId) return error('Falta la idea.', 400);
 
-    const role: RoleKey | null = await resolverRol(ctx, ideaId, str(body.actorProfile, 200));
-    if (!role) return error('No se pudo comprobar tu acceso a esa idea.', 403);
     if (!PUEDE_BORRAR.includes(role)) {
       return error('Solo Dirección borra ideas. Si una pieza sobra, avísame y la archivo.', 403);
     }
@@ -993,6 +883,7 @@ export async function POST(request: NextRequest) {
     await service.from('rr_hub_events').insert({
       idea_id: ideaId,
       actor_id: userId,
+      actor_label: `${email} · ${ROLE_LABEL[role]}`,
       from_status: idea.status,
       to_status: idea.status,
       comment: `Borrada del tablero por ${email}`,
@@ -1058,7 +949,7 @@ export async function POST(request: NextRequest) {
     const { error: eventError } = await service.from('rr_hub_events').insert({
       idea_id: ideaId, from_status: estado, to_status: estado,
       comment: `Responsable asignado: ${nombre}${perfil?.email ? ` (${perfil.email})` : ''}. No cambió de fase.`,
-      actor_label: `${email ?? 'sin sesión'} · ${ROLE_LABEL[role]}`,
+      actor_label: `${email} · ${ROLE_LABEL[role]}`,
       actor_id: userId,
     });
     if (eventError) return error(eventError.message, 500);
@@ -1067,28 +958,20 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === 'comment') {
-    // Comentar es la vía para pedir un cambio, así que es de cualquiera del
-    // equipo — incluido quien solo mira. Lo que no se permite es que un rol sin
-    // acceso (o con una errata) escriba: para eso está la lista positiva.
+    // El autor es quien tiene la cookie firmada, y ningún otro.
     //
-    // MEDIDO 2026-10-03. El autor sale del PERFIL ELEGIDO (`body.authorProfile`),
-    // no de la sesión. Con el hub en puerta por código la mayoría de las veces no
-    // hay sesión, y el bloque de comentarios —que es la parte del hub que más se
-    // usa sin ser cliente— respondía «Entra con el código de tu cliente». MEDIDO
-    // en producción: el comentario no se publicaba.
+    // Historia: entre el 2026-10-03 y el 2026-10-04 el autor salía de
+    // `body.authorProfile`, el perfil que el navegador declaraba para que
+    // comentara quien no tenía sesión. Eso es una identidad que quien publica
+    // escribe: poner el correo de otra persona en el cuerpo publicaba como ella.
     //
-    // Lo que no cambia: el perfil se comprueba contra `rr_hub_profiles`
-    // (`is_team_member` e `is_active`), no contra el cuerpo de la petición.
-    // Escribir el nombre de otra persona no publica en su nombre. Y sin perfil
-    // válido se cae al correo de la sesión, que es lo que pasaba antes.
+    // Ahora `identidad` es el correo de la cookie, y la fila se sigue comprobando
+    // contra `rr_hub_profiles` (`is_team_member` e `is_active`): que exista la
+    // fila no basta para publicar en su nombre.
     const text = str(body.body, 4000);
     if (!text) return error('El comentario está vacío.', 400);
 
-    const perfil = str(body.authorProfile, 200);
-    const identidad = perfil || email;
-    if (!identidad) {
-      return error('Elige con qué perfil comentas antes de publicar.', 400);
-    }
+    const identidad = email;
 
     const { data: enEquipo } = await service
       .from('rr_hub_profiles')
@@ -1103,14 +986,14 @@ export async function POST(request: NextRequest) {
       return error('Tu fila está desactivada, así que por ahora no cuentan tus comentarios.', 403);
     }
 
-    // El ROL sale de la fila del proyecto si la hay. Si no la hay, el comentario
-    // sigue siendo válido: comentar no mueve la pieza, y el hilo es lo que hace
-    // falta para pedir un cambio. Antes esto exigía rol y por eso sin sesión no
-    // había manera de comentar.
-    // El proyecto sale de la IDEA, no del slug que dice el cuerpo. MEDIDO: con la
-    // puerta por código `ctx.proyecto` es el cliente con el que se entró, que no
-    // tiene por qué ser el dueño de esta idea. Consultar la fila de acceso con
-    // ese slug daría el rol de otro cliente.
+    // La fila del proyecto se consulta por el id de la IDEA, no por el slug que
+    // diga el cuerpo: `ctx.proyecto` es el cliente de la cookie, que no tiene por
+    // qué ser el dueño de esta idea, y consultar con ese slug devolvería el rol
+    // de otro cliente.
+    //
+    // El rol del proyecto se comprueba además aquí (la puerta de arriba ya exigió
+    // una fila de acceso): un rol que no puede comentar no escribe en el hilo
+    // aunque conserve el rol para leer.
     const { data: idea } = await service
       .from('rr_hub_ideas').select('project_id').eq('id', ideaId).maybeSingle();
     const { data: acceso } = idea?.project_id
@@ -1156,12 +1039,12 @@ export async function POST(request: NextRequest) {
 
   if (action === 'asset') {
     // MEDIDO 2026-10-03: esta accion NUNCA miro a que cliente pertenece la
-    // idea. `roleForIdea` (arriba, linea 201) devuelve el rol de quien llama
-    // para ESA idea, asi que el unico filtro real era el path. Reproducido en
-    // produccion: con la sesion de Wundeer se registro un asset dentro de una
-    // idea de Candilejas y la API respondio `{"success":true}`. Sin esto, con
-    // el codigo de Wundeer se cuelgan archivos en la carpeta de Candilejas,
-    // igual que ya hacia `/api/subir` con su propio chequeo.
+    // idea. `resolverRol` devuelve el rol de quien llama para ESA idea, asi que
+    // el unico filtro real era el path. Reproducido en produccion: con la
+    // sesion de Wundeer se registro un asset dentro de una idea de Candilejas y
+    // la API respondio `{"success":true}`. Sin esto, con el codigo de Wundeer
+    // se cuelgan archivos en la carpeta de Candilejas, igual que ya hacia
+    // `/api/subir` con su propio chequeo.
     //
     // El rol no alcanza: tener rol `creator` en Wundeer dice que puedes operar
     // en Wundeer, no que puedas escribir en el banco de Candilejas.
@@ -1174,7 +1057,10 @@ export async function POST(request: NextRequest) {
     const proyectoRelacionado = ideaConProyecto?.project as { slug?: string } | { slug?: string }[] | undefined;
     const slugIdea = Array.isArray(proyectoRelacionado) ? proyectoRelacionado[0]?.slug : proyectoRelacionado?.slug;
     if (!slugIdea) return error('Esa idea no existe.', 404);
-    if (ctx.proyecto && slugIdea !== ctx.proyecto) {
+    // La comparación se hace siempre: con sesión, `ctx.proyecto` es el cliente
+    // de la cookie. El `ctx.proyecto &&` de antes dejaba pasar la escritura cross
+    // client cuando el slug del contexto venía nulo.
+    if (slugIdea !== ctx.proyecto) {
       return error('Esa idea no es de tu cliente.', 403);
     }
 
@@ -1182,10 +1068,10 @@ export async function POST(request: NextRequest) {
     // RLS on storage.objects decided whether that was allowed. The service
     // client only writes the metadata row, after checking the path belongs to
     // this idea and to this session.
-    // En modo abierto no hay id de sesión que atar a la ruta: se usa un
-    // marcador fijo y explícito. Así el path sigue siendo verificable y además
-    // dice a simple vista que la subida vino sin quien.
-    const check = validateAssetPath(str(body.path, 300), ideaId, userId ?? SIN_QUIEN);
+    //
+    // El id de la sesión es parte de la ruta: es lo que ata el objeto a quien lo
+    // subió. Sin sesión no se llega aquí, así que no hay ruta que inventar.
+    const check = validateAssetPath(str(body.path, 300), ideaId, userId);
     if ('pathError' in check) return error(check.pathError, 400);
     if (check.assetPath.split('/')[0] !== slugIdea) {
       return error('La ruta del archivo no corresponde al cliente de la idea.', 403);
@@ -1231,49 +1117,32 @@ function validateAssetPath(
 }
 
 /**
- * El rol que la persona tiene AHORA, para el perfil que eligió en el selector.
+ * El rol que la persona tiene AHORA en un proyecto. DIAGNÓSTICO, no autoridad.
  *
- * MEDIDO 2026-10-04. Santiago: «asegúrate de que el perfil de los dos de Wundeer
- * [puedan] entrar desde esos perfiles y poder aprobar». La ficha se renderiza en
- * el servidor sin saber qué perfil se eligió en el celular, así que llegaba con
- * «SIN ACCIÓN DISPONIBLE» — y el botón se decide en el servidor. Este endpoint
- * es el puente: el navegador pregunta su rol con el perfil que tiene en
- * `localStorage` y la ficha pinta lo que ese perfil puede hacer de verdad.
+ * Existe para que la ficha de una pieza pinte los botones que el servidor va a
+ * aceptar: la página se renderiza antes de que el navegador pida nada, así que
+ * la ficha pregunta su rol al cargar. El rol que devuelve es el MISMO que
+ * resuelven la página y la API (`rolEnProyecto`), y por eso la pantalla y el
+ * servidor no pueden contar historias distintas.
  *
- * Devuelve el rol de la fila, nunca uno pedido por el cliente. Sin sesión y sin
- * perfil elegido devuelve `client_viewer`, que es lo que se ve: solo lectura.
+ * Lo que NO hace: conceder nada. Autorizar sigue ocurriendo en cada mutación,
+ * con la cookie firmada. Y el `actorProfile` que el navegador todavía mande se
+ * ignora: era una identidad declarada por quien pedía el permiso.
  */
 async function miRol(body: Body, ctx: Ctx): Promise<NextResponse> {
   const slug = str(body.projectSlug, 60);
-  const identidad = str(body.actorProfile, 200);
   if (!slug) return error('Falta projectSlug.', 400);
 
   const { data: proyecto } = await ctx.service
     .from('rr_hub_projects').select('id').eq('slug', slug).maybeSingle();
   if (!proyecto) return error('Ese proyecto no existe.', 404);
 
-  // 1. La sesión manda si existe: es la identidad comprobada.
-  const sesion = await quienEs();
-  if (sesion) {
-    const { data: fila } = await ctx.service
-      .from('rr_hub_profiles').select('id').ilike('email', sesion.email).maybeSingle();
-    if (fila) {
-      const { data: acceso } = await ctx.service
-        .from('rr_hub_access').select('role_in_project')
-        .eq('user_id', fila.id).eq('project_id', proyecto.id).maybeSingle();
-      if (acceso?.role_in_project) {
-        return NextResponse.json({ role: acceso.role_in_project, via: 'session' });
-      }
-    }
-  }
-
-  // 2. Sin sesión, el perfil declarado: se contrasta contra la base.
-  if (identidad) {
-    const rol = await roleForPerfilElegido(ctx.service, proyecto.id, identidad);
-    if (rol) return NextResponse.json({ role: rol, via: 'perfil' });
-  }
-
-  return NextResponse.json({ role: 'client_viewer', via: 'sin-perfil' });
+  // Un solo resolvedor para la página, la API y este diagnóstico. Sin sesión
+  // devuelve `client_viewer` (solo lectura) y con sesión pero sin fila devuelve
+  // `sin_rol`, que no está en `ROLE_KEYS` y no concede nada — igual que la API,
+  // que responde 403 en ese caso.
+  const veredicto = await rolEnProyecto(proyecto.id);
+  return NextResponse.json({ role: veredicto.rol, via: veredicto.via });
 }
 
 /**
@@ -1357,21 +1226,19 @@ async function roster(body: Body, ctx: Ctx): Promise<NextResponse> {
  */
 async function createIdea(body: Body, ctx: Ctx): Promise<NextResponse> {
   const { supabase, service, userId, email } = ctx;
+  // Crear una pieza también exige sesión: el evento de creación lleva `actor_id`
+  // y un `actor_label` verificable, y sin cookie no hay ninguno de los dos.
+  if (!userId || !email) return unauthorized();
   const projectSlug = str(body.projectSlug, 60);
   const { data: project } = await supabase
     .from('rr_hub_projects').select('id').eq('slug', projectSlug).maybeSingle();
   if (!project) return error('Ese proyecto no existe.', 404);
 
-  const { data: access } = ctx.abierto
-    ? { data: null }
-    : await supabase
-      .from('rr_hub_access').select('role_in_project')
-      .eq('user_id', userId!).eq('project_id', project.id).maybeSingle();
-  const identidad = str(body.actorProfile, 200);
-  const creatorRole: RoleKey | undefined =
-    (access?.role_in_project as RoleKey | undefined)
-    ?? (email && isSuperAdmin(email) ? 'owner' : undefined)
-    ?? (identidad ? (await roleForPerfilElegido(service, project.id, identidad)) ?? undefined : undefined);
+  // Mismo resolvedor que la página y la API (`rolParaProyecto` → `rolEnProyecto`).
+  // Antes había tres caminos en cascada: la fila de acceso, la lista de super
+  // admins y el perfil que el navegador declaraba en `actorProfile` — este
+  // último era una identidad pedida por quien creaba la pieza.
+  const creatorRole = await rolParaProyecto(ctx, project.id);
   if (!creatorRole) return unauthorized();
 
   const title = str(body.title, 160);
@@ -1505,7 +1372,8 @@ async function createIdea(body: Body, ctx: Ctx): Promise<NextResponse> {
       await service.from('rr_hub_events').insert({
         idea_id: idea.id, to_status: 'voting',
         comment: 'Idea creada y abierta a votación en el mismo momento: no hay un estado previo que nadie mire.',
-        actor_label: `${email ?? 'sin sesión'} · ${ROLE_LABEL[creatorRole]}`,
+        actor_id: userId,
+        actor_label: `${email} · ${ROLE_LABEL[creatorRole]}`,
       });
       return NextResponse.json({ success: true, id: idea.id });
     }

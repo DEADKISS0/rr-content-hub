@@ -1,7 +1,6 @@
 'use client';
 
 import { ROLE_LABEL, allowedTransitions, type RoleKey, type WorkflowStatus, type DecisionVoto } from '@/lib/flow';
-import { perfilElegido } from '@/lib/perfil-votante';
 
 /**
  * Client-side workspace operations backed by Supabase.
@@ -85,26 +84,17 @@ export async function transitionIdeaStatus(input: {
     return { error: `Tu rol (${ROLE_LABEL[input.role]}) no puede pasar de ${from} a ${to}.` };
   }
 
-  // MEDIDO 2026-10-04: el cuerpo viaja el perfil con el que se actúa. El cliente
-  // de Wundeer no tiene sesión de Google — elige su perfil en el selector y solo
-  // existe en `localStorage` — y sin esto el servidor no tenía con quién
-  // resolver el rol y la pieza llegaba con «SIN ACCIÓN DISPONIBLE». Se manda como
-  // `actorProfile`, igual que el voto y el comentario, y el servidor lo contrasta
-  // contra `rr_hub_profiles` + `rr_hub_access`: si la fila no existe, no concede
-  // nada. No es un permiso que seose por el cuerpo.
-  const perfil = perfilElegido();
+  // MEDIDO 2026-10-04: la identidad NO viaja en el cuerpo. Antes se mandaba el
+  // perfil elegido en el selector como `actorProfile` y el servidor lo
+  // contrastaba con la base —pero la base decía que sí, porque esa fila existe—,
+  // así que poner el correo de otra persona en el cuerpo movía la pieza como
+  // ella. Ahora la identidad sale de la cookie firmada, que el navegador no
+  // puede escribir, y el cuerpo de esta petición es solo la intención: qué
+  // pieza, de qué estado a cuál, y la nota.
   const response = await postWorkspaceAction('transition', {
     ideaId: input.ideaId, toStatus: to, fromStatus: from, note: input.note,
-    ...(perfil ? { actorProfile: perfil.email } : {}),
   });
   return response ?? {};
-}
-
-/** El perfil elegido viaja en TODA acción (antes solo en `transition`). */
-function conPerfil(body: Record<string, unknown>): Record<string, unknown> {
-  if (body.actorProfile) return body;
-  const perfil = perfilElegido();
-  return perfil ? { ...body, actorProfile: perfil.email } : body;
 }
 
 /**
@@ -128,7 +118,7 @@ export async function postWorkspaceAction(
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(conPerfil(body)),
+    body: JSON.stringify(body),
   });
 
   const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
@@ -142,10 +132,10 @@ export async function addComment(input: {
   body: string;
   roleLabel: string;
   /**
-   * El perfil con el que se comenta. MEDIDO 2026-10-03: sin esto el comentario
-   * exigía sesión y respondía «Entra con el código de tu cliente». Va en
-   * `authorProfile`, no en un campo de autor libre: el servidor lo comprueba
-   * contra `rr_hub_profiles` y usa el nombre real de esa fila.
+   * NO SE USA. Antes era el correo con el que se publicaba, y el servidor lo
+   * contrastaba contra `rr_hub_profiles`: bastaba escribirlo en el cuerpo para
+   * publicar como otra persona. Ahora el autor sale de la cookie firmada y este
+   * campo se acepta solo para no romper a la pantalla que todavía lo pasa.
    */
   authorProfile?: string;
 }): Promise<{ error?: string }> {
@@ -153,12 +143,11 @@ export async function addComment(input: {
   // how a comment was attributed — anyone could post as "Owner". The server
   // ignores it and uses the caller's real role from rr_hub_access.
   //
-  // MEDIDO 2026-10-03: lo mismo con el nombre. Antes `author_label` salía del
-  // correo de la SESIÓN; ahora sale del perfil comprobado en la base.
+  // Y el nombre tampoco lo elige el navegador: sale de la fila que la cookie
+  // identifica.
   const response = await postWorkspaceAction('comment', {
     ideaId: input.ideaId,
     body: input.body,
-    ...(input.authorProfile ? { authorProfile: input.authorProfile } : {}),
   });
   return response ?? {};
 }
@@ -313,26 +302,29 @@ export async function voteIdea(
   ideaId: string,
   decision: DecisionVoto,
   nota = '',
-  voterProfile = '',
+  /**
+   * NO SE USA. El perfil con el que se vota ya no lo declara el navegador: la
+   * identidad sale de la cookie firmada y el servidor busca esa fila. El
+   * parámetro se conserva para no romper a quien lo pasa (`idea-voting.tsx` y
+   * `vote-quick.tsx`), y el cuerpo del POST ya no lleva ningún perfil.
+   */
+  _voterProfile = '',
 ): Promise<VotoResultado> {
   const token = tokenVotante();
   if (!token) {
     return { error: 'Este navegador no puede emitir un voto con seguridad.' };
   }
-  // MEDIDO 2026-10-03: el perfil elegido viaja como `voterProfile`, NO como
-  // `voterEmail`. El nombre importa por lo que dice el servidor: `voterEmail` es
-  // un campo que la ruta de vote IGNORA a propósito, para que escribir el correo
-  // de otra persona en el cuerpo no vote en su nombre. Mandar el perfil por
-  // otro nombre hace imposible confundir los dos caminos.
-  if (!voterProfile) {
-    return { error: 'Elige con qué perfil vas a votar antes de emitir tu voto.' };
-  }
   // `note` va siempre, también vacío: la API lo ignora en `yes` y `no` y lo exige
   // en `change` y `note`. Mandarlo siempre evita tener que decidir en el
   // navegador si el campo va o no, y que aparezca el aviso de "no dice qué
   // cambiar" sin que se haya escrito nada.
+  //
+  // `voterToken` sigue siendo lo único que aporta el navegador, y solo para no
+  // duplicar el voto del mismo aparato: la fila es `UNIQUE (idea_id,
+  // voter_token)`. El voto es de quien tiene la cookie, no de quien diga el
+  // cuerpo.
   const response = await postWorkspaceAction('vote', {
-    ideaId, voterToken: token, decision, note: nota, voterProfile,
+    ideaId, voterToken: token, decision, note: nota,
   });
   if (!response) return { error: 'No se pudo contactar al servidor.' };
   if (response.error) return { error: String(response.error) };
