@@ -16,9 +16,9 @@ S5. Verificación: pruebas RED→GREEN de las dos mejoras, `verify:all`, build, 
 
 ## Tasks
 
-T1 · S3-S4 · gentle-ai-worker · pending · encabezado dinámico y próximo paso derivado del flujo, con pruebas.
-T2 · S5 · inline · pending · gate, commit local y deploy de preview desde `mejora/flujos-simples`.
-T3 · S2-S5 · inline · pending · revisión humana del preview; solo con OK pasar a `main` y desplegar Producción.
+T1 · S3-S4 · gentle-ai-worker · done · encabezado dinámico y próximo paso derivado del flujo; RED→GREEN 9/9; verify:all 789/789.
+T2 · S5 · inline · done · commit `f5cb6bf` en `mejora/flujos-simples`; preview `rr-content-jw29i0xd7` READY; revisión no debida (`under_budget`).
+T3 · S2-S5 · inline · blocked · espera revisión humana del preview; solo con OK pasar a `main` y desplegar Producción.
 
 ## Log
 
@@ -27,3 +27,5 @@ L1: "mejorar flujos keeep simple"
 L2: "que todas las mejoras, los cambios que le metamos, yo lo pueda visualizar como en otra rama, saber que todo funciona, saber que no se ha dañado nada como tal y ahí sí se deploya al main".
 
 L3: Base estable: `1447a08` en `tarea-b-rr-interno`, con votos/crear/Kanban/editores verificados. La rama de trabajo es `mejora/flujos-simples`; `main` y Producción quedan intactos hasta aprobación.
+
+L4: Preview verificado en navegador: con perfil real elegido, `/wundeer/ideas` muestra encabezados `01 / 05` … `05 / 05` y 36 bloques `PRÓXIMO PASO`; `mi-rol` devuelve `owner` vía sesión. Rutas base 200, portada con clientes visibles, `/api/workspace/equipo` 200 y `/api/perfil-sesion` 403 para perfil falso. Revisión nativa `under_budget`, sin review debida.
