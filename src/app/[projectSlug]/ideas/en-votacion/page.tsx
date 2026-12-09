@@ -24,8 +24,11 @@ export default async function EnVotacion({ params }: { params: Promise<{ project
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
 
-  const ideas = (await getIdeas(project.id)).filter((idea) => idea.status === 'voting');
-  const equipo = await getEquipoVotante();
+  // Una sola ola: las ideas y el equipo no se necesitan entre sí.
+  const [ideas, equipo] = await Promise.all([
+    getIdeas(project.id).then((todas) => todas.filter((idea) => idea.status === 'voting')),
+    getEquipoVotante(),
+  ]);
 
   if (equipo.length === 0) {
     return (

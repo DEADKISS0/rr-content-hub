@@ -11,16 +11,21 @@ export default async function ProjectLayout({ children, params }: { children: Re
   // hardcodeado, un cliente de solo lectura veía el botón de crear y lo
   // descubría pulsándolo: la interfaz anunciaba una permiso que el servidor
   // iba a rechazar.
-  const veredicto = await rolEnProyecto(project.id);
+  // Una sola ola: el rol y la lista de clientes no se necesitan entre sí, y
+  // antes la segunda cadena esperaba a la primera. Un salto menos en cada
+  // página de proyecto.
+  const [veredicto, clientes] = await Promise.all([
+    rolEnProyecto(project.id),
 
-  // La lista de clientes va aquí, en el servidor, y no se pide desde el
-  // navegador: leer `rr_hub_access` con la anon no devuelve nada (el RLS la
-  // cerró), así que un selector cliente se pintaría siempre con candados.
-  //
-  // Y no es solo para pintar: el servidor de `/api/cambiar-cliente` vuelve a
-  // comprobar la fila antes de firmar la cookie nueva. Esta lista dice qué se
-  // puede pulsar; la fila de la base decide qué se puede abrir.
-  const clientes = await getClientesDeLaPersona();
+    // La lista de clientes va aquí, en el servidor, y no se pide desde el
+    // navegador: leer `rr_hub_access` con la anon no devuelve nada (el RLS la
+    // cerró), así que un selector cliente se pintaría siempre con candados.
+    //
+    // Y no es solo para pintar: el servidor de `/api/cambiar-cliente` vuelve a
+    // comprobar la fila antes de firmar la cookie nueva. Esta lista dice qué se
+    // puede pulsar; la fila de la base decide qué se puede abrir.
+    getClientesDeLaPersona(),
+  ]);
 
   return (
     <WorkspaceShell

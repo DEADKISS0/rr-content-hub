@@ -183,7 +183,11 @@ export async function getCurrentUser() {
 }
 
 export async function getProject(slug: string) {
-  if (!(await clienteExiste(slug))) return { project: null, access: null, supabase: null };
+  // La consulta de abajo YA responde null para un slug que no existe, así que la
+  // comprobación previa `clienteExiste(slug)` era la MISMA fila pedida dos veces
+  // en cada render de cada página de proyecto. Sin el guard el resultado es
+  // idéntico: sin service key cae al anon y el RLS devuelve cero filas.
+  if (!slug) return { project: null, access: null, supabase: null };
 
   // SIN PUERTA (2026-10-02). Antes estas cuatro líneas exigían que el slug fuera
   // el del código con el que se entró, y sin cookie devolvían null. Con la puerta

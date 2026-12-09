@@ -31,7 +31,6 @@ export default async function ProjectDashboardPage({ params }: { params: Promise
    * las que están en `voting`, que son las únicas con botón.
    */
   const enVotacion = ideas.filter((idea) => idea.status === 'voting').map((idea) => idea.id);
-  const conteos = await getVotosDeVarias(enVotacion);
 
   /*
    * MEDIDO 2026-10-05: el panel de bloqueos mostraba iniciales («C») y códigos
@@ -39,7 +38,11 @@ export default async function ProjectDashboardPage({ params }: { params: Promise
    * hay que empujar. Los nombres se resuelven en UNA consulta aparte y viajan como
    * `Map` id → nombre; el componente decide cómo abreviarlos.
    */
-  const responsables = await getResponsables(ideas);
+  // Una sola ola: el conteo y los responsables solo necesitan `ideas`.
+  const [conteos, responsables] = await Promise.all([
+    getVotosDeVarias(enVotacion),
+    getResponsables(ideas),
+  ]);
 
   const conVotos = ideas.map((idea) => ({
     ...idea,
