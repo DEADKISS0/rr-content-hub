@@ -314,7 +314,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
 
       <div className="grid gap-6 lg:grid-cols-[1.25fr_.75fr]">
         <section className="space-y-5">
-          {idea.script_content && <ScriptEditor ideaId={ideaId} initialScript={idea.script_content} />}
+          <ScriptEditor ideaId={ideaId} initialScript={idea.script_content ?? ''} />
           <div data-guia="comentarios">
             <EnhancedIdeaCollaboration
               projectSlug={projectSlug}

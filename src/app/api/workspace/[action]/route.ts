@@ -386,12 +386,29 @@ export async function POST(request: NextRequest) {
     }
     const script = str(body.script, 60_000);
     if (!script) return error('El guion está vacío.', 400);
-    const { error: updateError } = await service
-      .from('rr_hub_ideas').update({ script_content: script, updated_at: new Date().toISOString() }).eq('id', ideaId);
-    if (updateError) return error(updateError.message, 500);
-    // Deliberately no event: saving a script is not a state transition, and a
-    // fake one in the timeline is worse than no trace.
+    const { error: saveError } = await service.rpc('rr_hub_save_script', {
+      p_idea_id: ideaId,
+      p_content: script,
+      p_created_by: ctx.userId ?? null,
+    } as never);
+    if (saveError) return error(`No se pudo guardar el guion y su revision: ${saveError.message}`, 500);
     return NextResponse.json({ success: true });
+  }
+
+  if (action === 'script-history') {
+    if (!PUEDE_ESCRIBIR_GUION.includes(role)) {
+      return error('Tu rol no consulta el historial de guion.', 403);
+    }
+    const ideaId = str(body.ideaId, 64);
+    if (!ideaId) return error('Falta la idea.', 400);
+    const { data, error: historyError } = await service
+      .from('rr_hub_script_versions')
+      .select('id, content, version_label, created_at')
+      .eq('idea_id', ideaId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (historyError) return error(historyError.message, 500);
+    return NextResponse.json({ success: true, versions: data ?? [] });
   }
 
   if (action === 'roster') return roster(body, ctx);

@@ -30,7 +30,12 @@ export const dynamic = 'force-dynamic';
  */
 const BUCKET = 'rr-content-assets';
 const MAX_BYTES = 100 * 1024 * 1024;
-const TIPOS = new Set<string>(TIPOS_DE_IMAGEN);
+const TIPOS = new Set<string>([
+  ...TIPOS_DE_IMAGEN,
+  'application/pdf',
+  'text/plain',
+  'text/markdown',
+]);
 
 function origenDePeticion(request: NextRequest): string {
   const cadena = request.headers.get('x-forwarded-for') ?? '';
@@ -129,8 +134,12 @@ export async function POST(request: NextRequest) {
   if (binario.length > MAX_BYTES) {
     return NextResponse.json({ error: 'El archivo supera el máximo de 100 MB.' }, { status: 413 });
   }
-  if (!firmaDeImagen(binario, declarado)) {
-    return NextResponse.json({ error: 'Eso no es una imagen, aunque se le diga que lo es.' }, { status: 400 });
+  if (declarado.startsWith('image/') && !firmaDeImagen(binario, declarado)) {
+    return NextResponse.json({ error: 'Eso no es una imagen, aunque se le diga que lo sea.' }, { status: 400 });
+  }
+  if (declarado === 'application/pdf') {
+    const inicio = new TextDecoder('ascii').decode(binario.subarray(0, 5));
+    if (inicio !== '%PDF-') return NextResponse.json({ error: 'Eso no es un PDF válido.' }, { status: 400 });
   }
 
   // MEDIDO 2026-10-04. El id del que sube sale de la fila de perfil del servidor,

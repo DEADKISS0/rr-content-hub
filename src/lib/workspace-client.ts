@@ -437,6 +437,13 @@ export async function saveIdeaScript(input: { ideaId: string; script: string; ro
   const response = await postWorkspaceAction('script', { ideaId: input.ideaId, script: input.script });
   return response ?? {};
 }
+
+export async function getIdeaScriptVersions(input: { ideaId: string; role: RoleKey }): Promise<{ versions?: Array<{ id: string; content: string; version_label: string; created_at: string }>; error?: string }> {
+  const response = await postWorkspaceAction('script-history', { ideaId: input.ideaId });
+  if (!response) return {};
+  if (typeof response.error === 'string') return { error: response.error };
+  return { versions: Array.isArray(response.versions) ? response.versions as Array<{ id: string; content: string; version_label: string; created_at: string }> : [] };
+}
 export async function uploadAsset(input: {
   ideaId: string;
   projectSlug: string;
@@ -447,7 +454,7 @@ export async function uploadAsset(input: {
   const maxSize = 50 * 1024 * 1024;
   if (input.file.size > maxSize) return { error: 'El archivo supera el límite de 50 MB.' };
 
-  // ⚠️ Esta lista TIENE que ser la misma que `storage.buckets.allowed_mime_types`
+  // Esta lista TIENE que ser la misma que `storage.buckets.allowed_mime_types`
   // del bucket, y además con los MISMOS valores exactos.
   //
   // Storage compara esa columna por igualdad EXACTA, no por prefijo: con `image/`
@@ -464,10 +471,11 @@ export async function uploadAsset(input: {
   const BUCKET_MIMES = [
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
     'image/avif', 'image/heic', 'image/heif',
+    'application/pdf', 'text/plain', 'text/markdown',
   ];
   if (!BUCKET_MIMES.includes(input.file.type)) {
     return {
-      error: `El bucket solo admite imágenes (${BUCKET_MIMES.map((m) => m.replace('image/', '.')).join(' ')}). Este archivo es ${input.file.type || 'un tipo desconocido'}.`,
+      error: `El bucket admite imágenes, PDF y texto de guion (${BUCKET_MIMES.map((m) => m.replace('image/', '.')).join(' ')}). Este archivo es ${input.file.type || 'un tipo desconocido'}.`,
     };
   }
 

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
-import { saveIdeaScript } from '@/lib/workspace-client';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { getIdeaScriptVersions, saveIdeaScript } from '@/lib/workspace-client';
 import { RoleKey } from '@/lib/flow';
 
 export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initialScript: string }) {
@@ -10,6 +10,13 @@ export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initia
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [versions, setVersions] = useState<Array<{ id: string; content: string; version_label: string; created_at: string }>>([]);
+
+  useEffect(() => {
+    void getIdeaScriptVersions({ ideaId, role: 'owner' as RoleKey }).then((response) => {
+      if (response.versions) setVersions(response.versions);
+    });
+  }, [ideaId]);
 
   const handleSave = useCallback(async () => {
     setSaving(true);
@@ -74,6 +81,19 @@ export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initia
         <p className="mt-3 border border-blanco-20 bg-blanco-05 p-2 font-mono text-[10px] text-blanco">
           {notice}
         </p>
+      )}
+      {versions.length > 0 && (
+        <details className="mt-4 border-t border-blanco-20 pt-4">
+          <summary className="cursor-pointer font-mono text-[10px] text-blanco-60">HISTORIAL · {versions.length} REVISIONES</summary>
+          <div className="mt-3 space-y-3">
+            {versions.map((version) => (
+              <article key={version.id} className="border border-blanco-20 p-3">
+                <p className="font-mono text-[10px] text-blanco-50">{version.version_label} · {version.created_at}</p>
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs text-blanco-70">{version.content}</pre>
+              </article>
+            ))}
+          </div>
+        </details>
       )}
     </section>
   );

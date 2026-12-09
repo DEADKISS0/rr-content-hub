@@ -317,7 +317,7 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
             className="sr-only" 
             onChange={handleUpload} 
             disabled={busy} 
-            accept="image/*,video/*,.pdf,.doc,.docx"
+            accept="image/*,application/pdf,text/plain,text/markdown,.pdf,.txt,.md"
           />
           <span className="font-display text-lg font-bold text-blanco-70">
             {busy ? 'SUBIENDO…' : `+ CARGAR ${stageLabel(stage)}`}

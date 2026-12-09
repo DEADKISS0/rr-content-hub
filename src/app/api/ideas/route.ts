@@ -17,6 +17,10 @@ type Payload = {
   category?: string;
   reference_urls?: string[];
   priority?: 'high' | 'normal';
+  camera_brief?: string;
+  talent_brief?: string;
+  edit_brief?: string;
+  script?: string;
 };
 
 function configured() {
@@ -50,7 +54,7 @@ function error(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
-const LIMITS = { title: [3, 160], description: [0, 2000], objective: [0, 500], category: [1, 80], references: 10 } as const;
+const LIMITS = { title: [3, 160], description: [0, 2000], objective: [0, 500], category: [1, 80], references: 10, brief: [0, 4000], script: [0, 60000] } as const;
 
 /**
  * Full body validation, returning either the normalised values or a message.
@@ -75,6 +79,13 @@ function validate(body: Payload):
     if (value.length < min || value.length > max) {
       return { error: `${field} debe tener entre ${min} y ${max} caracteres.` };
     }
+  }
+  for (const field of ['camera_brief', 'talent_brief', 'edit_brief'] as const) {
+    const value = (body[field] ?? '').trim();
+    if (value.length > LIMITS.brief[1]) return { error: `${field} supera el limite de ${LIMITS.brief[1]} caracteres.` };
+  }
+  if ((body.script ?? '').trim().length > LIMITS.script[1]) {
+    return { error: `script supera el limite de ${LIMITS.script[1]} caracteres.` };
   }
   const raw = Array.isArray(body.reference_urls) ? body.reference_urls : [];
   if (raw.length > LIMITS.references) {
@@ -103,6 +114,7 @@ async function insertWithCode(
     projectId: string; title: string; description: string; objective: string;
     category: string; references: string[]; contentType: 'organic' | 'paid'; priority: 'high' | 'normal';
     origen: 'asistente' | 'manual';
+    cameraBrief: string; talentBrief: string; editBrief: string; script: string;
   },
 ): Promise<{ data?: IdeaRow; error?: string }> {
   const prefix = input.contentType === 'organic' ? 'O' : 'P';
@@ -119,6 +131,10 @@ async function insertWithCode(
       content_type: input.contentType, category: input.category, reference_urls: input.references,
       status: 'voting', priority: input.priority,
       origen: input.origen,
+      camera_brief: input.cameraBrief,
+      talent_brief: input.talentBrief,
+      edit_brief: input.editBrief,
+      script_content: input.script,
     }).select('id, code, title, status').single();
 
     if (!error) return { data: data as IdeaRow };
@@ -204,8 +220,19 @@ export async function POST(request: NextRequest) {
     contentType,
     priority: body.priority === 'high' ? 'high' : 'normal',
     origen: origenDe(request),
+    cameraBrief: body.camera_brief?.trim() || '',
+    talentBrief: body.talent_brief?.trim() || '',
+    editBrief: body.edit_brief?.trim() || '',
+    script: body.script?.trim() || '',
   });
   if (insertError || !idea) return error(insertError ?? 'No se pudo crear la idea.', 409);
+  if ((body.script ?? '').trim()) {
+    await setup.supabase.from('rr_hub_script_versions').insert({
+      idea_id: idea.id,
+      content: body.script!.trim(),
+      version_label: 'v1',
+    } as never);
+  }
   await setup.supabase.from('rr_hub_events').insert({
     idea_id: idea.id, to_status: 'voting',
     comment: 'Idea creada mediante la API de automatización y abierta a votación de inmediato.',
