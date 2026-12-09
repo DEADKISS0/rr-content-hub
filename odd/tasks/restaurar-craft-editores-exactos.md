@@ -19,8 +19,8 @@ S6. Verificación: pruebas históricas RED→GREEN, `npm run verify:all`, build,
 ## Tasks
 
 T1 · S2-S5 · gentle-ai-worker · done · port exacto desde `76a9baa`: 42 blobs verificados, redirects, Estudio, bridge, Material A2 y CSP B1; RED 3 falladas → GREEN 8/8; verify:all 652/652.
-T2 · S6 · inline · in_progress · pendiente commit, push, gate de deploy.
-T3 · S1-S6 · inline · pending · verificación pública y cierre del ODD.
+T2 · S6 · inline · done · commit `deeaeed` pusheado; deploy `rr-content-3zlh9pemk` READY.
+T3 · S1-S6 · inline · done · verificador independiente PASS en 7 afirmaciones; revisión nativa frenada por `lens_context_budget_exceeded` sin crear autoridad.
 
 ## Log
 
@@ -29,3 +29,5 @@ L1: "necesito que revises en versiones pasadas de el contenhub, y entenderas que
 L2: Corrección de diagnose: la implementación anterior (`791ab06`) era un editor canvas propio, no las herramientas Craft. La versión real está en la rama local `feat/exact-craft-editors`, no en GitHub; el commit final útil es `76a9baa` (CSP WASM), sobre `ed2bfed` (roundtrip de guardado).
 
 L3: El humano eligió A2 (Material/Drive completo y usable), e2e históricos sí, y delegó la CSP; elegí B1 por ser exacta y no debilitar seguridad. Port terminado: 42 archivos / 82.637.438 bytes byte-idénticos a `76a9baa`, títulos `RR Imagen`/`RR Motion`, redirects por slug, menú Estudio con `EDITAR FOTO`/`EDITAR VIDEO`, bridge y Material completos. Se borraron los 4 archivos del canvas y las etiquetas que lo anunciaban. RED 3/3 → GREEN 8/8; `npm test` 652/652; `npm run build` OK; `verify:all` 0 errores con 5 warnings preexistentes.
+
+L4: Deploy `rr-content-3zlh9pemk-rraliadosteam-2924s-projects.vercel.app` READY en el alias. Verificación independiente PASS: 42 blobs coinciden con `76a9baa`, HTML 200 con títulos correctos, WASM `application/wasm` (32,9 MB y 48,8 MB), redirects streamed `NEXT_REDIRECT;...;307;` hacia los dos index, menú con las dos etiquetas, CSP con `wasm-unsafe-eval` y sin `'unsafe-eval'`, 8/8 pruebas y HEAD local=remoto. Revisión nativa `review-523409490358041b` no creó autoridad por `lens_context_budget_exceeded`; no se reintentó el mismo target. No se ejecutó Playwright ni el arranque real del WASM en navegador.
