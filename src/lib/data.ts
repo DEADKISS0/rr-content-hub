@@ -1043,9 +1043,12 @@ export async function getClientesDeLaPersona(): Promise<{
       .from('rr_hub_projects')
       .select('id, slug, name, client_name, brand_primary_color, description')
       .order('name'),
-    // Sin sesión no hay `perfilId`: la consulta se hace igual y no devuelve
-    // filas, que es lo correcto. `.eq()` con `null` se_skip en vez de reventar.
-    supabase.from('rr_hub_access').select('project_id, role_in_project').eq('user_id', perfilId ?? '__sin_sesion__'),
+    // Sin sesión no hay `perfilId`: NO se consulta `rr_hub_access` con un
+    // sustituto inventado. `user_id` es uuid y cualquier literal no-uuid
+    // reventaba con 22P02 antes de `fallarSiHubo`.
+    perfilId
+      ? supabase.from('rr_hub_access').select('project_id, role_in_project').eq('user_id', perfilId)
+      : Promise.resolve({ data: [] as { project_id: string; role_in_project: string }[], error: null }),
   ]);
   fallarSiHubo(catalogo.error, 'getClientesDeLaPersona');
   fallarSiHubo(accesos.error, 'getClientesDeLaPersona');

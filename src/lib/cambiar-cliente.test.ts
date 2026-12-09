@@ -184,6 +184,17 @@ describe('la lista la da el servidor, no el navegador', () => {
     expect(bloque).toMatch(/project_id/);
   });
 
+  it('sin perfil no manda un uuid inventado a rr_hub_access', () => {
+    // REGRESIÓN 2026-12-09: sin cookie, `perfilId ?? '__sin_sesion__'` llegaba
+    // a una columna uuid y el helper falla en voz alta convertía el 22P02 en
+    // un 500 de portada. Sin perfil no hay consulta: el catálogo sigue abierto.
+    const data = leer('lib/data.ts');
+    const bloque = data.slice(data.indexOf('export async function getClientesDeLaPersona'));
+    expect(bloque).not.toMatch(/__sin_sesion__/);
+    expect(bloque).toMatch(/perfilId\s*\?\s*supabase\.from\('rr_hub_access'\)/);
+    expect(bloque).toMatch(/fallarSiHubo\(accesos\.error, 'getClientesDeLaPersona'\)/);
+  });
+
   it('la fila manda sobre el global_role, y sin fila es solo lectura', () => {
     // Lo que este test protegía antes y SIGUE siendo cierto: la fila real de
     // `rr_hub_access` manda sobre el global_role. El bug viejo era `esAdmin ||
