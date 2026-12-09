@@ -15,7 +15,7 @@ import {
   type Material,
 } from '@/lib/material';
 import { MENSAJE_CREDENCIALES_PENDIENTES, type ArchivoDrive, type CuentaGoogle } from '@/lib/drive';
-import { abrirPickerCarpeta, carpetaDelCliente, pedirTokenDrive, type CarpetaElegida } from '@/lib/drive-picker';
+import { abrirPickerCarpeta, carpetaDelCliente, carpetaPadreDelPicker, pedirTokenDrive, type CarpetaElegida } from '@/lib/drive-picker';
 import {
   EDITOR_BRIDGE_VERSION,
   bytesComoUint8Array,
@@ -152,7 +152,8 @@ export function MaterialPanel({
    * asignada» y la pantalla lo dice: no se arma un enlace con un id vacío ni se
    * enseña la carpeta de otro cliente.
    */
-  const vinculada = carpetaDelCliente({ drive_folder_id: driveFolderId, drive_shared_drive_id: sharedDriveId });
+  const vinculo = { drive_folder_id: driveFolderId, drive_shared_drive_id: sharedDriveId };
+  const vinculada = carpetaDelCliente(vinculo);
 
   const cabecera = useCallback(() => {
     const cabeceras: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -213,7 +214,7 @@ export function MaterialPanel({
       setToken(tokenNuevo);
       // El Picker abre dentro de la carpeta del cliente cuando la hay; si no,
       // arranca en la raíz del Drive de la persona, como siempre.
-      const elegida = await abrirPickerCarpeta({ apiKey, token: tokenNuevo, carpetaPadreId: driveFolderId });
+      const elegida = await abrirPickerCarpeta({ apiKey, token: tokenNuevo, carpetaPadreId: carpetaPadreDelPicker(vinculo) });
       if (!elegida) return;
       setCarpeta({ ...elegida, demo: false });
       await listar(elegida.id, '');

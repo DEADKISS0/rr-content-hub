@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CARPETAS_DEMO } from './material-demo';
-import { carpetaDelCliente, idRealDeDrive } from './drive-picker';
+import { carpetaDelCliente, carpetaPadreDelPicker, idRealDeDrive } from './drive-picker';
 import { driveDelProyecto } from './data';
 
 /**
@@ -27,6 +27,18 @@ const MIGRACION = join(process.cwd(), 'supabase/migrations/20261209_hub_drive_bi
 function sqlDeLaMigracion(): string {
   return readFileSync(MIGRACION, 'utf8').replace(/--[^\n]*$/gm, '');
 }
+
+describe('el Picker abre donde dice el vínculo, no en la raíz personal', () => {
+  it('con solo unidad compartida el padre es el shared id, no null (R4-001)', () => {
+    expect(carpetaPadreDelPicker({ drive_shared_drive_id: '0BsharedDriveId123' })).toBe('0BsharedDriveId123');
+  });
+
+  it('la carpeta propia sigue ganando; sin folder válido decide el shared', () => {
+    expect(carpetaPadreDelPicker({ drive_folder_id: idReal, drive_shared_drive_id: '0BsharedDriveId123' })).toBe(idReal);
+    expect(carpetaPadreDelPicker({})).toBeNull();
+    expect(carpetaPadreDelPicker({ drive_folder_id: 'invalido', drive_shared_drive_id: '0BsharedDriveId123' })).toBe('0BsharedDriveId123');
+  });
+});
 
 /** Fila de `rr_hub_projects` como la devuelve `getProject` (`select('*')`). */
 const idReal = '1AbCdEfGhIjKlMnOpQrStUv';

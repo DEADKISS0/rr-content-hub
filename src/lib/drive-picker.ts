@@ -158,6 +158,14 @@ export function carpetaDelCliente(
   return null;
 }
 
+/** La carpeta con la que el Picker abre, o `null` para la raíz. Sale de `carpetaDelCliente`:
+ *  un cliente vinculado solo por la unidad compartida también abre el Picker ahí (R4-001). */
+export function carpetaPadreDelPicker(
+  drive: { drive_folder_id?: string | null; drive_shared_drive_id?: string | null } | null | undefined,
+): string | null {
+  return carpetaDelCliente(drive)?.id ?? null;
+}
+
 /**
  * Abre el Google Picker para elegir UNA CARPETA.
  *
