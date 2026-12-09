@@ -129,8 +129,17 @@ export default async function AuditAdmin() {
       </div>
     </section>
 
-    <div className="mt-10 border-t border-blanco-10 pt-6">
+    <div className="mt-10 flex flex-wrap items-center gap-6 border-t border-blanco-10 pt-6">
       <Link href="/audit" className="font-mono text-xs text-blanco-60 hover:text-blanco">← VOLVER AL PANORAMA</Link>
+      {/* El alta de pilares es lo único de esta pantalla que escribe algo, y vive
+          en su propia página porque escribe con guard de admin y `service_role`.
+          Sin este enlace, la ruta existía y no la encontraba nadie. */}
+      <Link
+        href="/audit/admin/estrategia"
+        className="font-mono text-xs text-fucsia underline underline-offset-4 hover:text-blanco"
+      >
+        DAR DE ALTA PILARES DE ESTRATEGIA →
+      </Link>
     </div>
   </div>;
 }

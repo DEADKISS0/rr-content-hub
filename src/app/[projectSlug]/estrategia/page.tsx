@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getIdeas, getProject, getVotosDeCambio, getVotosDeVarias } from '@/lib/data';
+import { getIdeas, getPilaresEstrategia, getProject, getVotosDeCambio, getVotosDeVarias } from '@/lib/data';
 import { mapaEstrategia } from '@/lib/estrategia-map';
 import { EstrategiaMapa } from '@/components/estrategia-map';
 
@@ -13,6 +13,11 @@ import { EstrategiaMapa } from '@/components/estrategia-map';
  * Los datos son los reales del hub —`getIdeas`, `getVotosDeVarias` y
  * `getVotosDeCambio`—, no una muestra inventada: la pantalla dice lo que hay hoy
  * en la base de este cliente. Si está en cero, está en cero.
+ *
+ * Desde Fase 2 se suman los pilares de `rr_hub_strategy_pillars`, que son lo
+ * único del mapa que no se cuenta: los escribió una persona y se leen tal cual.
+ * Un cliente sin filas llega con la lista vacía y el mapa dice «sin pilares
+ * cargados»; no se genera ninguno.
  */
 export default async function EstrategiaPage({ params }: { params: Promise<{ projectSlug: string }> }) {
   const { projectSlug } = await params;
@@ -22,10 +27,17 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
   const ideas = await getIdeas(project.id);
   // En una sola consulta por bloque, no una por pieza: el mapa se abre con el
   // banco entero y pedir el conteo pieza por pieza son decenas de viajes.
-  const [votos, votosDeCambio] = await Promise.all([
+  const [votos, votosDeCambio, pilares] = await Promise.all([
     getVotosDeVarias(ideas.map((idea) => idea.id)),
     getVotosDeCambio(project.id),
+    getPilaresEstrategia(project.id),
   ]);
 
-  return <EstrategiaMapa proyecto={project.name} mapa={mapaEstrategia(ideas, votos, votosDeCambio)} />;
+  return (
+    <EstrategiaMapa
+      proyecto={project.name}
+      mapa={mapaEstrategia(ideas, votos, votosDeCambio)}
+      pilares={pilares}
+    />
+  );
 }

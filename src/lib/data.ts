@@ -6,6 +6,7 @@ import { DEMO_MODE, SupabaseNotConfiguredError } from './demo-mode';
 import { demoIdeas, demoProjects, getDemoIdea, getDemoProject } from './demo-data';
 import { clienteEsVisible, clienteExiste } from './projects';
 import { catalogoIncluye } from './config';
+import { pilarDeFila, type PilarEstrategia } from './pilares-estrategia';
 
 /**
  * Una lectura que falla es señal, no un tablero vacío.
@@ -454,6 +455,44 @@ export async function getResponsables(ideas: { id: string; created_by?: string |
 
   const porId = new Map((data ?? []).map((p) => [p.id as string, (p.full_name as string) ?? null]));
   return new Map(ideas.map((i) => [i.id, porId.get(i.created_by ?? '') ?? null]));
+}
+
+/**
+ * Los pilares de estrategia de un cliente, tal como los escribió una persona.
+ *
+ * Fase 2 (S8-S9): la tabla `rr_hub_strategy_pillars` guarda lo que alguien del
+ * equipo escribe en `/audit/admin/estrategia` —pilar, a quién le habla, etapa
+ * del embudo, cadencia, meta de volumen y notas—. Nada de esto se deriva del
+ * banco de ideas ni de `metrics`: si el cliente no tiene filas, la lista vuelve
+ * vacía y la pantalla dice «sin pilares cargados».
+ *
+ * Se lee por `project_id`, que es el id que `getProject(slug)` ya resolvió: así
+ * el mapa no puede enseñar los pilares de otro cliente por un slug mal escrito.
+ *
+ * Una consulta que falla lanza (`fallarSiHubo`): mientras la migración no esté
+ * aplicada, esta lectura falla en voz alta en vez de devolver una lista vacía
+ * que se leería como «este cliente no tiene pilares».
+ */
+export async function getPilaresEstrategia(projectId: string): Promise<PilarEstrategia[]> {
+  if (!projectId) return [];
+  const supabase = await createServiceClient() ?? await createClient();
+  if (!supabase) { requireSupabase(); return []; }
+
+  const { data, error } = await supabase
+    .from('rr_hub_strategy_pillars')
+    .select('id, project_id, pilar, audiencia, funnel_stage, cadence, target_count, notas, created_at, updated_at')
+    .eq('project_id', projectId)
+    // Por nombre: el orden de la pantalla es el de la lectura, y ordenar por
+    // `created_at` dejaría los pilares en el orden en que alguien los tecleó.
+    .order('pilar', { ascending: true })
+    .limit(100);
+  fallarSiHubo(error, 'getPilaresEstrategia');
+
+  // `pilarDeFila` devuelve null para una fila sin nombre de pilar (la columna es
+  // `not null`, pero `'   '` también): esa fila no se pinta a medias.
+  return (data ?? [])
+    .map((fila) => pilarDeFila(fila as Record<string, unknown>))
+    .filter((pilar): pilar is PilarEstrategia => pilar !== null);
 }
 
 export async function getIdeas(projectId: string) {

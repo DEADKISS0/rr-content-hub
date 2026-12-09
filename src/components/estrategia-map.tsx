@@ -1,4 +1,5 @@
 import type { MapaEstrategia } from '@/lib/estrategia-map';
+import { SIN_PILARES, pilaresEnPantalla, type PilarEstrategia } from '@/lib/pilares-estrategia';
 import { GraficasBanco } from './graficas-banco';
 
 /**
@@ -15,14 +16,31 @@ import { GraficasBanco } from './graficas-banco';
  * `GraficasBanco`, que ya es la pieza que dibuja barras en el hub: dos maneras
  * de dibujar la misma barra terminan midiendo distinto.
  *
+ * DESDE FASE 2 hay una sección más: los pilares que escribió una persona en
+ * `/audit/admin/estrategia`. No son un cálculo del banco ni una sugerencia: son
+ * filas de `rr_hub_strategy_pillars`, y si el cliente no tiene ninguna la
+ * sección lo dice con el texto de `SIN_PILARES` en vez de rellenar el hueco. Los
+ * nombres para mostrar salen de `pilaresEnPantalla`, que es el único sitio que
+ * traduce columnas a rótulos.
+ *
  * Componente de servidor: no hay estado ni animación propia. Las barras de los
  * repartos animan dentro de `GraficasBanco`; las del flujo son estáticas, que
  * es lo que se quiere en un diagrama que se lee de un vistazo.
  */
-export function EstrategiaMapa({ proyecto, mapa }: { proyecto: string; mapa: MapaEstrategia }) {
+export function EstrategiaMapa({
+  proyecto,
+  mapa,
+  pilares = [],
+}: {
+  proyecto: string;
+  mapa: MapaEstrategia;
+  /** Las filas de `rr_hub_strategy_pillars` de este cliente. Vacío es un dato. */
+  pilares?: readonly PilarEstrategia[];
+}) {
   // El máximo de las fases es el largo de la barra más alta. Con cero piezas el
   // divisor queda en 1 para no dividir por cero: todas las barras salen vacías.
   const maximo = Math.max(...mapa.fases.map((fase) => fase.valor), 1);
+  const filasPilar = pilaresEnPantalla(pilares);
   const cifras: { etiqueta: string; valor: number; ayuda: string }[] = [
     { etiqueta: 'PIEZAS EN EL BANCO', valor: mapa.total, ayuda: 'Todo lo que este cliente tiene registrado, en cualquier fase.' },
     { etiqueta: 'CON FECHA DE SALIDA', valor: mapa.piezas.conFecha, ayuda: 'Piezas con `due_at`: se pueden planear y atrasar.' },
@@ -43,8 +61,9 @@ export function EstrategiaMapa({ proyecto, mapa }: { proyecto: string; mapa: Map
             Cada número sale de una columna que hoy tiene filas: la fase de cada pieza, su
             arista, su tipo de contenido, quién la propuso, los votos y las fechas. El
             rendimiento —alcance, interacción, conversión— no se muestra porque ninguna tabla
-            lo registra todavía. Y no hay metas ni objetivos escritos aquí: si un dato no está
-            en la base de este cliente, no aparece.
+            lo registra todavía. Los pilares y las metas de volumen que aparecen más abajo
+            los escribió una persona del equipo: son los únicos, y si no hay ninguno la
+            pantalla lo dice.
           </p>
         </div>
 
@@ -77,6 +96,47 @@ export function EstrategiaMapa({ proyecto, mapa }: { proyecto: string; mapa: Map
               </div>
             ))}
           </div>
+        </section>
+
+        {/* Los pilares: el único bloque del mapa que no sale de las piezas del banco.
+            Sin filas no se dibuja un diagrama vacío ni se propone nada: se dice el
+            literal de `SIN_PILARES`. */}
+        <section className="mt-4 border border-blanco-20 p-4">
+          <p className="mono-label text-blanco-50">LOS PILARES QUE ESCRIBIÓ EL EQUIPO</p>
+          {filasPilar.length === 0 ? (
+            <p data-testid="estrategia-sin-pilares" className="mt-3 font-mono text-xs text-blanco-40">
+              {SIN_PILARES}
+            </p>
+          ) : (
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="estrategia-pilares">
+              {filasPilar.map((pilar) => (
+                <li key={pilar.id} className="border border-blanco-10 p-3">
+                  <p className="font-mono text-xs text-blanco">{pilar.nombre}</p>
+                  {pilar.meta !== null && (
+                    <p className="mt-1 font-display text-2xl font-bold tabular-nums text-blanco">
+                      {pilar.meta}
+                      <span className="ml-1 font-mono text-[10px] font-normal text-blanco-50">PIEZAS POR CICLO</span>
+                    </p>
+                  )}
+                  <dl className="mt-2 space-y-1">
+                    {[
+                      { etiqueta: 'A QUIÉN LE HABLA', valor: pilar.paraQuien },
+                      { etiqueta: 'ETAPA DEL EMBUDO', valor: pilar.etapa },
+                      { etiqueta: 'CADENCIA', valor: pilar.cadencia },
+                      { etiqueta: 'NOTAS', valor: pilar.notas },
+                    ]
+                      .filter((campo) => campo.valor !== null)
+                      .map((campo) => (
+                        <div key={campo.etiqueta} className="flex flex-wrap gap-x-2">
+                          <dt className="font-mono text-[10px] text-blanco-50">{campo.etiqueta}</dt>
+                          <dd className="text-[11px] leading-4 text-blanco-60">{campo.valor}</dd>
+                        </div>
+                      ))}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         {/* Las brechas: lo que falta, con su denominador. Un hueco sin "de cuántas"

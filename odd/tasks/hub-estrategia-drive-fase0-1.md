@@ -16,6 +16,12 @@ S5. Seguridad: no tocar `flow.ts`, RLS, roles, catálogo visible, editores Craft
 
 S6. Verificación: prueba fallida primero para el armador del mapa y para el binding; `npm run verify:all`; build; migración aplicada con verificación posterior; deploy; portada y rutas existentes sin regresión.
 
+S7. Autorización para continuar con la siguiente fase, literal: "Dale continua". Alcance nuevo: Fase 2 (estrategia como dato humano), sin cargar ids de Drive ni generar estrategia automática.
+
+S8. Fase 2: tabla nueva `rr_hub_strategy_pillars` por `project_id` con pilar, audiencia, etapa de embudo, cadencia, meta de volumen y notas; solo escritura desde Route Handler con guard de admin; sin backfill ni datos inventados.
+
+S9. El mapa por cliente muestra los pilares cargados desde la base; si no hay filas dice "sin pilares cargados". Se mantiene la separación PROCESO vs RENDIMIENTO.
+
 ## Tasks
 
 T1 · S3-S5 · gentle-ai-worker · done · mapa estratégico por cliente y entrada ESTRATEGIA; RED por módulo ausente → GREEN 22/22; verify:all 674/674.
@@ -23,6 +29,9 @@ T2 · S4-S5 · gentle-ai-worker · done · migración aditiva, `VinculoDrive`, e
 T3 · S4-S6 · inline · done · migración aplicada por CLI porque `validar-sql.py` no tiene pglast y `aplicar-migracion.py` tiene token vencido; 2 columnas nullable verificadas y 7 proyectos sin cambios.
 T4 · S6 · inline · done · commits `8f200a9` y `d9316b1` pusheados; deploy `rr-content-ork79oirx` READY.
 T5 · S1-S6 · inline · done · verificador independiente PASS en 6 puntos; migración verificada por el padre con `con_id=0, total=7`.
+T6 · S7-S9 · gentle-ai-worker · done · tabla de pilares, helper, API admin, formulario, enlace admin y lectura en el mapa; RED→GREEN 36/36; verify:all 734/734.
+T7 · S8-S9 · inline · done · migración aplicada con `supabase db query --file`; 0 pilares, índice único presente, 7 proyectos sin cambios.
+T8 · S9 · inline · in_progress · gate, commit, push, deploy y verificación pública de Fase 2.
 
 ## Log
 
@@ -41,3 +50,9 @@ L6: Migración aplicada en Producción con `supabase db query` porque las dos he
 L7: Work unit `8f200a9` pusheado. Revisión nativa `review-f9d850535c7b683a` encontró R4-001: cliente con solo `drive_shared_drive_id` mostraba el enlace pero el Picker abría en raíz. Corrección acotada a 29 líneas en `d9316b1`: `carpetaPadreDelPicker` delega en `carpetaDelCliente`, con una sola regla de preferencia; RED 2 falladas / 23 pasadas, GREEN 25/25. Validación aprobada y acknowledgeada (`gentle-ai.review-acknowledged/v1`, `e2effa8e…`). Advisories no bloqueantes: tipo `CarpetaVinculada` también representa shared drive; guard de términos prohibidos más angosto que su test; pruebas de UI leen texto, no render.
 
 L8: Deploy `rr-content-ork79oirx-rraliadosteam-2924s-projects.vercel.app` READY en el alias. Verificación pública: `/wundeer/estrategia` 200 en alias y deploy con MD5 idéntico y leyenda «PROCESO, NO RENDIMIENTO», sin KPIs inventados; menú con ESTRATEGIA, EDITAR FOTO y EDITAR VIDEO más las entradas anteriores; `/wundeer/material` muestra «SIN CARPETA ASIGNADA»; Craft editors siguen 200; 47/47 pruebas enfocadas; HEAD local=remoto. Verificador no pudo consultar Supabase desde su scratch; el padre cerró esa prueba con `con_id=0, total=7`.
+
+L9: "Dale continua". Se habilita Fase 2. No hay links reales de Drive ni decisión de credenciales para Fase 3, así que no se cargan ids ni se genera estrategia automática.
+
+L10: Fase 2 en código: `rr_hub_strategy_pillars` sin backfill ni políticas, helper validado, `getPilaresEstrategia`, API `POST /api/admin/estrategia` con `requireAdmin`, pantalla `/audit/admin/estrategia` enlazada desde `/audit/admin`, y mapa con «sin pilares cargados» cuando no hay filas. RED por módulo ausente → GREEN 36/36; verify:all 74 archivos / 734 pruebas, 0 errores y 5 warnings preexistentes.
+
+L11: Migración de pilares aplicada con `supabase db query --file` porque pasar el SQL como argumento hizo que el CLI leyera los comentarios como flags. Verificación: `pilares=0`, `proyectos=7`, índices `rr_hub_strategy_pillars_pkey` y `rr_hub_strategy_pillars_project_pilar_idx`. No se cargaron pilares: Dirección debe escribirlos desde `/audit/admin/estrategia`.
