@@ -764,11 +764,15 @@ export async function POST(request: NextRequest) {
       const { data: movida } = await service
         .from('rr_hub_ideas').select('status').eq('id', ideaId).maybeSingle();
       if (movida?.status === SALIDA_VOTACION) {
-        await service.from('rr_hub_events').insert({
+        // El evento es la traza del porqué, no un detalle: una pieza que se movió
+        // sin rastro ya costó una investigación entera. Mismo cierre que
+        // `transition`: si no se pudo escribir, la ruta falla en voz alta.
+        const { error: eventoGanadoError } = await service.from('rr_hub_events').insert({
           idea_id: ideaId, from_status: ESTADO_VOTANDO, to_status: SALIDA_VOTACION,
           comment: `Aprobada por votación interna: ${aFavor} a favor, ${enContra} en contra (mínimo ${VOTOS_NECESARIOS}).`,
           actor_label: 'VOTACIÓN INTERNA',
         });
+        if (eventoGanadoError) return error(eventoGanadoError.message, 500);
       }
     }
 
@@ -791,11 +795,12 @@ export async function POST(request: NextRequest) {
       const { data: bajada } = await service
         .from('rr_hub_ideas').select('status').eq('id', ideaId).maybeSingle();
       if (bajada?.status === CAIDA) {
-        await service.from('rr_hub_events').insert({
+        const { error: eventoPerdidoError } = await service.from('rr_hub_events').insert({
           idea_id: ideaId, from_status: ESTADO_VOTANDO, to_status: CAIDA,
           comment: `Descartada por votación interna: ${aFavor} a favor, ${enContra} en contra. Vuelve a revisión interna.`,
           actor_label: 'VOTACIÓN INTERNA',
         });
+        if (eventoPerdidoError) return error(eventoPerdidoError.message, 500);
       }
     }
 
