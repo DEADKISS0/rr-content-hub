@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { quienEs } from '@/lib/quien-es';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServiceClient } from '@/lib/supabase/service';
 import { catalogoIncluye } from '@/lib/config';
@@ -64,7 +65,14 @@ export async function GET(request: NextRequest) {
   // exportarla. La misma puerta de siempre (catálogo, sin `..`) y, encima, la
   // firma: solo sale una imagen de verdad. No es una política nueva de RLS;
   // lee con el mismo cliente de servicio que ya usa esta ruta para listar.
+  //
+  // Y no se sirven a cualquiera: el catálogo dice qué archivo se pide, no quién
+  // lo pide, así que esta rama exige la identidad de la puerta del hub —
+  // `quienEs()`, la misma guarda que usan las demás rutas. El historial de la
+  // ficha sigue abriendo por su URL pública, sin pasar por aquí.
   if (request.nextUrl.searchParams.get('bytes') === '1') {
+    const sesion = await quienEs();
+    if (!sesion) return NextResponse.json({ error: 'Entra con el código de tu cliente para editar aquí.' }, { status: 401 });
     return bytesDeImagen(service, path);
   }
 

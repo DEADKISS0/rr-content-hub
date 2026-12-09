@@ -62,13 +62,39 @@ describe('editor embebido', () => {
     expect(ruta).not.toMatch(/create policy/i);
   });
 
-  it('la ficha muestra los dos accesos y ya no abre el archivo en otra pestaña', () => {
+  it('la ficha muestra los dos accesos y edita la foto en la página', () => {
     const ficha = leer('../components/collaboration-enhanced.tsx');
-    expect(ficha).not.toContain('window.open');
-    expect(ficha).not.toContain('target="_blank"');
     expect(ficha).toContain('EditorEmbebido');
     expect(ficha).toContain('+ EDITAR ${stageLabel(stage)} AQUÍ');
     expect(ficha).toContain('FOTO O VIDEO · SE EDITA EN ESTA FICHA');
+    expect(ficha).not.toContain('target="_blank"');
+  });
+
+  // R1: el catálogo dice qué archivo es, no quién pregunta. Los bytes salen con
+  // el cliente de servicio, así que antes de servirlos se exige identidad.
+  it('la rama de bytes exige identidad, no solo el catálogo', () => {
+    const ruta = leer('../app/api/archivo/route.ts');
+    expect(ruta).toContain('quienEs');
+    expect(ruta.indexOf('await quienEs()')).toBeGreaterThan(-1);
+    expect(ruta.indexOf('await quienEs()')).toBeLessThan(ruta.indexOf('bytesDeImagen(service, path)'));
+    expect(ruta).toMatch(/if \(!sesion\)[\s\S]{0,120}status: 401/);
+    expect(ruta).toContain('catalogoIncluye');
+    expect(ruta).toContain("includes('..')");
+  });
+
+  // R2/R3/R4: lo que no es una foto editable se abre como antes. PDF, texto,
+  // enlaces y videos nunca pasan por los bytes del editor.
+  it('el historial no manda PDF, texto, enlaces ni videos a los bytes del editor', () => {
+    const ficha = leer('../components/collaboration-enhanced.tsx');
+    const abre = ficha.indexOf('async function abrirExistente');
+    const guarda = ficha.indexOf("modo !== 'foto'", abre);
+    const firma = ficha.indexOf('signedAssetUrl(ruta)', abre);
+    const bytes = ficha.indexOf('&bytes=1', abre);
+    expect(abre).toBeGreaterThan(-1);
+    expect(guarda).toBeGreaterThan(abre);
+    expect(firma).toBeGreaterThan(guarda);
+    expect(bytes).toBeGreaterThan(firma);
+    expect(ficha).toContain("window.open(url, '_blank', 'noopener,noreferrer')");
   });
 
   it('la vista se llama Editor de foto o Editor de video', () => {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addComment,
   resolveComment,
+  signedAssetUrl,
   uploadAsset,
   type AssetStage,
   type IdeaAsset,
@@ -82,7 +83,6 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
     nombre: string;
     archivoOriginal: File | null;
   } | null>(null);
-  const [enlaceExterno, setEnlaceExterno] = useState<string | null>(null);
 
   const cerrarEditor = useCallback(() => {
     if (editorUrl.current) URL.revokeObjectURL(editorUrl.current);
@@ -170,7 +170,6 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
     if (editorUrl.current) URL.revokeObjectURL(editorUrl.current);
     const url = URL.createObjectURL(file);
     editorUrl.current = url;
-    setEnlaceExterno(null);
     setEditor({
       modo,
       url,
@@ -208,19 +207,14 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
 
   async function abrirExistente(asset: IdeaAsset) {
     const ruta = asset.url ?? '';
-    if (!ruta) {
-      setNotice('Ese archivo no tiene ruta.');
-      return;
-    }
-    if (/^https?:\/\//.test(ruta)) {
-      cerrarEditor();
-      setEnlaceExterno(ruta);
-      setNotice('Ese archivo es un enlace externo. Se muestra en esta ficha, sin abrir otra pestaña.');
-      return;
-    }
-    // Un guion guardado en el historial no se baja como si fuera una foto.
-    if (modoDeArchivo(asset.kind, asset.name) === null) {
-      setNotice('Ese archivo es un guion o un documento: se queda en el historial, sin editor.');
+    const modo = modoDeArchivo(asset.kind, asset.name);
+    // Solo una foto se edita aquí. Un guion, un documento, un enlace externo o
+    // un video se abren como antes, por su URL: `/api/archivo?bytes=1` solo
+    // sirve imágenes firmadas, así que un video por ahí daría 415.
+    if (!ruta || /^https?:\/\//.test(ruta) || modo !== 'foto') {
+      const url = await signedAssetUrl(ruta);
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      else setNotice('No se pudo generar el enlace del archivo.');
       return;
     }
     setBusy(true);
@@ -416,18 +410,6 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
             onCerrar={cerrarEditor}
             onGuardar={(archivo, etiqueta) => { void guardarVersion(archivo, etiqueta); }}
           />
-        )}
-
-        {enlaceExterno && (
-          <figure className="mt-4 border border-blanco-20 p-3">
-            <figcaption className="mono-label mb-2 text-blanco-50">ENLACE EXTERNO · VISTO AQUÍ</figcaption>
-            {/\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(enlaceExterno) ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={enlaceExterno} alt="" className="max-h-[40vh] w-full object-contain" />
-            ) : (
-              <p className="text-sm leading-6 text-blanco-60">Este enlace no es una foto editable. Sigue en esta ficha.</p>
-            )}
-          </figure>
         )}
 
         {notice && (
