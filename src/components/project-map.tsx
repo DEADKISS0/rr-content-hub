@@ -9,6 +9,7 @@ import { transitionIdeaStatus } from '@/lib/workspace-client';
 import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { VoteQuick } from './vote-quick';
 import { BOARD_COLUMNS } from '@/lib/queues';
+import { posicionDeColumna, proximoPaso } from '@/lib/flujos-simples';
 import { BoardControls, type BoardFilters } from './board-controls';
 import { FlowGuide } from './flow-guide';
 import { StartHere } from './start-here';
@@ -261,6 +262,15 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     setAviso(`✓ ${STATUS_LABEL[toStatus]}.`);
   }, [activeRole, olvidar, router]);
   const maxColumn = Math.max(1, ...BOARD_COLUMNS.map((column) => visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status)).length));
+  /**
+   * Las columnas que se pintan de verdad.
+   *
+   * Con una fase elegida queda UNA; con todo a la vista, las de `BOARD_COLUMNS`.
+   * El encabezado de cada columna cuenta sobre esta lista y no sobre el total
+   * del tablero a propósito: decía `/ 04` fijo mientras se pintaban cinco
+   * columnas, y al filtrar una fase seguía diciendo cuatro.
+   */
+  const columnas = BOARD_COLUMNS.filter((column) => filters.phase === 'all' || column.key === filters.phase);
 
   const waitingClient = ideas.filter((idea) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
   // MEDIDO 2026-10-01: `waitingClient` son las que esperan al CLIENTE, que no es
@@ -381,7 +391,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
 
       {filters.view === 'map' ? (
         <div key={`map-${filters.phase}`} className={`view-in grid gap-px border border-blanco-20 bg-blanco-10 ${filters.phase === 'all' ? 'lg:grid-cols-2 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
-          {BOARD_COLUMNS.filter((column) => filters.phase === 'all' || column.key === filters.phase).map((column, index) => {
+          {columnas.map((column, index) => {
             const items = visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status));
             const originalIndex = BOARD_COLUMNS.findIndex((item) => item.key === column.key);
             const filtered = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all';
@@ -421,7 +431,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
               >
                 <header className="mb-4 border-b border-blanco-10 pb-3">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-[10px] text-blanco-40">0{originalIndex + 1} / 04</span>
+                    <span className="font-mono text-[10px] text-blanco-40">{posicionDeColumna(index, columnas.length)}</span>
                     <b key={items.length} className="anim-count font-display text-xl font-bold leading-none text-blanco">{items.length}</b>
                   </div>
                   <h3 className="mt-1 font-display text-lg font-bold text-blanco">{column.label}</h3>
@@ -453,6 +463,13 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                     // Los destinos de ESTA pieza con ESTE rol: la misma lista
                     // para el arrastre y para los botones táctiles.
                     const destinos = destinosValidos(idea);
+                    /* El siguiente paso del flujo para ESTE rol en ESTE estado.
+                       Sale del helper, que pregunta al motor: una sola
+                       transición, o `null` y la tarjeta no dice nada. Es
+                       lectura, no una acción más — los botones de mover siguen
+                       siendo los únicos que mueven. `idea.status` es el estado
+                       que la tarjeta pinta, incluido el optimista. */
+                    const paso = proximoPaso(activeRole, idea.status);
                     return (
                       /*
                        * MEDIDO 2026-10-01: esto era un `<Link>` que envolvía toda
@@ -586,6 +603,12 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                             </Link>
                           </h4>
                           <BriefRail states={briefState(idea)} />
+                          {paso && (
+                            <p className="flex flex-wrap items-baseline gap-x-2 border border-blanco-10 bg-blanco-05 px-2 py-1">
+                              <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-blanco-40">PRÓXIMO PASO</span>
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-blanco-60">{paso.label}</span>
+                            </p>
+                          )}
                           <div className="flex items-center gap-3 border-t border-blanco-10 pt-3">
                             <ActorChip who={meta.who} />
                           </div>
