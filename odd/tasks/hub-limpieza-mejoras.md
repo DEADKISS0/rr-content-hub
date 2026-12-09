@@ -19,7 +19,7 @@ S5. El informe separa defects probados de sospechas, cita `path:line`, y disting
 T1 · S1-S5 · inline · done · exploración de navegación, permisos y dependencias de borrado.
 T2 · S3 · inline · done · respaldo en `/tmp/rr-interno-backup-20261208-224837.json`: 61 ideas, 64 assets y 0 filas en las otras cinco tablas hijas.
 T3 · S2-S4 · inline · done · 61 ideas borradas; `rr-interno=0`, otros clientes idénticos, 0 huérfanos; respaldo conservado.
-T4 · S1-S5 · inline · in_progress · informe priorizado de mejoras y permisos.
+T4 · S1-S5 · inline · done · informe entregado en la tabla `hub-mejoras` con 14 hallazgos y orden recomendado.
 
 ## Log
 
@@ -32,3 +32,5 @@ L3: Medición previa: `rr-interno` = 61 ideas; las siete tablas hijas tienen FK 
 L4: Respaldo tomado antes de cualquier borrado: `/tmp/rr-interno-backup-20261208-224837.json`, con el proyecto, 61 ideas y 64 assets; las otras cinco tablas hijas están vacías para esas ideas.
 
 L5: Borrado ejecutado: `61` filas eliminadas en `rr_hub_ideas`. Verificación posterior: `boga=0`, `candilejas=16`, `mas-marcas=12`, `pesquera-oro-del-mar=67`, `rr-interno=0`, `satiro=0`, `wundeer=41`; 0 huérfanos en eventos, comentarios, assets y votos. Portada pública: RR ALIADOS pasó a 0 piezas y los demás conteos quedaron iguales; `/rr-interno` sigue 200.
+
+L6: Informe entregado en la tabla `hub-mejoras` (14 hallazgos, 13 probados y 1 sospecha). Orden recomendado: U1/U2/U3/U4/T1 como arreglos rápidos; U5 como fuente única de rol; P5 y P6 requieren decisión de producto; P1/P2/P3/P4 son cambios estructurales con prueba fallida primero. No se implementó código: S5.
