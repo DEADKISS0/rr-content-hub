@@ -246,14 +246,42 @@ describe('el tablero usa el helper y el rol del servidor', () => {
   });
 });
 
+describe('el override vive hasta que el servidor lo confirma', () => {
+  const mapa = codigo('src/components/project-map.tsx');
+  const mover = mapa.slice(mapa.indexOf('const mover'), mapa.indexOf('}, [activeRole'));
+
+  it('guarda `from` y `to`, y solo se aplica mientras el servidor siga en `from`', () => {
+    // Sin el `from` no se puede saber si el estado del servidor es el viejo
+    // (todavía no llegó el refresh) o uno nuevo de otra persona.
+    expect(mapa).toMatch(/useState<Record<string, \{ from: string; to: string \}>>/);
+    expect(mover).toMatch(/\{ from: desde, to: toStatus \}/);
+    expect(mapa).toMatch(/idea\.status === pedido\.from/);
+  });
+
+  it('el éxito NO lo borra: lo borra el ajuste cuando `ideas` trae otro estado', () => {
+    // Borrarlo en el `finally` devolvía la tarjeta a la columna vieja antes del
+    // refresh y dejaba arrastrarla otra vez con un `fromStatus` que ya no existe.
+    expect(mover).not.toMatch(/delete copia\[idea\.id\]/);
+    expect(mapa).toMatch(/if \(ideas !== ideasPrevias\) \{[\s\S]{0,120}podarPedidos\(ideas\)/);
+    expect(mapa).toMatch(/idea\.status !== pedido\.from[\s\S]{0,160}delete limpio\[idea\.id\]/);
+  });
+
+  it('el error lo borra de inmediato, con mensaje, y el `finally` libera el in-flight', () => {
+    const ramaError = mover.slice(mover.indexOf('if (error)'));
+    expect(ramaError).toMatch(/olvidar\(idea\.id\)/);
+    expect(ramaError).toMatch(/setAviso\(`No se movió/);
+    expect(mover).toMatch(/\.finally\(\(\) => \{[\s\S]{0,200}enVuelo\.current\.delete\(idea\.id\)/);
+  });
+});
+
 describe('el movimiento se cierra pase lo que pase', () => {
   const mover = () => transitionIdeaStatus({ ideaId: 'idea-1', fromStatus: 'script_approved', toStatus: 'in_production', note: '', role: 'owner' });
   afterEach(() => vi.unstubAllGlobals());
-  it('`mover` libera enVuelo y el override en el finally, y atrapa el rechazo', () => {
+  it('`mover` atrapa el rechazo y no suelta el in-flight antes de tiempo', () => {
     const mapa = codigo('src/components/project-map.tsx');
     const cuerpo = mapa.slice(mapa.indexOf('const mover'), mapa.indexOf('}, [activeRole'));
     expect(cuerpo).toMatch(/\.catch\(/);
-    expect(cuerpo).toMatch(/\.finally\(\(\) => \{[\s\S]*enVuelo\.current\.delete\(idea\.id\)[\s\S]*delete copia\[idea\.id\]/);
+    expect(cuerpo).toMatch(/\.finally\(\(\) => \{[\s\S]{0,200}enVuelo\.current\.delete\(idea\.id\)/);
   });
   it('ni `{}` ni un rechazo son un éxito; `success: true` sí', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));

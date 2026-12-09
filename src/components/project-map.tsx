@@ -124,10 +124,12 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
    * tarjeta se pinta en la columna destino como si ya se hubiera movido: soltar
    * una pieza y esperar dos segundos a que vuelva el servidor se siente roto.
    *
-   * `mover` lo borra en su `finally`, en éxito y en error: un override que
-   * sobrevive vuelve a aplicarse cuando la pieza cambie de estado más adelante.
+   * Guarda las DOS puntas (`from` y `to`). Se borra cuando el servidor deja de
+   * mostrar `from` —llegó el destino, u otro movimiento de otra persona— y de
+   * inmediato si la petición falla. El `from` es lo que permite distinguir un
+   * servidor todavío viejo de un servidor que ya cambió de estado.
    */
-  const [pendiente, setPendiente] = useState<Record<string, string>>({});
+  const [pendiente, setPendiente] = useState<Record<string, { from: string; to: string }>>({});
   const [aviso, setAviso] = useState('');
   /**
    * La pieza que se está arrastrando.
@@ -150,12 +152,14 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
   // última lectura del servidor. Un solo punto de override: el resto del
   // componente sigue leyendo `idea.status` y ve el estado optimista.
   //
-  // Solo quedan los movimientos EN VUELO: `mover` los borra al terminar.
+  // Se aplica SOLO mientras el servidor siga en el estado del que salió: en
+  // cuanto llega otro (el destino, u otro movimiento de otra persona) el pedido
+  // ya no describe nada y no se pinta.
   const enMovimiento = useMemo(() => {
     const vigentes: Record<string, string> = {};
     for (const idea of ideas) {
-      const destino = pendiente[idea.id];
-      if (destino && destino !== idea.status) vigentes[idea.id] = destino;
+      const pedido = pendiente[idea.id];
+      if (pedido && idea.status === pedido.from) vigentes[idea.id] = pedido.to;
     }
     return vigentes;
   }, [ideas, pendiente]);
@@ -164,6 +168,43 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     [ideas, enMovimiento],
   );
   const visible = useMemo(() => conPendiente.filter((idea) => matches(idea, filters, contentType, origen)), [conPendiente, filters, contentType, origen]);
+
+  /** Borra el pedido de una pieza. */
+  const olvidar = useCallback((ideaId: string) => {
+    setPendiente((actual) => { const copia = { ...actual }; delete copia[ideaId]; return copia; });
+  }, []);
+
+  /**
+   * Descarta los pedidos que el servidor ya resolvió.
+   *
+   * Un pedido vale mientras `ideas` siga mostrando el estado del que salió.
+   * Cuando llega cualquier otro —el destino esperado, o un movimiento de otra
+   * persona— se borra: dejarlo vivo lo volvería a aplicar más adelante sobre
+   * datos que ya no son los suyos.
+   */
+  const podarPedidos = useCallback((lista: BoardIdea[]) => {
+    setPendiente((actual) => {
+      let limpio: Record<string, { from: string; to: string }> | null = null;
+      for (const idea of lista) {
+        const pedido = actual[idea.id];
+        if (pedido && idea.status !== pedido.from) {
+          limpio = limpio ?? { ...actual };
+          delete limpio[idea.id];
+        }
+      }
+      return limpio ?? actual;
+    });
+  }, []);
+  // Ajuste en render, no en un efecto: es el patrón que React documenta para
+  // «estado que depende de una prop que cambió», y un `setState` dentro de un
+  // efecto dispara renders en cascada (la regla `set-state-in-effect` del repo
+  // lo prohíbe). Cuando `ideas` cambia —otro estado del servidor— los pedidos
+  // que ya no salen del viejo se descartan antes de pintar.
+  const [ideasPrevias, setIdeasPrevias] = useState(ideas);
+  if (ideas !== ideasPrevias) {
+    setIdeasPrevias(ideas);
+    podarPedidos(ideas);
+  }
 
   /**
    * Los movimientos que esta tarjeta puede hacer, por columna.
@@ -194,7 +235,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     const desde = idea.status as WorkflowStatus;
     if (desde === toStatus) return;
     enVuelo.current.add(idea.id);
-    setPendiente((actual) => ({ ...actual, [idea.id]: toStatus }));
+    setPendiente((actual) => ({ ...actual, [idea.id]: { from: desde, to: toStatus } }));
     setAviso('');
     const { error } = await transitionIdeaStatus({
       ideaId: idea.id,
@@ -206,13 +247,19 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
       role: activeRole,
     }).catch(() => ({ error: 'No se pudo contactar al servidor.' })).finally(() => {
       enVuelo.current.delete(idea.id);
-      setPendiente((actual) => { const copia = { ...actual }; delete copia[idea.id]; return copia; });
     });
-    if (error) { setAviso(`No se movió · ${error}`); return; }
-    // El servidor es el que manda: se relee la página.
+    if (error) {
+      // Error: la tarjeta vuelve YA a su columna, sin esperar al refresh.
+      olvidar(idea.id);
+      setAviso(`No se movió · ${error}`);
+      return;
+    }
+    // Éxito: el override se queda hasta que `ideas` traiga otro estado. Así la
+    // tarjeta no vuelve a la columna vieja ni se puede arrastrar de nuevo con un
+    // `fromStatus` que el servidor ya no tiene.
     router.refresh();
     setAviso(`✓ ${STATUS_LABEL[toStatus]}.`);
-  }, [activeRole, router]);
+  }, [activeRole, olvidar, router]);
   const maxColumn = Math.max(1, ...BOARD_COLUMNS.map((column) => visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status)).length));
 
   const waitingClient = ideas.filter((idea) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
