@@ -46,6 +46,24 @@ const SECUNDARIO: readonly { label: string; path: string; help: string; icon: Ic
   { label: 'LO PUBLICADO', path: '/publicaciones', help: 'Lo que ya salió y la pauta', icon: 'publish' },
 ];
 
+/**
+ * El apartado de edición, aparte de las cuatro secciones.
+ *
+ * Pedido literal de Santiago: «necesito que regreses el apartado de poder
+ * editar fotos y videos al content hub, el rr image y rr motion». No es una
+ * fase del trabajo como «las piezas» o «el plan»: son dos herramientas que se
+ * abren sobre una pieza concreta, y por eso van en su propio grupo y no dentro
+ * de «ver más», que es donde se esconden las de uso interno.
+ *
+ * El `path` es relativo al cliente a propósito: el prefijo lo pone `enlace()`,
+ * igual que en las demás entradas. Escrito a mano, el enlace funcionaría solo
+ * en el cliente con el que se probó y daría 404 en los otros.
+ */
+const EDICION: readonly { label: string; path: string; help: string; icon: IconName }[] = [
+  { label: 'RR IMAGEN', path: '/editar/foto', help: 'Recortar y ajustar una foto', icon: 'image' },
+  { label: 'RR MOTION', path: '/editar/video', help: 'Sacar la portada de un video', icon: 'video' },
+];
+
 const STORAGE_KEY = 'rr-hub-aside';
 const STORAGE_EVENT = 'rr-hub-aside-change';
 
@@ -228,6 +246,10 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
 
         <nav className="mt-2 space-y-1" aria-label="Menú principal">
           {PRINCIPAL.map(enlace)}
+
+          {/* Editar fotos y videos, siempre a la vista: es lo que se viene a
+              hacer cuando la pieza ya está rodada. */}
+          {EDICION.map(enlace)}
 
           {/* Rodaje y publicación son de uso interno: quedan a un toque, sin
               ocupar los cuatro lugares principales. */}
