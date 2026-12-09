@@ -25,7 +25,12 @@ S5. Evento de transición tras voto sin chequear error
     pierde el porqué. Cambio: chequear el error como en `transition` (:369-377).
 S6. Rendimiento de flujos: medir latencia de ficha, RPC de rol en vez de leer
     tablas completas por request, N+1.
-S7. Mejoras de interfaz: a definir con el usuario sobre el resultado de 1–6.
+S7. Mejoras de interfaz: tablero/dashboard, ficha de idea, aprobaciones del cliente y móvil.
+S8. "Conservar producción (recomendado)": el versionado de guion usa el contrato
+    canónico que ya comparten `origin/main` y producción (`version_number`,
+    `script_content`, RPC con `p_script_content`); la API lo adapta a la forma
+    que consume la interfaz sin reemplazar ni destruir el esquema vigente y sin
+    migrar los datos existentes: no se hace backfill de las 116 ideas con guion.
 
 Fuera de alcance (decisión del usuario): auth/identidad — `actorProfile`/`voterProfile`,
 auth de `/api/subir`, `/audit/*` anónimo, expiración de sesión, grants anon,
@@ -39,10 +44,30 @@ auth de `/api/subir`, `/audit/*` anónimo, expiración de sesión, grants anon,
 - T4 (S4): DESCARTADA (L6): el hallazgo no se sostiene en el código real.
 - T5 (S5, commit b8fa2e1): `eventoGanadoError`/`eventoPerdidoError` mirados, test RED→GREEN (`voto-traza.test.ts`). Suite 66/620 verde.
 - T6 (S6, commits 02b6e10 + RPC): (a) getProject sin la consulta duplicada; (b) layout/en-votacion/dashboard en Promise.all (commit 02b6e10); (c) RPC `rr_hub_role_for(text, uuid)` reemplaza el cruce en memoria en `rolEnProyecto` y `getProject`, migración 20261208_hub_role_for_rpc.sql sin aplicar todavía — aplicar el SQL ANTES de desplegar el código. Delegada a worker con backstop de contexto; suite 67/629 verde.
-- T7 (S7): definición de mejoras de UI con el usuario.
+- T7 (S7): mejorar tablero/dashboard, ficha de idea, aprobaciones y móvil.
+- T8 (S8, commit 5ec5e8d): compatibilizar la rama con el versionado canónico
+  de producción; test RED→GREEN, sin migración destructiva. Verificador
+  independiente: PASS. Sin backfill de datos (L11).
 
 ## Log
 
+- L11: precisión sobre L9: "Adapto la rama al RPC y columnas vigentes
+  (`version_number`, `script_content`), mantengo el historial visible con un
+  mapeo de salida y no destruyo ni migro datos." Producción tiene 116 ideas
+  con guion, así que se retira el backfill de v1 de la migración; las ideas
+  nuevas sí registran v1 desde `/api/ideas`.
+- L10: T8 verificada: RED 3 fallos sobre `c91cc01`; GREEN focal 9/9,
+  suite 68/631, typecheck y `npm run verify` limpios. La migración y el RPC
+  ejecutaron contra el esquema real dentro de una transacción con ROLLBACK.
+  Verificador independiente: PASS; riesgo conocido no bloqueante: la migración
+  conserva el mismo nombre/versionado de una rama aún no publicada.
+- L9: "Conservar producción (recomendado)" → mantener el contrato de
+  `origin/main:e2e/schema/prod-local.sql`, que coincide exactamente con
+  producción; adaptar la rama, no reemplazar el esquema.
+- L8: durante la validación nativa desapareció el árbol de trabajo completo.
+  Se recuperó desde `origin/tarea-b-rr-interno` (hasta `ad4e27c`), se recreó
+  el correctivo como `c91cc01`, se restauraron los archivos sueltos y la
+  suite quedó nuevamente verde (68 archivos / 631 tests, typecheck limpio).
 - L6: T4 descartada con evidencia: el selector (`selector-cliente.tsx:105-127`) ignora `proyecto`/`rol` y navega por URL, que funciona sin cookie con lecturas abiertas; el test y el comentario fijan la decisión de Santiago 2026-10-04. Cambiarlo sería una regresión.
 - L7: T5 inline (2 edits): RED 2/2 fallas → GREEN, suite 620, tsc y lint limpios. Commit b8fa2e1.
 - L4: T2 inline (el runtime rechazó la delegación por costo): RED primero

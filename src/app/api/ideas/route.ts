@@ -234,8 +234,9 @@ export async function POST(request: NextRequest) {
   if ((body.script ?? '').trim()) {
     const { error: snapshotError } = await setup.supabase.from('rr_hub_script_versions').insert({
       idea_id: idea.id,
-      content: body.script!.trim(),
-      version_label: 'v1',
+      script_content: body.script!.trim(),
+      version_number: 1,
+      actor_label: 'Automatización API',
     } as never);
     if (snapshotError) {
       console.error('[ideas] no se pudo guardar el snapshot v1 del guion:', snapshotError.message);

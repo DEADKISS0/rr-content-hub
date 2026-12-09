@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
   }
   if (declarado.startsWith('image/') && !firmaDeImagen(binario, declarado)) {
     await recordDbFailure(ip, path);
-    return NextResponse.json({ error: 'Eso no es una imagen, aunque se le diga que lo sea.' }, { status: 400 });
+    return NextResponse.json({ error: 'Eso no es una imagen, aunque se le diga que lo es.' }, { status: 400 });
   }
   if (declarado === 'application/pdf') {
     const inicio = new TextDecoder('ascii').decode(binario.subarray(0, 5));

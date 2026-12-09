@@ -388,8 +388,9 @@ export async function POST(request: NextRequest) {
     if (!script) return error('El guion está vacío.', 400);
     const { error: saveError } = await service.rpc('rr_hub_save_script', {
       p_idea_id: ideaId,
-      p_content: script,
-      p_created_by: ctx.userId ?? null,
+      p_script_content: script,
+      p_saved_by: ctx.userId ?? null,
+      p_actor_label: ROLE_LABEL[role],
     } as never);
     if (saveError) return error(`No se pudo guardar el guion y su revision: ${saveError.message}`, 500);
     return NextResponse.json({ success: true });
@@ -401,14 +402,34 @@ export async function POST(request: NextRequest) {
     }
     const ideaId = str(body.ideaId, 64);
     if (!ideaId) return error('Falta la idea.', 400);
+    // Misma regla que la acción `asset`: la idea tiene que pertenecer al
+    // cliente de la URL, o un ideaId de otro cliente devolvía su historial.
+    const { data: ideaConProyecto, error: ideaProyectoError } = await supabase
+      .from('rr_hub_ideas')
+      .select('project:rr_hub_projects!inner(slug)')
+      .eq('id', ideaId)
+      .maybeSingle();
+    if (ideaProyectoError) return error('No se pudo comprobar el cliente de la idea.', 500);
+    const proyectoRelacionado = ideaConProyecto?.project as { slug?: string } | { slug?: string }[] | undefined;
+    const slugIdea = Array.isArray(proyectoRelacionado) ? proyectoRelacionado[0]?.slug : proyectoRelacionado?.slug;
+    if (!slugIdea) return error('Esa idea no existe.', 404);
+    if (ctx.proyecto && slugIdea !== ctx.proyecto) {
+      return error('Esa idea no es de tu cliente.', 403);
+    }
     const { data, error: historyError } = await service
       .from('rr_hub_script_versions')
-      .select('id, content, version_label, created_at')
+      .select('id, script_content, version_number, created_at')
       .eq('idea_id', ideaId)
       .order('created_at', { ascending: false })
       .limit(50);
     if (historyError) return error(historyError.message, 500);
-    return NextResponse.json({ success: true, versions: data ?? [] });
+    const versions = (data ?? []).map((version) => ({
+      id: version.id,
+      content: version.script_content,
+      version_label: `v${version.version_number}`,
+      created_at: version.created_at,
+    }));
+    return NextResponse.json({ success: true, versions });
   }
 
   if (action === 'roster') return roster(body, ctx);
