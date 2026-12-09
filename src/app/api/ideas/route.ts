@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { clienteExiste } from '@/lib/projects';
 import { hubConfig, catalogoIncluye } from '@/lib/config';
 import { checkDbLimit, recordDbFailure, recordDbSuccess, retryAfterDb } from '../_lib/rate-limit-db';
+import { ipDePeticion } from '@/lib/rate-limit';
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -34,11 +35,6 @@ function origenDe(request: NextRequest): 'asistente' | 'manual' {
   return request.headers.get('x-rr-origen') === 'asistente' ? 'asistente' : 'manual';
 }
 
-function origenDePeticion(request: NextRequest): string {
-  const cadena = request.headers.get('x-forwarded-for') ?? '';
-  const primera = cadena.split(',')[0]?.trim();
-  return primera || 'desconocido';
-}
 
 function authorized(request: NextRequest, token: string) {
   const value = request.headers.get('x-api-key');
@@ -153,7 +149,9 @@ async function context(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const ip = origenDePeticion(request);
+  // La IP del ÚLTIMO hop: la primera entrada de `x-forwarded-for` la controla
+  // quien llama, y con ella el límite se reseteaba gratis.
+  const ip = ipDePeticion(request.headers);
   const path = '/api/ideas:get';
   const ok = await checkDbLimit(ip, path, 120);
   if (!ok) {
@@ -162,28 +160,31 @@ export async function GET(request: NextRequest) {
     respuesta.headers.set('Retry-After', String(espera));
     return respuesta;
   }
-  await recordDbFailure(ip, path);
+  // El contador solo crece con FALLOS: antes cada lectura cobraba un fallo y
+  // el éxito nunca limpiaba, así que el polling del tablero (8 pedidos por
+  // minuto) bloqueaba a un usuario real con 429.
 
   const setup = await context(request);
   if ('response' in setup) return setup.response;
 
   const slug = new URL(request.url).searchParams.get('project') ?? 'wundeer';
-  if (!catalogoIncluye(slug)) return error('Ese cliente no existe.', 400);
-  if (!(await clienteExiste(slug))) return error('Ese cliente no existe.', 400);
+  if (!catalogoIncluye(slug)) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
+  if (!(await clienteExiste(slug))) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
 
   const { data: project, error: projectError } = await setup.supabase.from('rr_hub_projects').select('id').eq('slug', slug).single();
-  if (projectError || !project) return error(`${slug} no existe en la base.`, 404);
+  if (projectError || !project) { await recordDbFailure(ip, path); return error(`${slug} no existe en la base.`, 404); }
   const { data, error: ideasError } = await setup.supabase
     .from('rr_hub_ideas')
     .select('id, code, title, description, objective, content_type, category, status, priority, reference_urls, created_at, updated_at')
     .eq('project_id', project.id)
     .order('created_at', { ascending: false });
-  if (ideasError) return error('No se pudieron consultar las ideas.', 500);
+  if (ideasError) { await recordDbFailure(ip, path); return error('No se pudieron consultar las ideas.', 500); }
+  await recordDbSuccess(ip, path);
   return NextResponse.json({ project: slug, count: data?.length ?? 0, ideas: data ?? [] });
 }
 
 export async function POST(request: NextRequest) {
-  const ip = origenDePeticion(request);
+  const ip = ipDePeticion(request.headers);
   const path = '/api/ideas:post';
   const ok = await checkDbLimit(ip, path, 60);
   if (!ok) {
@@ -192,23 +193,22 @@ export async function POST(request: NextRequest) {
     respuesta.headers.set('Retry-After', String(espera));
     return respuesta;
   }
-  await recordDbFailure(ip, path);
 
   const setup = await context(request);
   if ('response' in setup) return setup.response;
 
   let body: Payload;
-  try { body = await request.json(); } catch { return error('El cuerpo debe ser JSON válido.', 400); }
+  try { body = await request.json(); } catch { await recordDbFailure(ip, path); return error('El cuerpo debe ser JSON válido.', 400); }
   const slug = body.project_slug ?? 'wundeer';
-  if (!catalogoIncluye(slug)) return error('Ese cliente no existe.', 400);
-  if (!(await clienteExiste(slug))) return error('Ese cliente no existe.', 400);
+  if (!catalogoIncluye(slug)) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
+  if (!(await clienteExiste(slug))) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
 
   const problem = validate(body);
-  if ('error' in problem) return error(problem.error, 400);
+  if ('error' in problem) { await recordDbFailure(ip, path); return error(problem.error, 400); }
   const { title, contentType, references } = problem;
 
   const { data: project, error: projectError } = await setup.supabase.from('rr_hub_projects').select('id').eq('slug', slug).single();
-  if (projectError || !project) return error(`${slug} no existe en la base.`, 404);
+  if (projectError || !project) { await recordDbFailure(ip, path); return error(`${slug} no existe en la base.`, 404); }
 
   const { data: idea, error: insertError } = await insertWithCode(setup.supabase, {
     projectId: project.id,
@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
     editBrief: body.edit_brief?.trim() || '',
     script: body.script?.trim() || '',
   });
-  if (insertError || !idea) return error(insertError ?? 'No se pudo crear la idea.', 409);
+  if (insertError || !idea) { await recordDbFailure(ip, path); return error(insertError ?? 'No se pudo crear la idea.', 409); }
   if ((body.script ?? '').trim()) {
     await setup.supabase.from('rr_hub_script_versions').insert({
       idea_id: idea.id,
@@ -238,5 +238,6 @@ export async function POST(request: NextRequest) {
     comment: 'Idea creada mediante la API de automatización y abierta a votación de inmediato.',
     actor_label: 'Automatización API',
   });
+  await recordDbSuccess(ip, path);
   return NextResponse.json({ success: true, idea }, { status: 201 });
 }

@@ -3,7 +3,8 @@ import { quienEs } from '@/lib/quien-es';
 import { createServiceClient } from '@/lib/supabase/service';
 import { firmaDeImagen, TIPOS_DE_IMAGEN } from '@/lib/firma-imagen';
 import { catalogoIncluye } from '@/lib/config';
-import { checkDbLimit, recordDbFailure, retryAfterDb } from '../_lib/rate-limit-db';
+import { ipDePeticion } from '@/lib/rate-limit';
+import { checkDbLimit, recordDbFailure, recordDbSuccess, retryAfterDb } from '../_lib/rate-limit-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,14 +38,11 @@ const TIPOS = new Set<string>([
   'text/markdown',
 ]);
 
-function origenDePeticion(request: NextRequest): string {
-  const cadena = request.headers.get('x-forwarded-for') ?? '';
-  const primera = cadena.split(',')[0]?.trim();
-  return primera || 'desconocido';
-}
 
 export async function POST(request: NextRequest) {
-  const ip = origenDePeticion(request);
+  // La IP del ÚLTIMO hop de `x-forwarded-for`: la primera la controla quien
+  // llama, y con ella el límite de subidas era gratis de saltar.
+  const ip = ipDePeticion(request.headers);
   const path = '/api/subir';
   const ok = await checkDbLimit(ip, path, 20);
   if (!ok) {
@@ -53,7 +51,9 @@ export async function POST(request: NextRequest) {
     respuesta.headers.set('Retry-After', String(espera));
     return respuesta;
   }
-  await recordDbFailure(ip, path);
+  // El contador solo crece con FALLOS: antes se cobraba el intento ANTES de
+  // trabajar y el éxito nunca limpiaba, así que veinte subidas sanas dejaban
+  // a un usuario de verdad cuatro días fuera (429), que es un bloqueo falso.
 
   // MEDIDO 2026-10-04. Acceso libre («100% libre», Santiago). Esta era la
   // ÚLTIMA escritura que exigía la puerta: todo lo demás ya estaba abierto desde
@@ -77,6 +77,7 @@ export async function POST(request: NextRequest) {
   try {
     cuerpo = await request.json();
   } catch {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'Cuerpo JSON inválido.' }, { status: 400 });
   }
 
@@ -95,12 +96,14 @@ export async function POST(request: NextRequest) {
   // de Candilejas. Sin sesión ya no hay contra qué comparar, así que lo que
   // protege ahora es el CATÁLOGO: solo se sube a clientes visibles.
   if (!projectSlug) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'Falta el cliente.' }, { status: 400 });
   }
   if (!catalogoIncluye(projectSlug)) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'Ese cliente no existe.' }, { status: 404 });
   }
-  if (!ideaId) return NextResponse.json({ error: 'Falta la idea.' }, { status: 400 });
+  if (!ideaId) { await recordDbFailure(ip, path); return NextResponse.json({ error: 'Falta la idea.' }, { status: 400 }); }
 
   // Verificar que la idea pertenece al projectSlug antes de subir.
   const { data: ideaCheck, error: ideaCheckError } = await service
@@ -109,6 +112,7 @@ export async function POST(request: NextRequest) {
     .eq('id', ideaId)
     .maybeSingle();
   if (ideaCheckError || !ideaCheck || (ideaCheck.project as { slug?: string } | null)?.slug !== projectSlug) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'Esa idea no pertenece a ese cliente.' }, { status: 403 });
   }
 
@@ -118,9 +122,11 @@ export async function POST(request: NextRequest) {
   // porque el que sube declare que es una imagen.
   const declarado = typeof cuerpo.mimeType === 'string' ? cuerpo.mimeType.toLowerCase() : '';
   if (!TIPOS.has(declarado)) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'Solo se admiten imágenes (jpg, png, webp, gif, avif, heic).' }, { status: 400 });
   }
   if (typeof cuerpo.bytes !== 'string' || !cuerpo.bytes) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'No llegó el archivo.' }, { status: 400 });
   }
 
@@ -128,18 +134,21 @@ export async function POST(request: NextRequest) {
   try {
     binario = Uint8Array.from(Buffer.from(cuerpo.bytes, 'base64'));
   } catch {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'El archivo llegó corrupto.' }, { status: 400 });
   }
-  if (!binario.length) return NextResponse.json({ error: 'El archivo llegó vacío.' }, { status: 400 });
+  if (!binario.length) { await recordDbFailure(ip, path); return NextResponse.json({ error: 'El archivo llegó vacío.' }, { status: 400 }); }
   if (binario.length > MAX_BYTES) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'El archivo supera el máximo de 100 MB.' }, { status: 413 });
   }
   if (declarado.startsWith('image/') && !firmaDeImagen(binario, declarado)) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'Eso no es una imagen, aunque se le diga que lo sea.' }, { status: 400 });
   }
   if (declarado === 'application/pdf') {
     const inicio = new TextDecoder('ascii').decode(binario.subarray(0, 5));
-    if (inicio !== '%PDF-') return NextResponse.json({ error: 'Eso no es un PDF válido.' }, { status: 400 });
+    if (inicio !== '%PDF-') { await recordDbFailure(ip, path); return NextResponse.json({ error: 'Eso no es un PDF válido.' }, { status: 400 }); }
   }
 
   // MEDIDO 2026-10-04. El id del que sube sale de la fila de perfil del servidor,
@@ -170,6 +179,7 @@ export async function POST(request: NextRequest) {
     .from(BUCKET)
     .upload(ruta, binario, { upsert: false, contentType: declarado });
   if (error) {
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: `No se pudo guardar el archivo: ${error.message}` }, { status: 500 });
   }
 
@@ -196,9 +206,12 @@ export async function POST(request: NextRequest) {
   if (errorFila) {
     // El archivo ya está en el bucket pero sin su fila. Se avisa en serio en
     // vez de devolver un éxito que luego no aparece en ninguna parte.
+    await recordDbFailure(ip, path);
     return NextResponse.json({ error: 'El archivo subió pero no se pudo registrar. Avisa a Dirección.' }, { status: 500 });
   }
 
+  // Una subida bien hecha borra la cuenta: el límite es de fallos, no de uso.
+  await recordDbSuccess(ip, path);
   return NextResponse.json({
     success: true,
     path: ruta,

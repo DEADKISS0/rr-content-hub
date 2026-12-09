@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { crearSesion, NOMBRE_COOKIE } from '@/lib/hub-session';
 import { createServiceClient } from '@/lib/supabase/service';
-import { RESPUESTA_LIMITE } from '@/lib/rate-limit';
+import { RESPUESTA_LIMITE, ipDePeticion } from '@/lib/rate-limit';
 import { checkDbLimit, recordDbFailure, recordDbSuccess, retryAfterDb } from '../_lib/rate-limit-db';
 
 /**
@@ -31,11 +31,6 @@ import { checkDbLimit, recordDbFailure, recordDbSuccess, retryAfterDb } from '..
  * persona elegida esté en ella.
  */
 
-function origenDe(peticion: Request): string {
-  const cadena = peticion.headers.get('x-forwarded-for') ?? '';
-  const primera = cadena.split(',')[0]?.trim();
-  return primera || 'desconocido';
-}
 
 function sinCookie() {
   const respuesta = NextResponse.json({ error: 'Ese código no abre ningún cliente.' }, { status: 401 });
@@ -43,7 +38,9 @@ function sinCookie() {
 }
 
 export async function POST(request: Request) {
-  const origen = origenDe(request);
+  // La IP del ÚLTIMO hop: la primera entrada de `x-forwarded-for` la puso
+  // quien llama y se puede falsificar, y con ella el límite se reseteaba solo.
+  const origen = ipDePeticion(request.headers);
   const path = '/api/entrar';
 
   const ok = await checkDbLimit(origen, path);
