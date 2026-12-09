@@ -15,7 +15,7 @@ import {
   type Material,
 } from '@/lib/material';
 import { MENSAJE_CREDENCIALES_PENDIENTES, type ArchivoDrive, type CuentaGoogle } from '@/lib/drive';
-import { abrirPickerCarpeta, pedirTokenDrive, type CarpetaElegida } from '@/lib/drive-picker';
+import { abrirPickerCarpeta, carpetaDelCliente, pedirTokenDrive, type CarpetaElegida } from '@/lib/drive-picker';
 import {
   EDITOR_BRIDGE_VERSION,
   bytesComoUint8Array,
@@ -42,9 +42,26 @@ type Props = {
   clientId: string;
   /** Enlace de la carpeta de Drive del equipo, como atajo. */
   carpetaEquipo: string;
+  /**
+   * El vínculo de ESTE cliente con su carpeta de Drive, tal como lo guarda la
+   * base (`rr_hub_projects.drive_folder_id` / `drive_shared_drive_id`). Llega
+   * `null` cuando el cliente no tiene carpeta asignada —o cuando la migración
+   * todavía no se aplicó—, y en ese caso la pantalla lo dice.
+   */
+  driveFolderId: string | null;
+  sharedDriveId: string | null;
   /** Lo que ya está en el registro de auditoría. */
   eventosIniciales: EventoMaterialFila[];
 };
+
+/**
+ * La carpeta abierta en esta sesión.
+ *
+ * `demo` es la marca que impide que una carpeta de ejemplo se lea como real: el
+ * nombre del fixture («Wundeer · Material 2026») parece el de una carpeta de
+ * verdad, así que la etiqueta va pegada al nombre y no en otro sitio.
+ */
+type CarpetaEnUso = CarpetaElegida & { demo: boolean };
 
 type Entrega = { enlace: string; vence: string; minutos: number; demo: boolean };
 
@@ -108,11 +125,13 @@ export function MaterialPanel({
   apiKey,
   clientId,
   carpetaEquipo,
+  driveFolderId,
+  sharedDriveId,
   eventosIniciales,
 }: Props) {
   const [token, setToken] = useState<string | null>(null);
   const [cuenta, setCuenta] = useState<CuentaGoogle | null>(null);
-  const [carpeta, setCarpeta] = useState<CarpetaElegida | null>(null);
+  const [carpeta, setCarpeta] = useState<CarpetaEnUso | null>(null);
   const [carpetasDemo, setCarpetasDemo] = useState<{ id: string; nombre: string }[]>([]);
   const [verCarpetasDemo, setVerCarpetasDemo] = useState(false);
   const [archivos, setArchivos] = useState<ArchivoDrive[]>([]);
@@ -127,6 +146,13 @@ export function MaterialPanel({
   const ventanasEditor = useRef(new Map<Window, EditorPendiente>());
 
   const slugs = useMemo(() => clientes.map((c) => c.slug), [clientes]);
+
+  /**
+   * La carpeta del cliente según la base. `null` significa «sin carpeta
+   * asignada» y la pantalla lo dice: no se arma un enlace con un id vacío ni se
+   * enseña la carpeta de otro cliente.
+   */
+  const vinculada = carpetaDelCliente({ drive_folder_id: driveFolderId, drive_shared_drive_id: sharedDriveId });
 
   const cabecera = useCallback(() => {
     const cabeceras: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -185,9 +211,11 @@ export function MaterialPanel({
     try {
       const tokenNuevo = token ?? (await pedirTokenDrive(clientId));
       setToken(tokenNuevo);
-      const elegida = await abrirPickerCarpeta({ apiKey, token: tokenNuevo });
+      // El Picker abre dentro de la carpeta del cliente cuando la hay; si no,
+      // arranca en la raíz del Drive de la persona, como siempre.
+      const elegida = await abrirPickerCarpeta({ apiKey, token: tokenNuevo, carpetaPadreId: driveFolderId });
       if (!elegida) return;
-      setCarpeta(elegida);
+      setCarpeta({ ...elegida, demo: false });
       await listar(elegida.id, '');
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : 'No se pudo elegir la carpeta.');
@@ -196,7 +224,7 @@ export function MaterialPanel({
 
   /** Elige una de las carpetas de ejemplo (modo sin credenciales). */
   async function elegirCarpetaDemo(elegida: { id: string; nombre: string }) {
-    setCarpeta(elegida);
+    setCarpeta({ ...elegida, demo: true });
     setVerCarpetasDemo(false);
     await listar(elegida.id, '');
   }
@@ -523,6 +551,40 @@ export function MaterialPanel({
           </button>
         </div>
 
+        {/* El vínculo del cliente, separado de la carpeta que se elija en esta
+            sesión. Con id se enlaza la carpeta real; sin id se dice «sin carpeta
+            asignada» y no se arma un enlace con la nada. */}
+        <div
+          data-testid="material-vinculo-cliente"
+          className="mt-5 border-l-4 border-fucsia bg-blanco-05 px-4 py-4"
+        >
+          <p className="mono-label text-blanco-50">CARPETA DEL CLIENTE</p>
+          {vinculada ? (
+            <a
+              href={vinculada.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="material-carpeta-cliente"
+              className="mt-2 inline-flex min-h-[44px] items-center font-mono text-xs text-mostaza underline-offset-4 hover:underline"
+            >
+              <Icon name="folder" size={14} className="mr-2" />
+              {vinculada.tipo === 'shared-drive' ? 'Abrir la unidad compartida' : 'Abrir la carpeta'} de {nombreCliente} en Drive
+              <span className="sr-only">, se abre en una pestaña nueva</span>
+            </a>
+          ) : (
+            <>
+              <p data-testid="material-sin-carpeta-asignada" className="mt-2 font-mono text-xs text-blanco-80">
+                SIN CARPETA ASIGNADA
+              </p>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-blanco-70">
+                Este cliente todavía no tiene una carpeta de Drive vinculada. Puedes elegir
+                una abajo para trabajar en esta sesión; el vínculo del cliente lo define
+                Dirección y no se cambia desde aquí.
+              </p>
+            </>
+          )}
+        </div>
+
         {credenciales === 'pendiente' && (
           <p
             role="status"
@@ -563,6 +625,11 @@ export function MaterialPanel({
             >
               <Icon name="folder" size={14} />
               {carpeta.nombre}
+              {carpeta.demo && (
+                <span data-testid="material-carpeta-demo-elegida" className="border border-mostaza px-2 py-0.5 text-[10px] text-mostaza">
+                  CARPETA DE EJEMPLO
+                </span>
+              )}
             </span>
           ) : (
             <span className="font-mono text-xs text-blanco-60">SIN CARPETA ELEGIDA</span>

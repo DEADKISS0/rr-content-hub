@@ -18,7 +18,7 @@
  * solo pide lectura de lo elegido y permiso para crear archivos nuevos.
  */
 
-import { SCOPE_DRIVE_FILE, URL_SCRIPT_GSI, URL_SCRIPT_PICKER } from '@/lib/drive';
+import { SCOPE_DRIVE_FILE, URL_SCRIPT_GSI, URL_SCRIPT_PICKER, idDriveValido } from '@/lib/drive';
 
 type GoogleWindow = Window & {
   google?: {
@@ -102,21 +102,86 @@ export async function pedirTokenDrive(clientId: string): Promise<string> {
 export type CarpetaElegida = { id: string; nombre: string };
 
 /**
+ * Las carpetas de EJEMPLO que sirve el hub sin credenciales de Google.
+ *
+ * `material-demo.ts` las nombra con el prefijo `demo-` justamente para que se
+ * puedan distinguir de un id real de Drive. Se reconoce por el prefijo y no
+ * importando la lista de fixtures a este módulo: el panel es un componente de
+ * cliente, y meterle los archivos de ejemplo al bundle por una comparación de
+ * cadena no tiene sentido.
+ */
+const PREFIJO_DEMO = 'demo-';
+
+/** ¿Este texto es un id de carpeta de ejemplo y no una carpeta real? */
+function esCarpetaDemo(id: string): boolean {
+  return id.startsWith(PREFIJO_DEMO);
+}
+
+/**
+ * El id de Drive de una carpeta REAL, o `null`.
+ *
+ * Se valida porque el id va a parar a una URL y a la consulta del Picker: uno
+ * con comillas o espacios armaría otra ruta. Y se descartan las carpetas de
+ * ejemplo, porque un fixture presentado como carpeta del cliente es una
+ * mentira en pantalla: el cliente no tiene carpeta todavía.
+ */
+export function idRealDeDrive(id: unknown): string | null {
+  if (typeof id !== 'string') return null;
+  const limpio = id.trim();
+  if (!limpio || esCarpetaDemo(limpio) || !idDriveValido(limpio)) return null;
+  return limpio;
+}
+
+/** Una carpeta real con su enlace: el único caso en el que la UI enseña un link. */
+export type CarpetaVinculada = {
+  tipo: 'carpeta' | 'shared-drive';
+  id: string;
+  url: string;
+};
+
+/**
+ * La carpeta del cliente según lo que la base guarda.
+ *
+ * La carpeta propia gana sobre la unidad compartida: la unidad es el contenedor
+ * y la carpeta es el sitio donde está el material del cliente, así que enlazar
+ * el contenedor cuando hay carpeta enseña un sitio menos útil. Sin ninguna de
+ * las dos, devuelve `null` y la pantalla dice «sin carpeta asignada» en vez de
+ * armar un enlace a la nada.
+ */
+export function carpetaDelCliente(
+  drive: { drive_folder_id?: string | null; drive_shared_drive_id?: string | null } | null | undefined,
+): CarpetaVinculada | null {
+  const carpeta = idRealDeDrive(drive?.drive_folder_id);
+  if (carpeta) return { tipo: 'carpeta', id: carpeta, url: `https://drive.google.com/drive/folders/${carpeta}` };
+  const shared = idRealDeDrive(drive?.drive_shared_drive_id);
+  if (shared) return { tipo: 'shared-drive', id: shared, url: `https://drive.google.com/drive/folders/${shared}` };
+  return null;
+}
+
+/**
  * Abre el Google Picker para elegir UNA CARPETA.
  *
  * `setSelectFolderEnabled(true)` + `setIncludeFolders(true)` es lo que hace
  * que se puedan elegir carpetas y no solo archivos. `setOAuthToken` conecta el
  * picker con el token `drive.file`, así que el Picker solo ve lo que la
  * persona autorizó: no se le enseña el Drive entero.
+ *
+ * `carpetaPadreId` (Fase 1) abre el Picker DENTRO de la carpeta del cliente en
+ * vez de en la raíz del Drive de la persona. Es una ayuda, no un permiso: el
+ * alcance sigue siendo `drive.file`, así que el Picker muestra lo que la
+ * persona ya autorizó y nada más. Si el id no viene, o no es un id real de
+ * Drive, el Picker se abre como siempre: en la raíz.
  */
 export async function abrirPickerCarpeta({
   apiKey,
   token,
   titulo = 'Elige la carpeta de Drive',
+  carpetaPadreId = null,
 }: {
   apiKey: string;
   token: string;
   titulo?: string;
+  carpetaPadreId?: string | null;
 }): Promise<CarpetaElegida | null> {
   await cargarScriptPicker();
   const ventana = window as GoogleWindow;
@@ -128,6 +193,9 @@ export async function abrirPickerCarpeta({
       .setIncludeFolders(true)
       .setSelectFolderEnabled(true)
       .addScope(SCOPE_DRIVE_FILE);
+
+    const padre = idRealDeDrive(carpetaPadreId);
+    if (padre) vista.setParent(padre);
 
     const constructor = new picker.PickerBuilder()
       .addView(vista)

@@ -39,6 +39,11 @@ const PRINCIPAL: readonly { label: string; path: string; help: string; icon: Ico
   { label: 'LAS PIEZAS', path: '/ideas', help: 'La lista completa', icon: 'pieces' },
   { label: 'ESPERA RESPUESTA', path: '/aprobaciones', help: 'Lo que hay que decidir', icon: 'decisions' },
   { label: 'EL PLAN', path: '/roadmap', help: 'Cuánto falta para el final', icon: 'roadmap' },
+  // El mapa estratégico del cliente (2026-11-17). No es una fase del trabajo:
+  // es la vista que dice en qué tramo está el banco de ESTE cliente, cómo se
+  // reparte y qué le falta. Va con las principales porque es lo primero que se
+  // mira al planear, y porque esconderlo en «ver más» lo dejaba sin camino.
+  { label: 'ESTRATEGIA', path: '/estrategia', help: 'El proceso del cliente, en un mapa', icon: 'chart' },
 ];
 
 const SECUNDARIO: readonly { label: string; path: string; help: string; icon: IconName }[] = [

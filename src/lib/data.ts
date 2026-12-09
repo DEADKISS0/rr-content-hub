@@ -289,6 +289,47 @@ export async function getProject(slug: string) {
 }
 
 /**
+ * El vínculo cliente↔carpeta de Drive, explícito y sin inventarlo.
+ *
+ * MEDIDO 2026-12-09: el hub sabía listar, subir y bajar en una carpeta de
+ * Drive, pero no cuál carpeta es de qué cliente. La migración
+ * `20261209_hub_drive_binding` agrega a `rr_hub_projects` dos columnas nullable:
+ * `drive_folder_id` y `drive_shared_drive_id`. Este tipo y esta función son la
+ * puerta por la que la app las lee.
+ *
+ * POR QUÉ SE LEEN DE `getProject` Y NO DE UN `select` CON LAS COLUMNAS
+ *
+ * `getProject` pide `select('*')`, así que las columnas nuevas llegan solas en
+ * cuanto se apliquen. Agregarlas a un `select` con nombres (como los de
+ * `getProjects`) haría lo contrario: mientras la migración no esté aplicada en
+ * Producción, PostgREST responde «column does not exist» y la consulta entera
+ * falla. Con `*` no hay orden de despliegue que romper: la app primero, la base
+ * después, y el vínculo aparece cuando exista.
+ *
+ * POR QUÉ SE NORMALIZA A `null`
+ *
+ * `undefined` (columna que aún no existe), `''` y `'   '` significan lo mismo:
+ * este cliente no tiene carpeta asignada. Un `''` que viaje a la pantalla se
+ * leería como «hay algo» en cualquier comparación floja, y un id en blanco
+ * armaría un enlace a la nada.
+ */
+export type VinculoDrive = {
+  drive_folder_id: string | null;
+  drive_shared_drive_id: string | null;
+};
+
+export function driveDelProyecto(
+  project: { drive_folder_id?: unknown; drive_shared_drive_id?: unknown } | null | undefined,
+): VinculoDrive {
+  const id = (valor: unknown): string | null =>
+    typeof valor === 'string' && valor.trim() ? valor.trim() : null;
+  return {
+    drive_folder_id: id(project?.drive_folder_id),
+    drive_shared_drive_id: id(project?.drive_shared_drive_id),
+  };
+}
+
+/**
  * El nombre de una persona del equipo, por id.
  *
  * Se usa para el responsable de una pieza (`rr_hub_ideas.created_by`). Devuelve

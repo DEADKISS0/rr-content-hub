@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { MaterialPanel } from '@/components/material-panel';
-import { getProject, getProjects } from '@/lib/data';
+import { driveDelProyecto, getProject, getProjects } from '@/lib/data';
 import { leerEventosMaterial } from '@/lib/material-server';
 import { credencialesDriveListas } from '@/lib/drive';
 
@@ -29,11 +29,18 @@ export async function generateMetadata({ params }: { params: Promise<{ projectSl
  *   - Si las credenciales públicas de Google están puestas. Si no lo están, el
  *     módulo lo dice y trabaja con material de ejemplo: se enseña el
  *     recorrido entero, no una pantalla en blanco.
+ *   - El vínculo de ESTE cliente con su carpeta de Drive (`drive_folder_id` /
+ *     `drive_shared_drive_id`), para enlazarla y para que el Picker abra dentro
+ *     de ella. Si el cliente no la tiene, la pantalla lo dice.
  */
 export default async function MaterialPage({ params }: { params: Promise<{ projectSlug: string }> }) {
   const { projectSlug } = await params;
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
+
+  // Se lee del proyecto que ya trajo `getProject` (`select('*')`), no de una
+  // consulta aparte: el vínculo es un dato del cliente, no de la pantalla.
+  const drive = driveDelProyecto(project);
 
   const { projects } = await getProjects();
   const clientes = (projects ?? [])
@@ -64,6 +71,8 @@ export default async function MaterialPage({ params }: { params: Promise<{ proje
         apiKey={process.env.NEXT_PUBLIC_GOOGLE_API_KEY ?? ''}
         clientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ''}
         carpetaEquipo={process.env.NEXT_PUBLIC_FLOW_DRIVE_FOLDER_URL ?? ''}
+        driveFolderId={drive.drive_folder_id}
+        sharedDriveId={drive.drive_shared_drive_id}
         eventosIniciales={eventos}
       />
     </main>

@@ -1,0 +1,38 @@
+-- Fase 1 (S4) — el vínculo cliente↔carpeta de Drive, guardado donde se puede leer.
+--
+-- QUÉ PASA HOY (MEDIDO 2026-12-09): el hub sabe abrir el Google Picker, listar
+-- una carpeta, subir y bajar archivos, pero NO sabe cuál es la carpeta de cada
+-- cliente. Esa información vive en la cabeza de quien la configuró, así que el
+-- Picker arranca siempre en la raíz del Drive de la persona y el módulo de
+-- material no puede enseñar la carpeta del cliente sin que alguien la elija a
+-- mano en cada sesión.
+--
+-- QUÉ AGREGA: dos identificadores por proyecto, y nada más.
+--
+--   drive_folder_id        la carpeta del cliente dentro de un Drive.
+--   drive_shared_drive_id  la unidad compartida, cuando la carpeta vive ahí.
+--
+-- Las dos son NULLABLE y sin valor por defecto a propósito:
+--
+--   * Los cuatro clientes de hoy no tienen carpeta asignada, y ninguno puede
+--     quedar bloqueado por eso. Un `not null` obligaría a inventar un id para
+--     cada fila existente.
+--   * Un `default` escribiría el mismo id en todos los clientes, que es peor
+--     que no tener id: el hub enseñaría la carpeta de un cliente como si fuera
+--     la de otro.
+--
+-- LO QUE NO HACE, Y ES DELIBERADO: no hay backfill (no hay de dónde sacar los
+-- ids reales sin que Dirección los diga), no hay UPDATE ni DELETE, no se toca
+-- RLS, ni roles, ni políticas, ni funciones. Este archivo solo agrega dos
+-- columnas; los ids los carga el padre en un paso aparte y verificado.
+--
+-- `if not exists` para que aplicarla dos veces no rompa nada: la migración es
+-- idempotente y una segunda pasada no cambia ninguna fila.
+--
+-- Nada de esto guarda tokens, credenciales ni permisos: el alcance sigue siendo
+-- `drive.file` y el token sigue viviendo en memoria del navegador. Un id de
+-- carpeta no da acceso a la carpeta —para eso hace falta que la persona la
+-- elija en el Picker—; solo dice cuál es, para poder enlazarla y preseleccionarla.
+alter table public.rr_hub_projects
+  add column if not exists drive_folder_id text,
+  add column if not exists drive_shared_drive_id text;
