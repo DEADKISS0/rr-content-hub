@@ -34,3 +34,5 @@ L4: Respaldo tomado antes de cualquier borrado: `/tmp/rr-interno-backup-20261208
 L5: Borrado ejecutado: `61` filas eliminadas en `rr_hub_ideas`. Verificación posterior: `boga=0`, `candilejas=16`, `mas-marcas=12`, `pesquera-oro-del-mar=67`, `rr-interno=0`, `satiro=0`, `wundeer=41`; 0 huérfanos en eventos, comentarios, assets y votos. Portada pública: RR ALIADOS pasó a 0 piezas y los demás conteos quedaron iguales; `/rr-interno` sigue 200.
 
 L6: Informe entregado en la tabla `hub-mejoras` (14 hallazgos, 13 probados y 1 sospecha). Orden recomendado: U1/U2/U3/U4/T1 como arreglos rápidos; U5 como fuente única de rol; P5 y P6 requieren decisión de producto; P1/P2/P3/P4 son cambios estructurales con prueba fallida primero. No se implementó código: S5.
+
+L7: Verificador independiente `gentle-ai-verify` PASS en las seis afirmaciones del borrado: `rr-interno=0`, conteos del resto idénticos, 0 huérfanos en las siete tablas con FK, portada con RR ALIADOS 0 y sin el `61`, `/rr-interno` 200, y respaldo con 61 ideas / 64 assets. No propuso tests de regresión: fue una mutación única de datos, sin cambio de código que fijar.
