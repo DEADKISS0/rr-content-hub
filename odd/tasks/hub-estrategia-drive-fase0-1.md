@@ -31,7 +31,7 @@ T4 · S6 · inline · done · commits `8f200a9` y `d9316b1` pusheados; deploy `r
 T5 · S1-S6 · inline · done · verificador independiente PASS en 6 puntos; migración verificada por el padre con `con_id=0, total=7`.
 T6 · S7-S9 · gentle-ai-worker · done · tabla de pilares, helper, API admin, formulario, enlace admin y lectura en el mapa; RED→GREEN 36/36; verify:all 734/734.
 T7 · S8-S9 · inline · done · migración aplicada con `supabase db query --file`; 0 pilares, índice único presente, 7 proyectos sin cambios.
-T8 · S9 · inline · in_progress · gate, commit, push, deploy y verificación pública de Fase 2.
+T8 · S9 · inline · done · commit `a2a2ca7`, deploy `rr-content-jf42temw2` READY; verificador independiente PASS en 7 afirmaciones.
 
 ## Log
 
@@ -56,3 +56,5 @@ L9: "Dale continua". Se habilita Fase 2. No hay links reales de Drive ni decisi�
 L10: Fase 2 en código: `rr_hub_strategy_pillars` sin backfill ni políticas, helper validado, `getPilaresEstrategia`, API `POST /api/admin/estrategia` con `requireAdmin`, pantalla `/audit/admin/estrategia` enlazada desde `/audit/admin`, y mapa con «sin pilares cargados» cuando no hay filas. RED por módulo ausente → GREEN 36/36; verify:all 74 archivos / 734 pruebas, 0 errores y 5 warnings preexistentes.
 
 L11: Migración de pilares aplicada con `supabase db query --file` porque pasar el SQL como argumento hizo que el CLI leyera los comentarios como flags. Verificación: `pilares=0`, `proyectos=7`, índices `rr_hub_strategy_pillars_pkey` y `rr_hub_strategy_pillars_project_pilar_idx`. No se cargaron pilares: Dirección debe escribirlos desde `/audit/admin/estrategia`.
+
+L12: Deploy `rr-content-jf42temw2-rraliadosteam-2924s-projects.vercel.app` READY en el alias. Verificación independiente PASS: estrategia de Wundeer y Pesquera 200 con «PROCESO, NO RENDIMIENTO» y «sin pilares cargados», HTML alias=deploy, admin 404 anónimo, `requireAdmin` antes de DB, `project_id` resuelto por slug, migración sin INSERT/políticas/grants, 36/36 pruebas y HEAD=remoto. Revisión nativa `review-949d7f0225ada187` aprobada y acknowledgeada (`5527ec49…`). Advisories no bloqueantes: límite silencioso de 100 pilares, nombres de campo en errores, fallback anon que puede simular vacío, y no idempotencia ante reintento.
