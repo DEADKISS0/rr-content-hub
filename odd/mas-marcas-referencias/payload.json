@@ -1,0 +1,116 @@
+{
+  "slug": "mas-marcas",
+  "batch_key": "mas-marcas-referentes-2026-12-09",
+  "source": "/home/deadkiss/DriveRR/02_Clientes/Masmarcas/02_Proyecto_y_documentacion/REFERENTES_VIDEO.md",
+  "corte": "2026-12-09",
+  "referencias": [
+    {
+      "indice": 1,
+      "titulo": "Palo Rosa — revendedora/distribuidora de maquillaje por catálogo (Medellín)",
+      "descripcion": "es casi el espejo exacto del modelo RR Aliados con Más Marcas: tienda física pequeña de Medellín que convierte su TikTok en captadora de revendedoras (\"emprende y genera ingresos\") y cierra cada pieza con el mismo CTA: \"Solicita nuestro Catálogo\". Sin pauta sofisticada: contacto por WhatsApp + catálogo.",
+      "objetivo": "B1 (pool de revendedoras activo), B2 (reclutamiento sin prometer margen), A5 (CTA que termina en catálogo/WhatsApp).",
+      "categoria": "revendedoras",
+      "plataforma": "TikTok",
+      "url": "https://www.tiktok.com/@palorosas.t"
+    },
+    {
+      "indice": 2,
+      "titulo": "Benedicta Tienda de maquillaje — lanzamiento de marca invitada en tienda real",
+      "descripcion": "una tienda física pequeña hace lo que una revendedora puede replicar mañana: anunciar el lanzamiento de la marca que va a vender (Bloomshell), prometer el producto en tienda y regalarlo por historias. Contenido de marca ajena reempaquetado con la voz de la vendedora — exactamente el \"contenido listo para repostear\" del kit de revendedora Blush Style (oportunidad B1).",
+      "objetivo": "B1 (contenido listo para revendedora), A1 (tienda física real como prueba de autenticidad), B4 (comunidad que una tienda anónima no da).",
+      "categoria": "revendedoras",
+      "plataforma": "TikTok",
+      "url": "https://www.tiktok.com/@benedicta_tienda/video/7597515283573525780"
+    },
+    {
+      "indice": 3,
+      "titulo": "Ritualic — \"de dónde viene tu producto\": laboratorio propio avalado por INVIMA",
+      "descripcion": "es la versión ejecutada del dolor A1 \"¿y esto no será falsificado?\": la marca muestra su laboratorio real en la montaña antioqueña, los cultivos y el aval INVIMA/FDA. Es la prueba visual de \"tras el frasco\" — de laboratorio a tu mano — que RR puede replicar con los credenciales reales de Dromatic (40 años, planta en Medellín) y NatalyBell (SAS con NIT).",
+      "objetivo": "A1 (desconfianza en producto online — dolor #1, prioridad A), C2 (credenciales verificables para B2B).",
+      "categoria": "directa",
+      "plataforma": "Instagram Reel",
+      "url": "https://www.instagram.com/reel/DKIuHovMoEg/"
+    },
+    {
+      "indice": 4,
+      "titulo": "Dra. Elba Chimarro — asesoría dermocosmética que termina en conversación",
+      "descripcion": "asesoría pura, no venta: \"la clave no está en usar más productos, sino en combinarlos correctamente\", con combinaciones dermatológicas concretas. El CTA no manda a comprar: pide escribir una palabra en comentarios para recibir el enlace por mensaje. Es el modelo A2 exacto — la clienta de belleza compra asesoría, no producto — y el patrón \"guarda y escríbeme\" que RR debe copiar para el mini-triage por WhatsApp.",
+      "objetivo": "A2 (asesoría > transacción — prioridad A), A4 (contenido de rutinas skin/capilar con demanda creciente).",
+      "categoria": "directa",
+      "plataforma": "TikTok",
+      "url": "https://www.tiktok.com/@dra.elbachimarro/video/7664795334333238549"
+    },
+    {
+      "indice": 5,
+      "titulo": "Novaventa — la tienda virtual que \"vende por ti\" de la emprendedora colombiana",
+      "descripcion": "gremio puro de venta directa colombiana (Novaventa es la red de emprendedoras de belleza por catálogo en Colombia): una sola pieza de un minuto le enseña a la emprendedora que su tienda virtual 24/7 es su vitrina digital con su nombre. Muestra cómo el gremio comunica herramienta+beneficio en formato corto — el tono que RR necesita para piezas de revendedoras y para la web como vidriera mientras el checkout es demo.",
+      "objetivo": "A5 (todo cierra en el canal disponible), D1 (web como vidriera, banco de contenido), B1 (herramientas para la emprendedora).",
+      "categoria": "ecommerce",
+      "plataforma": "YouTube",
+      "url": "https://www.youtube.com/watch?v=3PYtK5EwoIA"
+    },
+    {
+      "indice": 6,
+      "titulo": "Magno Cosmetics Distribuidora — el proveedor mayorista que las tiendas y salones ya siguen",
+      "descripcion": "la cara B2B de la distribución de belleza en Medellín: una distribuidora mayorista con solo 24 videos acumuló 365.9K me gusta mostrando bodega, marcas y precios a quien abastece tiendas, salones y esteticistas. Prueba que el comprador de negocio (C1) consume este contenido en TikTok, y que \"un solo proveedor con todo\" se comunica sin catálogo de precios público — exactamente la versión sin datos que RR necesita mientras la LOI no cierre.",
+      "objetivo": "C1 (15–20 proveedores con mínimos — consolidación, prioridad A), C3 (descubrimiento B2B en canales digitales), E1 (agregación multi-marca).",
+      "categoria": "B2B",
+      "plataforma": "TikTok",
+      "url": "https://www.tiktok.com/@magnocosmetics"
+    },
+    {
+      "indice": 7,
+      "titulo": "Blush Maquillaje — \"productos originales\" como argumento de tienda",
+      "descripcion": "su nombre de cuenta ES el argumento A1: \"Tienda de Maquillaje Original\". Combina tienda física visitable + garantía de originalidad + compra web 24/7. Es el estándar de la tienda de maquillaje antioqueña contra la que Blush Style/Más Marcas va a competir por atención — y también el molde de \"originalidad + respaldo físico\" que el catálogo Dromatic/NatalyBell puede sostener mejor que ninguna.",
+      "objetivo": "A1 (autenticidad como primera barrera), A3 (competir contra jugadores establecidos), D1 (vidriera web con CTA).",
+      "categoria": "directa",
+      "plataforma": "Instagram",
+      "url": "https://www.instagram.com/blush_maquillaje/"
+    },
+    {
+      "indice": 8,
+      "titulo": "Harumi Skincare Coreano — surfear la demanda K-beauty con tienda colombiana",
+      "descripcion": "es el caso ejecutado del dolor A4: las ventas K-beauty suben en LatAm (datos NielsenIQ en `INVESTIGACION_DOLORES.md`) y esta tienda colombiana montó todo su contenido sobre rutinas coreanas: unboxings, calendario de adviento, rutinas por tipo de piel, con CTA a tienda/WhatsApp. Volumen de publicación altísimo (1.6K videos) — el aprendizaje es de disciplina de publicación, no de una pieza suelta.",
+      "objetivo": "A4 (demanda skincare/K-beauty — prioridad B), A2 (contenido de rutina por tipo de piel).",
+      "categoria": "directa",
+      "plataforma": "TikTok",
+      "url": "https://www.tiktok.com/@harumiglobal"
+    },
+    {
+      "indice": 9,
+      "titulo": "Miley Ramos — vendedora de belleza que cierra todo por WhatsApp",
+      "descripcion": "vendedora individual de cosmética (cejas, henna, tendencia) que con 47K seguidores y \"haz tu pedido ⬇️\" mueve pedidos por WhatsApp sin tienda ni web. Promedio de vistas alto (~160K por clip según tokranks). Es la prueba de que el CTA-only-WhatsApp funciona en este nicho — la regla A5 que RR debe respetar mientras no haya checkout.",
+      "objetivo": "A5 (todo CTA cierra en WhatsApp), B3 (flujo pedido→pago→entrega manejado por la vendedora).",
+      "categoria": "revendedoras",
+      "plataforma": "TikTok",
+      "url": "https://www.tiktok.com/@mileyramoshair"
+    },
+    {
+      "indice": 10,
+      "titulo": "byfuturecosmetics — el mayorista que vende \"lo viral\" a la revendedora",
+      "descripcion": "con solo una cuenta pequeña (10 seguidos, cientos de miles de me gusta acumulados), el mayorista se posiciona igual que el pitch E1 de Más Marcas: \"te doy los productos que ya son tendencia, tú solo vendes\". Competencia directa del futuro kit de revendedora Blush Style — sirve para estudiar qué comunica (tendencia + WhatsApp + sin requisitos) y qué falta (acompañamiento y comunidad, el diferencial B4 de RR).",
+      "objetivo": "B1 (darle motivo a la revendedora), E1 (pitch de agregación), B4 (comunidad como diferencial).",
+      "categoria": "revendedoras",
+      "plataforma": "TikTok",
+      "url": "https://www.tiktok.com/@byfuturecosmetics"
+    },
+    {
+      "indice": 11,
+      "titulo": "Avon CARD — demo de cómo compartir el catálogo digital por WhatsApp",
+      "descripcion": "capacitación real del gremio: \"hoy aprenderemos a compartir el catálogo digital con todos tus contactos para generar más ventas\" — paso a paso desde \"mi espacio Avon\" hasta el envío por WhatsApp. Es el molde de las micro-piezas de flujo de venta (B3) que el kit de revendedora Blush Style necesita: instruccionales, cortas, sin prometer nada que el sistema no cumpla todavía.",
+      "objetivo": "B3 (miedo al flujo de venta de la primeriza), A5 (catálogo digital compartido por WhatsApp).",
+      "categoria": "revendedoras",
+      "plataforma": "YouTube",
+      "url": "https://www.youtube.com/watch?v=qZtRDtElHtM"
+    },
+    {
+      "indice": 12,
+      "titulo": "Elena Aguirre — cómo una consultora real vende el modelo Yanbal",
+      "descripcion": "no es la marca: es una consultora real explicando por cámara propia cómo inscribirse y vender Yanbal, con el vocabulario del gremio (catálogo por campaña, ganancias, pedidos). Muestra qué preguntas tiene alguien que considera vender un catálogo nuevo — el material que RR necesita para su contenido de activación de revendedoras (B1/B2) y para entender contra qué memoria compite (A3: Natura/Yanbal/Avon).",
+      "objetivo": "B1/B2 (reclutamiento y activación de revendedoras), A3 (competencia con catálogos gigantes con memoria instalada).",
+      "categoria": "revendedoras",
+      "plataforma": "YouTube",
+      "url": "https://www.youtube.com/watch?v=4jdvxJH1jyw"
+    }
+  ]
+}
