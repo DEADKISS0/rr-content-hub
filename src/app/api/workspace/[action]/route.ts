@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { allowedTransitions, ganoLaVotacion, perdioLaVotacion, estadoVotacion, VOTOS_NECESARIOS, votosParaDecidir, ROLE_LABEL, salidaDeLaVotacion, caidaDeLaVotacion, hayCambioPedido, frenaLaVotacion, salidaDelCambioPedido, DECISIONES_VOTO, type DecisionVoto, type RoleKey, type WorkflowStatus, PUEDE_EDITAR, PUEDE_ESCRIBIR_GUION, PUEDE_COMENTAR, PUEDE_BORRAR, PUEDE_BORRAR_ESTADOS } from '@/lib/flow';
 import { rolEnProyecto } from '@/lib/project-guard';
+import { boardMove, canMoveBoard, isBoardDestination } from '@/lib/board-move';
 import { quienEs } from '@/lib/quien-es';
 
 export const dynamic = 'force-dynamic';
@@ -349,6 +350,39 @@ export async function POST(request: NextRequest) {
   // tiene el perfil que el cliente declaró. Si hay fila, ese rol manda: un
   // `client_approver` aprueba y un `client_viewer` solo mira, y el equipo sin
   // sesión sigue entrando por el modelo abierto de siempre.
+  if (action === 'board-move') {
+    // A selected guest profile is not a login and cannot identify an audit actor.
+    if (!userId || !email || !ctx.proyecto) return error('Inicia sesión en este proyecto para mover piezas.', 401);
+    const sessionRole = await roleForIdea(service, userId, email, ideaId);
+    const from = str(body.fromStatus, 40) as WorkflowStatus;
+    const target = str(body.target, 40);
+    const move = isBoardDestination(target) ? boardMove(from, target) : null;
+    if (!move) return error('Este movimiento no está disponible.', 400);
+    if (!sessionRole || !canMoveBoard(sessionRole)) return unauthorized();
+
+    const { data: project } = await service.from('rr_hub_projects').select('id')
+      .eq('slug', ctx.proyecto).maybeSingle();
+    if (!project) return unauthorized();
+    const { data, error: moveError } = await service.rpc('rr_hub_move_board_piece', {
+      p_project_id: project.id,
+      p_idea_id: ideaId,
+      p_expected: from,
+      p_target: move.to,
+      p_actor_profile_id: userId,
+      p_minimum_yes: move.minimumYes,
+      p_confirm_skip: body.confirmSkip === true,
+    });
+    if (moveError) return error('No se pudo guardar el movimiento y su historial.', 500);
+    if (data?.result === 'conflict') return error('La pieza cambió en otra sesión. Se actualizó el tablero; inténtalo de nuevo.', 409);
+    if (data?.result === 'not_found') return error('La pieza ya no está disponible en este proyecto.', 404);
+    if (data?.result === 'unauthorized') return unauthorized();
+    if (data?.result === 'confirmation_required') {
+      return NextResponse.json({ requiresConfirmation: true, votes: data.votes, minimum: move.minimumYes });
+    }
+    if (data?.result !== 'moved') return error('No se pudo confirmar el movimiento.', 500);
+    return NextResponse.json({ success: true, status: move.to });
+  }
+
   const role = await resolverRol(ctx, ideaId, str(body.actorProfile, 200));
   if (!role) return unauthorized();
 

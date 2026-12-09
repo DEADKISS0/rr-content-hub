@@ -1,7 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
+import { boardMove, isBoardDestination, posicionDeColumna, type BoardDestination } from '@/lib/board-move';
+import { postWorkspaceAction } from '@/lib/workspace-client';
 import { actGroup, daysSince, statusMeta, TONE_CLASS, type WorkflowStatus } from '@/lib/flow';
 import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { VoteQuick } from './vote-quick';
@@ -97,12 +101,113 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
  * vacíos, no repetido en cada sección. Cada filtro tiene un solo lugar.
  */
 export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; projectSlug: string }) {
+  const router = useRouter();
+  const [dragging, setDragging] = useState<BoardIdea | null>(null);
+  const [hovered, setHovered] = useState<BoardDestination | null>(null);
+  const [menu, setMenu] = useState<BoardIdea | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [confirmation, setConfirmation] = useState<{ idea: BoardIdea; target: BoardDestination; votes: number; minimum: number } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const suppressClick = useRef(false);
+  const drag = useRef<{ id: number; idea: BoardIdea; x: number; y: number; active: boolean; timer?: number } | null>(null);
+
+  useEffect(() => {
+    if (confirmation && !dialog.current?.open) dialog.current?.showModal();
+    if (!confirmation && dialog.current?.open) dialog.current.close();
+  }, [confirmation]);
+
+  useEffect(() => () => window.clearTimeout(drag.current?.timer), []);
+
+  function destination(x: number, y: number) {
+    const key = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-board-destination]')?.dataset.boardDestination;
+    return key && isBoardDestination(key) ? key : null;
+  }
+
+  async function movePiece(idea: BoardIdea, target: BoardDestination, confirmSkip = false) {
+    if (saving || !boardMove(idea.status, target)) return;
+    setMenu(null);
+    setConfirmation(null);
+    setSaving(true);
+    setMessage('');
+    try {
+      const result = await postWorkspaceAction('board-move', { ideaId: idea.id, fromStatus: idea.status, target, confirmSkip });
+      if (result?.requiresConfirmation) {
+        setConfirmation({ idea, target, votes: Number(result.votes), minimum: Number(result.minimum) });
+      } else if (result?.success && typeof result.status === 'string') {
+        const status = result.status;
+        setConfirmed(current => ({ ...current, [idea.id]: { from: idea.status, to: status, updatedAt: idea.updated_at } }));
+        setFilters(current => ({ ...current, phase: 'all', act: 'all' }));
+        setMessage(`«${idea.title}» se movió a ${BOARD_COLUMNS.find(column => column.key === target)?.label ?? target}.`);
+        router.refresh();
+      } else {
+        setMessage(typeof result?.error === 'string' ? result.error : 'No se pudo mover la pieza.');
+        router.refresh();
+      }
+    } catch {
+      setMessage('No se pudo comprobar el movimiento. Recarga el tablero antes de volver a intentar.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>, idea: BoardIdea) {
+    if (!event.isPrimary || event.button !== 0 || saving) return;
+    suppressClick.current = false;
+    setMenu(null);
+    const state = { id: event.pointerId, idea, x: event.clientX, y: event.clientY, active: false, timer: undefined as number | undefined };
+    drag.current = state;
+    // Capture keeps touch tracking on the handle while the finger crosses columns.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.pointerType !== 'mouse') {
+      state.timer = window.setTimeout(() => {
+        if (drag.current !== state) return;
+        state.active = true;
+        setDragging(idea);
+      }, 250);
+    }
+  }
+
+  function trackDrag(event: PointerEvent<HTMLButtonElement>) {
+    const state = drag.current;
+    if (!state || state.id !== event.pointerId) return;
+    if (!state.active && event.pointerType === 'mouse' && Math.hypot(event.clientX - state.x, event.clientY - state.y) >= 6) {
+      state.active = true;
+      setDragging(state.idea);
+    }
+    if (state.active) setHovered(destination(event.clientX, event.clientY));
+  }
+
+  function endDrag(event: PointerEvent<HTMLButtonElement>, cancelled = false) {
+    const state = drag.current;
+    if (!state || state.id !== event.pointerId) return;
+    window.clearTimeout(state.timer);
+    drag.current = null;
+    setDragging(null);
+    setHovered(null);
+    if (state.active) {
+      suppressClick.current = true;
+      const key = cancelled ? null : destination(event.clientX, event.clientY);
+      if (key) void movePiece(state.idea, key);
+      window.setTimeout(() => { suppressClick.current = false; }, 0);
+    }
+  }
+
+  // Keep the confirmed card in its new column while the next server render arrives.
+  const [confirmed, setConfirmed] = useState<Record<string, { from: string; to: string; updatedAt?: string | null }>>({});
+  const boardIdeas = useMemo(() => ideas.map(idea => {
+    const move = confirmed[idea.id];
+    return move && idea.status === move.from && idea.updated_at === move.updatedAt
+      ? { ...idea, status: move.to } : idea;
+  }), [ideas, confirmed]);
+
   const [filters, setFilters] = useState<BoardFilters>({ query: '', phase: 'all', act: 'all', view: 'map', category: 'all' });
   const [contentType, setContentType] = useState<ContentTypeFilter>('all');
   const [origen, setOrigen] = useState<OrigenTab>('all');
   const onChange = (next: Partial<BoardFilters>) => setFilters((current) => ({ ...current, ...next }));
 
-  const visible = useMemo(() => ideas.filter((idea) => matches(idea, filters, contentType, origen)), [ideas, filters, contentType, origen]);
+  const visible = useMemo(() => boardIdeas.filter((idea) => matches(idea, filters, contentType, origen)), [boardIdeas, filters, contentType, origen]);
+  const columns = BOARD_COLUMNS.filter(column => filters.phase === 'all' || column.key === filters.phase);
   const maxColumn = Math.max(1, ...BOARD_COLUMNS.map((column) => visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status)).length));
 
   const waitingClient = ideas.filter((idea) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
@@ -214,17 +319,47 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
         </summary>
         <div className="p-4 pt-0">
 
+      <dialog ref={dialog} aria-labelledby="vote-skip-title" onCancel={() => setConfirmation(null)}
+        className="m-auto max-w-[calc(100%-2rem)] border border-blanco-40 bg-negro p-5 text-blanco backdrop:bg-black/70">
+        {confirmation && <>
+          <h3 id="vote-skip-title" className="font-display text-lg font-bold">¿Saltar la votación?</h3>
+          <p className="mt-2">«{confirmation.idea.title}» tiene {confirmation.votes} de {confirmation.minimum} votos a favor. El salto y tu perfil quedarán en el historial.</p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" className="border border-blanco-40 px-3 py-2" onClick={() => setConfirmation(null)}>Cancelar</button>
+            <button type="button" className="btn-brutal" onClick={() => void movePiece(confirmation.idea, confirmation.target, true)}>Saltar votación</button>
+          </div>
+        </>}
+      </dialog>
+      <p role="status" aria-live="polite" className="mb-2 text-sm text-blanco-80">{saving ? 'Guardando movimiento…' : message}</p>
+      {(dragging || menu) && createPortal(
+        <div className="fixed inset-x-2 bottom-4 z-[100] mx-auto max-w-4xl border border-blanco-40 bg-negro p-2 shadow-lg">
+          <p className="mb-2 text-sm text-blanco">{dragging ? 'Suelta la pieza en una etapa' : `Mover «${menu?.title}» a:`}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {BOARD_COLUMNS.map(column => {
+              const key = column.key;
+              const idea = dragging ?? menu;
+              if (!idea || !isBoardDestination(key) || !boardMove(idea.status, key)) return null;
+              const classes = `min-h-[44px] border px-2 py-2 text-center text-sm text-blanco ${hovered === key ? 'border-mostaza' : 'border-blanco-40'}`;
+              return dragging
+                ? <div key={key} data-board-destination={key} className={classes}>{column.label}</div>
+                : <button key={key} type="button" className={classes} onClick={() => void movePiece(idea, key)}>{column.label}</button>;
+            })}
+          </div>
+          {!dragging && <button type="button" className="mt-2 min-h-[44px] px-2 text-blanco" onClick={() => setMenu(null)}>Cancelar</button>}
+        </div>,
+        document.body,
+      )}
       {filters.view === 'map' ? (
         <div key={`map-${filters.phase}`} className={`view-in grid gap-px border border-blanco-20 bg-blanco-10 ${filters.phase === 'all' ? 'lg:grid-cols-2 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
-          {BOARD_COLUMNS.filter((column) => filters.phase === 'all' || column.key === filters.phase).map((column, index) => {
+          {columns.map((column, index) => {
             const items = visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status));
             const originalIndex = BOARD_COLUMNS.findIndex((item) => item.key === column.key);
             const filtered = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all';
             return (
-              <section key={column.key} aria-label={column.label} className="flex min-h-[22rem] flex-col bg-negro p-4">
+              <section key={column.key} aria-label={column.label} data-board-destination={column.key} className={`flex min-h-[22rem] flex-col bg-negro p-4 ${hovered === column.key ? 'ring-2 ring-inset ring-mostaza' : ''}`}>
                 <header className="mb-4 border-b border-blanco-10 pb-3">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-[10px] text-blanco-40">0{originalIndex + 1} / 04</span>
+                    <span className="font-mono text-[10px] text-blanco-40">{posicionDeColumna(index, columns.length)}</span>
                     <b key={items.length} className="anim-count font-display text-xl font-bold leading-none text-blanco">{items.length}</b>
                   </div>
                   <h3 className="mt-1 font-display text-lg font-bold text-blanco">{column.label}</h3>
@@ -346,6 +481,19 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
                           <BriefRail states={briefState(idea)} />
                           <div className="flex items-center gap-3 border-t border-blanco-10 pt-3">
                             <ActorChip who={meta.who} />
+                            {BOARD_COLUMNS.some(({ key }) => isBoardDestination(key) && boardMove(idea.status, key)) && (
+                              <button type="button" disabled={saving} aria-label={`Mover ${idea.title}`}
+                                className="relative z-20 ml-auto min-h-[44px] min-w-[44px] cursor-grab select-none border border-blanco-20 px-2 text-xs text-blanco active:cursor-grabbing disabled:opacity-50"
+                                style={{ touchAction: 'none' }}
+                                onPointerDown={event => startDrag(event, idea)}
+                                onPointerMove={trackDrag}
+                                onPointerUp={event => endDrag(event)}
+                                onPointerCancel={event => endDrag(event, true)}
+                                onLostPointerCapture={event => endDrag(event, true)}
+                                onClick={() => { if (!suppressClick.current) setMenu(menu?.id === idea.id ? null : idea); }}>
+                                ↕ Mover
+                              </button>
+                            )}
                           </div>
 
                           {/* MEDIDO 2026-10-01: 19 ideas carrying `voting` con
