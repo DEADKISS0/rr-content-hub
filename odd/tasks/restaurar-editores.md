@@ -10,15 +10,15 @@ S2. Fuente canónica del feature: commit `8d99324` en `origin/cursor/editores-em
 
 S3. Superficies permitidas: `src/components/collaboration-enhanced.tsx`, nuevos `src/components/editor-embebido.tsx`, `src/lib/editor-embebido.ts`, `src/lib/editor-embebido.test.ts`, `src/app/api/archivo/route.ts`, y los tests que lean esas fuentes. No tocar datos, RLS, catálogo, ni el comportamiento de roles. Mantener los subapps Craft exactos y su CSP.
 
-S4. Verificación: prueba enfocada RED antes del puerto, GREEN después; `npm run verify:all`; build; deploy con el método documentado; comprobar en Producción que una ficha muestra los dos accesos y que `/foto` y `/video` sirven 200 con CSP correcta.
+S4. Verificación: prueba enfocada RED antes del puerto, GREEN después; `npm run verify:all`; build; deploy con el método documentado; comprobar en Producción que una ficha con assets muestra `EDITAR AQUÍ` y `FOTO O VIDEO · SE EDITA EN ESTA FICHA`, que `/api/archivo?bytes=1` sirve la imagen correcta y rechaza otra carpeta, y que la CSP permite `blob:`. No existen rutas `/editar/foto` ni `/editar/video`: el editor es un modal dentro de la ficha.
 
 S5. Entregar al final un listado de cambios observable por el usuario, separando datos, configuración, código y documentación, con lo que NO cambió.
 
 ## Tasks
 
 T1 · S2-S4 · gentle-ai-worker · done · port desde `8d99324`; RED por módulo ausente y luego 3 fallos, GREEN 9/9; verify:all 641/641; CSP intacta.
-T2 · S4 · inline · in_progress · gate local observado, pendiente commit, push y deploy a Producción.
-T3 · S1-S5 · inline · pending · verificación pública y listado final de cambios.
+T2 · S4 · inline · done · commit `97761b6` pusheado; deploy `rr-content-b99mez56g` READY en el alias público.
+T3 · S1-S5 · inline · in_progress · verificación pública y listado final de cambios.
 
 ## Log
 
@@ -27,3 +27,5 @@ L1: "no se por que le quitaste lo de editor de fotos y editor de videos? regures
 L2: Exploración: no existen `EDITAR FOTO/VIDEO` en el árbol actual ni en `main`; `git log -S` no encontró borrado. El feature vive solo en `origin/cursor/editores-embebidos-3b99@8d99324`, 1 commit adelante y 2 atrás de `main`. En producción actual solo aparece `+ CARGAR …` y `window.open` del asset.
 
 L3: Writer observó RED (módulo `editor-embebido` ausente; después 3 pruebas fallidas por falta de entrada y de rama `bytes`) y GREEN 9/9. Spot check del parent: `npx vitest run src/lib/editor-embebido.test.ts` → 9/9. `npm run verify:all` → 69 archivos / 641 pruebas, 0 errores y 5 warnings preexistentes, 27,01 s; `npm run build` exit 0. `/api/archivo?bytes=1` conserva puerta por catálogo, prohibición de `..`, firma de imagen, tope de 25 MB y `no-store`/`nosniff`; `next.config.ts` ya permite `blob:` en `img-src`/`media-src`.
+
+L4: Deploy `rr-content-b99mez56g-rraliadosteam-2924s-projects.vercel.app` READY y sirviendo `https://rr-content-hub-five.vercel.app`. Corrección de S4: no hay rutas `/editar/foto` ni `/editar/video` (404 confirmados); el editor vive dentro de la ficha. En la ficha pública de Wundeer O5 (`dc8895ef…`) aparecen 4 `EDITAR AQUÍ` y `FOTO O VIDEO · SE EDITA EN ESTA FICHA`, tanto en el deploy como en el alias. `/api/archivo?bytes=1` con un JPEG real devolvió 200 `image/jpeg` (48 838 B); con `path=mas-marcas/x/y.jpg` devolvió el error de archivo inexistente. CSP servida con `img-src … blob:` y `media-src … blob:`. Work unit de 818 líneas autoradas: queda registrado como slice único; la entrega posterior se decide cuando el humano pida publicar.
