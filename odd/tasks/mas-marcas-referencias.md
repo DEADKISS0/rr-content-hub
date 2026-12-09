@@ -18,7 +18,7 @@ S5. Seguridad y límites: no leer ni imprimir secretos; usar la CLI de Supabase 
 
 T1 · S1-S2 · inline · done · verificación inicial de cliente y 0 ideas en producción; 12 entradas extraídas del documento.
 T2 · S3-S4 · inline · done · payload y cargador idempotente con dedupe por URL, alcance por slug y verificación posterior; 5/5 pruebas enfocadas y carga aplicada con 12 inserciones.
-T3 · S5 · inline · in_progress · prueba enfocada del payload y del plan SQL, `npm run verify:all`, ejecución autorizada y aviso a la sesión coordinadora.
+T3 · S5 · inline · done · prueba enfocada 5/5, `npm run verify:all` en 21,94 s, carga ejecutada y aviso aceptado por la coordinación; commit `3d0261c`.
 
 ## Log
 
@@ -34,4 +34,4 @@ L5: El primer intento de aplicar falló con `23514: new row for relation \"rr_hu
 
 L6: Ejecución autorizada completada. Verificación en producción: `proyectos=1`, `ideas=12`, `voting=12`, `lote=12`, `urls_unicas=12`, `fuera_de_lista=0`, `eventos=12`, otros clientes sin cambios. Segunda ejecución con `--aplicar`: `a insertar: 0` y la misma verificación. Prueba enfocada 5/5. `npm run verify:all` pasó en 21,94 s con 5 warnings preexistentes y 0 errores. La página pública `/mas-marcas/ideas/en-votacion` sirve las referencias.
 
-L7: Pendiente: commit del work unit y aviso a la sesión coordinadora `01a2578b-ea7b-71f2-aab0-8e211b844cd2`.
+L7: Work unit confirmado en `3d0261c` (`feat: cargar 12 referencias de mas marcas en votacion`). Aviso a `01a2578b-ea7b-71f2-aab0-8e211b844cd2` aceptado para entrega (`b81b48bb463965d1ab682c58018b80bd`); la aceptación del mensaje no prueba lectura. Sin push, PR ni deploy: quedan a decisión del humano. La rama acumula 2495 líneas autoradas desde `origin/main` en 11 commits de trabajo anterior; no se propuso partición de entrega porque no hay solicitud de publicación.
