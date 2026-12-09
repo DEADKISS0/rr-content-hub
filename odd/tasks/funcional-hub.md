@@ -35,14 +35,16 @@ auth de `/api/subir`, `/audit/*` anónimo, expiración de sesión, grants anon,
 
 - T1 (S1, commit 611b582): commitear migración + código + test; suite 63/609 verde.
 - T2 (S2, commit 9f76ca6): `fallarSiHubo()` en `src/lib/data.ts` + test RED→GREEN (`src/lib/data-lectura.test.ts`, 3 tests). ~30 lecturas cableadas; conPortadas conserva su degradación deliberada. Suite 612 verde, typecheck limpio. Risk: item 3 — código compartido que ahora lanza en lectura fallida: páginas que antes veían tablero vacío ahora muestran el boundary de error.
-- T3 (S3): rate limit por hop confiable y conteo correcto + tests.
-- T4 (S4): `cambiar-cliente` informa fallo + test.
-- T5 (S5): chequear error del evento de transición tras voto + test.
-- T6 (S6): medir y optimizar latencia de ficha/rol.
+- T3 (S3, commit d94b64d): `ipDePeticion()` (último hop de XFF, RED→GREEN 6 casos) + fallo solo en ramas de error y éxito limpia en `entrar`/`subir`/`ideas`.
+- T4 (S4): DESCARTADA (L6): el hallazgo no se sostiene en el código real.
+- T5 (S5, commit b8fa2e1): `eventoGanadoError`/`eventoPerdidoError` mirados, test RED→GREEN (`voto-traza.test.ts`). Suite 66/620 verde.
+- T6 (S6, commits 02b6e10 + RPC): (a) getProject sin la consulta duplicada; (b) layout/en-votacion/dashboard en Promise.all (commit 02b6e10); (c) RPC `rr_hub_role_for(text, uuid)` reemplaza el cruce en memoria en `rolEnProyecto` y `getProject`, migración 20261208_hub_role_for_rpc.sql sin aplicar todavía — aplicar el SQL ANTES de desplegar el código. Delegada a worker con backstop de contexto; suite 67/629 verde.
 - T7 (S7): definición de mejoras de UI con el usuario.
 
 ## Log
 
+- L6: T4 descartada con evidencia: el selector (`selector-cliente.tsx:105-127`) ignora `proyecto`/`rol` y navega por URL, que funciona sin cookie con lecturas abiertas; el test y el comentario fijan la decisión de Santiago 2026-10-04. Cambiarlo sería una regresión.
+- L7: T5 inline (2 edits): RED 2/2 fallas → GREEN, suite 620, tsc y lint limpios. Commit b8fa2e1.
 - L4: T2 inline (el runtime rechazó la delegación por costo): RED primero
   (3 fallas), luego helper + ~30 sitios, GREEN 612/612, typecheck limpio,
   lint limpio. Commit 9f76ca6.

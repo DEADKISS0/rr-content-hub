@@ -92,40 +92,37 @@ export async function rolEnProyecto(projectId: string): Promise<VeredictoProyect
     return { rol: 'owner', email, puedeEscribir: true, puedeAprobar: true, via: 'session' };
   }
 
-  // Se cruza por correo, y el cruce se hace AQUÍ, en memoria, con dos
-  // consultas planas.
+  // El rol se pregunta a la base, en UNA llamada: `rr_hub_role_for`.
   //
-  // Por qué no un embed: `rr_hub_access.user_id` tiene su FK a `auth.users`, y
-  // `rr_hub_profiles.id` es su propia PK. **Entre las dos tablas no hay ninguna
-  // llave foránea** (medido el 2026-09-29 en `pg_constraint`: solo existe
-  // `rr_hub_access_user_id_fkey → users`). PostgREST responde
-  // `400 PGRST200 "no foreign key relationship between 'rr_hub_access' and
-  // 'rr_hub_profiles'"` y devuelve `data: null` **con** error, sin excepción.
+  // Antes se cruzaba aquí, en memoria, con dos consultas planas —todas las filas
+  // de `rr_hub_access` del proyecto y TODOS los correos de `rr_hub_profiles`— y
+  // el precio era mandar la plantilla entera de correos del equipo al servidor
+  // en cada render, para contestar por una sola persona.
   //
-  // El código solo leía `data?.role_in_project`, así que el PGRST200 pasaba
-  // desapercibido y TODO el equipo caía en `sin_rol`. Como `sin_rol` no está en
-  // `ROLE_KEYS`, `allowedTransitions` lo degradaba a lectura y `IdeaActions`
-  // escondía los botones — mientras el servidor sí aceptaba la transición. La
-  // puerta abierta y 15 piezas de Wundeer en `internal_review` Mostrando
-  // "SIN ACCIÓN DISPONIBLE" solo para el super-admin.
+  // Por qué nunca fue un embed: `rr_hub_access.user_id` tiene su FK a
+  // `auth.users`, y `rr_hub_profiles.id` es su propia PK. **Entre las dos tablas
+  // no hay ninguna llave foránea** (medido el 2026-09-29 en `pg_constraint`:
+  // solo existe `rr_hub_access_user_id_fkey → users`). PostgREST responde
+  // `400 PGRST200` con `data: null` y el error pasa desapercibido si solo se lee
+  // `data?.role_in_project`: así cayó TODO el equipo en `sin_rol` durante un día
+  // entero, con los botones escondidos mientras el servidor sí aceptaba la
+  // transición. La RPC hace ese mismo cruce dentro de Postgres, con `security
+  // definer`, y devuelve un texto: el rol, o NULL si no hay fila.
   //
-  // Es el mismo fallo que ya tenía `roster()` en la API, y por el mismo motivo:
-  // **dos tablas sin relación no se pueden embedir.** Se cruzan en memoria.
-  const [acceso, perfiles] = await Promise.all([
-    supabase.from('rr_hub_access').select('user_id, role_in_project').eq('project_id', projectId),
-    supabase.from('rr_hub_profiles').select('id, email'),
-  ]);
+  // Recibe `projectId` y no el slug a propósito: es lo que el llamador ya tiene
+  // —los cuatro llamadores pasan `project.id`— y traducir id→slug sería una
+  // lectura más, justo lo que este cambio viene a quitar.
+  //
+  // Aquí NO se mira el error, igual que antes de este cambio: el guard nunca
+  // lanza. Si la lectura falla, `rolDeLaBase` es null y se cae a `sin_rol`, que
+  // no existe en `ROLE_KEYS` y por lo tanto no concede nada. Un fallo de lectura
+  // no puede traducirse en más permisos.
+  const { data: rolDeLaBase } = await supabase.rpc('rr_hub_role_for', {
+    p_email: email,
+    p_project_id: projectId,
+  });
 
-  const porCorreo = new Map<string, string>();
-  for (const fila of (perfiles.data ?? []) as { id: string; email: string }[]) {
-    if (fila.email) porCorreo.set(fila.email.toLowerCase(), fila.id);
-  }
-  const idDeEsta = porCorreo.get(email.toLowerCase());
-  const filaDeEsta = (acceso.data ?? []).find(
-    (fila) => fila.user_id === idDeEsta,
-  ) as { role_in_project: RolProyecto } | undefined;
-
-  const rol = filaDeEsta?.role_in_project ?? 'sin_rol';
+  const rol = (rolDeLaBase as RolProyecto | null) ?? 'sin_rol';
   // `sin_rol` es lo que devuelve el guard cuando la fila no trae un rol válido.
   // No es un rol de `ROLE_KEYS`, así que ni `includes` ni el `Set` lo aceptan;
   // se resuelve comprobando los roles reales. No hay que "arreglar" el rol:
