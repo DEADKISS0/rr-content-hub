@@ -18,7 +18,7 @@ S5. Entregar al final un listado de cambios observable por el usuario, separando
 
 T1 · S2-S4 · gentle-ai-worker · done · port desde `8d99324`; RED por módulo ausente y luego 3 fallos, GREEN 9/9; verify:all 641/641; CSP intacta.
 T2 · S4 · inline · done · commit `97761b6` pusheado; deploy `rr-content-b99mez56g` READY en el alias público.
-T3 · S1-S5 · inline · in_progress · verificación pública y listado final de cambios.
+T3 · S1-S5 · inline · done · deploy corregido verificado y listado final entregado.
 
 ## Log
 
@@ -29,3 +29,7 @@ L2: Exploración: no existen `EDITAR FOTO/VIDEO` en el árbol actual ni en `main
 L3: Writer observó RED (módulo `editor-embebido` ausente; después 3 pruebas fallidas por falta de entrada y de rama `bytes`) y GREEN 9/9. Spot check del parent: `npx vitest run src/lib/editor-embebido.test.ts` → 9/9. `npm run verify:all` → 69 archivos / 641 pruebas, 0 errores y 5 warnings preexistentes, 27,01 s; `npm run build` exit 0. `/api/archivo?bytes=1` conserva puerta por catálogo, prohibición de `..`, firma de imagen, tope de 25 MB y `no-store`/`nosniff`; `next.config.ts` ya permite `blob:` en `img-src`/`media-src`.
 
 L4: Deploy `rr-content-b99mez56g-rraliadosteam-2924s-projects.vercel.app` READY y sirviendo `https://rr-content-hub-five.vercel.app`. Corrección de S4: no hay rutas `/editar/foto` ni `/editar/video` (404 confirmados); el editor vive dentro de la ficha. En la ficha pública de Wundeer O5 (`dc8895ef…`) aparecen 4 `EDITAR AQUÍ` y `FOTO O VIDEO · SE EDITA EN ESTA FICHA`, tanto en el deploy como en el alias. `/api/archivo?bytes=1` con un JPEG real devolvió 200 `image/jpeg` (48 838 B); con `path=mas-marcas/x/y.jpg` devolvió el error de archivo inexistente. CSP servida con `img-src … blob:` y `media-src … blob:`. Work unit de 818 líneas autoradas: queda registrado como slice único; la entrega posterior se decide cuando el humano pida publicar.
+
+L5: Revisión nativa RDD `review-e9365b2e1b453c69` encontró 4 findings CRITICAL introducidos: R1 bytes por service-role sin identidad; R2/R3/R4 regresión al abrir historial (PDF/texto/enlaces/videos). Corrección acotada a 76 líneas en `ca1dbc9`, validada por el revisor y aprobada con receipt `gentle-ai.review-acknowledged/v1` (`6967beee…`). Advisories no bloqueantes quedaron como trabajo futuro: descarga completa antes del tope de 25 MB, acept del picker sin `video/*`, pruebas estructurales del endpoint y clamp de `rangoTrim`.
+
+L6: Deploy final `rr-content-exrz5vxup-rraliadosteam-2924s-projects.vercel.app` READY en el alias. Verificación: ficha pública con 4 `EDITAR AQUÍ` y el subtitle; `/api/archivo?bytes=1` sin sesión responde 401 con `Entra con el código de tu cliente para editar aquí.`; portada mantiene Pesquera, MÁS MARCAS y RR ALIADOS; `.next` build y 11/11 pruebas enfocadas.
