@@ -30,7 +30,7 @@ T1 · S2-S4 · gentle-ai-worker · done · cookie-only, resolvedor único, voto/
 T2 · S5 · gentle-ai-worker · done · drag nativo con destino válido, optimismo/rollback, botones táctiles y limpieza de perfiles; RED 7 falladas → GREEN 16/16; verify:all 751/751.
 T3 · S7 · inline · done · commits `98d2d5e`/`1cbab19`/`3a43bc5`/`acb636a`; deploy `rr-content-brl0kx16a` READY.
 T4 · S1-S7 · inline · done · verificador independiente PASS en 6 afirmaciones; revisión aprobada y acknowledgeada.
-T9 · S10-S12 · gentle-ai-worker · pending · bootstrap de sesión desde perfil verificado y_tests RED→GREEN.
+T9 · S10-S12 · gentle-ai-worker · done · bootstrap desde perfil verificado y equipo público sin sesión; RED→GREEN 24/24; verify:all 780/780.
 
 ## Log
 
@@ -45,3 +45,5 @@ L4: T2 implementado: `destinoDelDrop` usa solo `allowedTransitions` + columnas d
 L5: Revisión `review-7032d031cdbe688b` encontró 4 findings críticos en el override optimista; corrección 1 fue rechazada por regresión (limpiaba antes del refresh), corrección 2 conserva `{from,to}` hasta que `ideas` trae otro estado y limpia de inmediato en error. Nueva revisión `review-9c609e3bdedda42f` aprobada y acknowledgeada (`b0d3c549…`). `verify:all` final 756/756, build OK. Verificador independiente PASS: POST anónimo con `actorProfile` forjado devuelve 403 y no cambia la idea; sin campos de perfil como identidad; rol cookie-only; destino de drag desde `allowedTransitions` + `BOARD_COLUMNS`; portada, tablero, estrategia y editores 200; HEAD=remoto.
 
 L6: Screenshot del humano: perfil «ANDRÉS SANTIAGO ROSAS RIOS» elegido, `SIN EQUIPO DE VOTACIÓN CONFIGURADO` y mensaje «No se pudo comprobar tu acceso a esa operacion.». Causa medida: el perfil vive en `localStorage` y la API exige cookie firmada; `/api/workspace/equipo` también exige cookie, por eso el dropdown del shell sale vacío. `rr_hub_profiles` sí tiene el perfil activo y `is_team_member=true`, pero no hay fila en `rr_hub_access` para Pesquera; `esSuperAdmin` lo resolvería como owner si la cookie existiera.
+
+L7: Fix `fad4fca`: `POST /api/perfil-sesion` firma cookie desde perfil verificado en DB; `/api/workspace/equipo` sin sesión devuelve equipo activo y `clientes=[]`; transportes esperan bootstrap. Deploy `rr-content-4t43kw0wq` READY. Verificador independiente PASS: equipo 21/0, cookie real 200 con atributos correctos, falso 403 sin cookie, nombre de la base aunque el cuerpo intente inyectarlo, `mi-rol=owner` con cookie, 24/24 pruebas. Revisión nativa: consentimiento declinado para este candidato, respetado sin reintento.
