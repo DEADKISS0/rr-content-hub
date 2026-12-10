@@ -28,9 +28,9 @@ describe('las ideas en votacion tienen que verse sin descubrir nada', () => {
     expect(mapa).toMatch(/ideas\.filter\(\(idea\) => idea\.status === 'voting'\)/);
   });
 
-  it('abre el desplegable solo cuando hay ideas en votacion', () => {
-    // En el banco (`esBanco`) la lista va siempre abierta; en el tablero, solo con votaciones.
-    expect(mapa).toMatch(/useState<boolean \| undefined>\(\s*(?:esBanco \|\| )?ideas\.some\(\(idea\) => idea\.status === 'voting'\) \? true : undefined\s*\)/);
+  it('el tablero llega abierto siempre (auditoría 2, 2026-12-10)', () => {
+    // Antes abría solo con votaciones; cerrado escondía todo el trabajo.
+    expect(mapa).toMatch(/useState<boolean \| undefined>\(true\)/);
   });
 
   it('el estado es real, no la prop suelta: con `open` a secas React deja de respetarlo', () => {
