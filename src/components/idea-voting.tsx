@@ -1,5 +1,6 @@
 'use client';
 
+import { avisar } from '@/lib/toast';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { voteIdea, type VotoResultado } from '@/lib/workspace-client';
@@ -162,9 +163,11 @@ export function IdeaVoting({
       // (estado, botón de siguiente paso) quede coherente: votar no refleja solo
       // un número, refleja un cambio de fase.
       setAviso('Aprobada. La idea ya pasó a revisión del cliente.');
+      avisar('Votación ganada: la idea pasó a revisión del cliente.');
       window.setTimeout(() => router.refresh(), 1400);
     } else if (resultado.votacion === 'perdida') {
-      setAviso('La votacion se decidio en contra. La idea vuelve a revision interna.');
+      setAviso('La votación se decidió en contra. La idea vuelve a revisión interna.');
+      avisar('Votación perdida: la idea vuelve a revisión interna.', 'info');
       window.setTimeout(() => router.refresh(), 1400);
     } else if (decision === 'change') {
       // El cambio pedido mueve la pieza aunque no haya mínimo. Y hay que decirlo

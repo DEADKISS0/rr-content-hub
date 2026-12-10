@@ -37,7 +37,7 @@
   --color-orquidea-40: rgba(151,61,143,.40);
   --color-orquidea-50: rgba(151,61,143,.50);
   --color-blanco-50: rgba(255,255,243,.62);
-  --color-blanco-60: rgba(255,255,243,.6);
+  --color-blanco-60: rgba(255,255,243,.7);
   --color-blanco-70: rgba(255,255,243,.78);
   /* 80 faltaba y `btn-brutal` lo usaba en su hover: un `@apply` con una clase
      que no existe tumba TODO el CSS, no solo la regla. Lo cazó el arranque del
@@ -80,7 +80,7 @@
   --blanco-30: rgba(255, 255, 243, 0.3);
   --blanco-40: rgba(255, 255, 243, 0.4);
   --blanco-50: rgba(255, 255, 243, 0.62);
-  --blanco-60: rgba(255, 255, 243, 0.6);
+  --blanco-60: rgba(255, 255, 243, 0.7);
   --blanco-70: rgba(255, 255, 243, 0.78);
   --blanco-80: rgba(255, 255, 243, 0.86);
 
@@ -411,4 +411,35 @@
 @media (max-width: 767px) {
   .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\],
   .mono-label, .eyebrow, .breadcrumb { letter-spacing: .04em; }
+}
+
+/*
+ * Contraste (Fase 1, 2026-12-10). MEDIDO con axe a 375 px: 43 textos por debajo
+ * de 4,5:1 (WCAG AA). `blanco-40` daba 3,66:1, `blanco-30` 2,46:1 y `blanco-25`
+ * 2,04:1 sobre el negro; el fucsia y la orquídea como texto, 3,4:1. Los tonos de
+ * marca se quedan para fondos, bordes y acentos; como TEXTO usan una versión que
+ * se lee. Los bordes `border-blanco-*` no cambian.
+ */
+.text-blanco-25, .text-blanco-30, .text-blanco-40 { color: rgba(255, 255, 243, .58); }
+.text-orquidea { color: #c77dc0; }
+.text-fucsia { color: #f0539f; }
+.eyebrow, .breadcrumb { color: rgba(255, 255, 243, .62); }
+
+/* Avisos (Fase 1): entran desde abajo con un pequeño rebote. */
+.toast-in { animation: toastIn .32s cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/*
+ * Transición entre pantallas (Fase 1). React <ViewTransition> en el cascarón:
+ * la pantalla que sale se desvanece y la que entra sube 8 px. Corta a propósito
+ * (220 ms): se nota que cambió la pantalla sin hacer esperar.
+ */
+::view-transition-old(.pagina) { animation: pageOut .16s ease-in both; }
+::view-transition-new(.pagina) { animation: pageIn .22s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes pageOut { to { opacity: 0; } }
+@keyframes pageIn { from { opacity: 0; transform: translateY(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-in { animation: none; }
+  ::view-transition-old(.pagina), ::view-transition-new(.pagina) { animation: none; }
 }

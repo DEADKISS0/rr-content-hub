@@ -1,5 +1,6 @@
 'use client';
 
+import { avisar } from '@/lib/toast';
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from './ui/icons';
@@ -119,6 +120,7 @@ export function VoteQuick({
       // Si la votación se decidió con este voto, el tablero entero cambia: la
       // pieza sale al cliente. Se recarga para que las columnas cuadren.
       if (resultado.votacion === 'ganada' || resultado.votacion === 'perdida') {
+        avisar(resultado.votacion === 'ganada' ? 'Votación ganada: pasa a revisión del cliente.' : 'Votación perdida: vuelve a revisión interna.', resultado.votacion === 'ganada' ? 'ok' : 'info');
         window.setTimeout(() => router.refresh(), 1100);
       }
     },

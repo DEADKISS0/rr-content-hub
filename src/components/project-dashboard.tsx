@@ -142,7 +142,7 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
 
         <ProjectMap ideas={ideas} projectSlug={projectSlug} />
 
-        <section className="mt-10 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+        <section className="mt-10">
           {/*
             MEDIDO 2026-10-05 (feedback de Santiago: «explica mejor esto, y en vez
             del numero deja los nombres de las personas»). El panel decía «1» en
@@ -167,17 +167,15 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
               </>
             ) : (
               <>
-                <h2 className="mt-3 font-display text-2xl font-bold text-blanco">
-                  {esperandoCliente.length > 0
-                    ? `${esperandoCliente.length} esperando al cliente y ${esperandoEquipo.length} al equipo.`
-                    : `${esperandoEquipo.length} esperando que el equipo las mueva.`}
-                </h2>
-                <p className="mt-3 text-sm leading-6 text-blanco-70">
-                  {esperandoCliente.length > 0 && esperandoEquipo.length > 0
-                    ? 'Son dos esperas distintas y piden cosas distintas: una la destraba el cliente, la otra alguien del equipo. Abajo está el nombre de quien tiene cada grupo encima.'
-                    : esperandoCliente.length > 0
-                      ? 'Estas piezas están en manos del cliente. Si no se mueven no es un fallo del hub: es una decisión que no ha llegado. Abajo está el nombre de a quién esperarle.'
-                      : 'Estas no dependen de nadie de fuera: están listas para que alguien del equipo las empuje. Abajo está el nombre de quién las tiene.'}
+                {/* Fase 1 (2026-12-10): el número ya está en los chips de arriba y
+                    en «Empieza por aquí». Aquí solo va lo que este panel añade:
+                    a quién hay que empujar. El panel de la derecha, que repetía
+                    las mismas listas con otro título, se quitó. */}
+                <h2 className="mt-3 font-display text-2xl font-bold text-blanco">A quién hay que empujar.</h2>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-blanco-70">
+                  En <span className="font-bold text-blanco">votación</span> esperan votos del equipo; en{' '}
+                  <span className="font-bold text-blanco">aprobación</span>, que el cliente decida; en{' '}
+                  <span className="font-bold text-blanco">cambios</span>, que el equipo rehaga.
                 </p>
               </>
             )}
@@ -235,62 +233,6 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
             )}
           </div>
 
-          {/*
-            Este panel es el detalle por rol. Se queda, pero con los nombres:
-            antes mostraba la inicial «C» como si fuera una persona.
-            */}
-          <div className="border border-blanco-20 p-5 sm:p-6">
-            <p className="eyebrow">[QUÉ ESTÁ ESPERANDO Y POR QUÉ]</p>
-            <p className="mt-3 text-sm leading-6 text-blanco-70">
-              Una pieza en <span className="font-display font-bold text-blanco">votación</span> necesita
-              votos del equipo. Una en <span className="font-display font-bold text-blanco">aprobación</span>{' '}
-              necesita que el cliente la mire. Una en <span className="font-display font-bold text-blanco">cambios</span>{' '}
-              vuelve al equipo para rehacerla. Ninguna está parada: cada una está esperando a alguien concreto.
-            </p>
-
-            {esperandoCliente.length ? (
-              <div className="mt-6">
-                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-blanco-50">
-                  ESPERANDO AL CLIENTE · {esperandoCliente.length}
-                </p>
-                <ul className="mt-3 space-y-3">
-                  {personasCliente.map((persona) => (
-                    <li key={persona.nombre} className="flex items-start gap-3 border-b border-blanco-10 pb-3 last:border-0 last:pb-0">
-                      <div className="min-w-0">
-                        <p className="font-display text-sm font-bold text-blanco">{persona.nombre}</p>
-                        <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-blanco-50">
-                          {persona.total} {persona.total === 1 ? 'PIEZA' : 'PIEZAS'}
-                        </p>
-                        <p className="mt-1 truncate font-display text-sm text-blanco-70">
-                          {persona.piezas.join(' · ')}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="mt-6 text-sm leading-6 text-blanco-60">Nadie espera al cliente: ninguna pieza depende hoy de una aprobación externa.</p>
-            )}
-
-            {esperandoEquipo.length > 0 && (
-              <div className="mt-6 border-t border-blanco-20 pt-5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-orquidea">
-                  ESPERANDO QUE LAS MUEVA EL EQUIPO · {esperandoEquipo.length}
-                </p>
-                <ul className="mt-3 space-y-2">
-                  {personasEquipo.map((persona) => (
-                    <li key={persona.nombre} className="flex items-baseline gap-2">
-                      <span className="shrink-0 font-display text-sm font-bold text-blanco">{persona.nombre}</span>
-                      <span className="font-mono text-[10px] text-blanco-50">
-                        {persona.total} {persona.total === 1 ? 'PIEZA' : 'PIEZAS'} · {persona.piezas.join(' · ')}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
         </section>
       </div>
     </main>

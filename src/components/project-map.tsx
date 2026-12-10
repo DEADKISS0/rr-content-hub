@@ -96,7 +96,14 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
  * recortaron a lo mínimo: crear vive en el header del shell y en los estados
  * vacíos, no repetido en cada sección. Cada filtro tiene un solo lugar.
  */
-export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; projectSlug: string }) {
+/**
+ * `vista="banco"` (Fase 1, 2026-12-10): el banco de piezas era la MISMA pantalla
+ * que el tablero (mismo «Empieza por aquí», misma guía, y la lista cerrada en un
+ * desplegable). En el banco lo que se viene a buscar es la lista: va abierta y
+ * sin el resumen de esperas, que ya vive en el tablero.
+ */
+export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: BoardIdea[]; projectSlug: string; vista?: 'tablero' | 'banco' }) {
+  const esBanco = vista === 'banco';
   const [filters, setFilters] = useState<BoardFilters>({ query: '', phase: 'all', act: 'all', view: 'map', category: 'all' });
   const [contentType, setContentType] = useState<ContentTypeFilter>('all');
   const [origen, setOrigen] = useState<OrigenTab>('all');
@@ -130,7 +137,7 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
   // usuario o por el navegador). Con estado propio el desplegable se puede
   // abrir solo de verdad y ademas el usuario lo puede cerrar a voluntad.
   const [todasAbiertas, setTodasAbiertas] = useState<boolean | undefined>(
-    ideas.some((idea) => idea.status === 'voting') ? true : undefined
+    esBanco || ideas.some((idea) => idea.status === 'voting') ? true : undefined
   );
   const dirty = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all' || contentType !== 'all' || origen !== 'all';
 
@@ -157,12 +164,12 @@ export function ProjectMap({ ideas, projectSlug }: { ideas: BoardIdea[]; project
           botón de cliente y un contador de info faltante que repetían lo que
           la barra y cada tarjeta ya dicen. */}
       <div className="mb-4">
-        <p className="eyebrow">[MAPA DE OPERACIÓN]</p>
-        <h2 id="board-title" className="section-heading mt-2">Todo el flujo, en una vista.</h2>
+        <p className="eyebrow">{esBanco ? '[TODAS LAS PIEZAS]' : '[MAPA DE OPERACIÓN]'}</p>
+        <h2 id="board-title" className="section-heading mt-2">{esBanco ? 'Busca, filtra y abre cualquier pieza.' : 'Todo el flujo, en una vista.'}</h2>
       </div>
 
       {/* Lo primero ya no son 25 tarjetas: es lo que necesita respuesta. */}
-      <StartHere ideas={ideas} projectSlug={projectSlug} />
+      {!esBanco && <StartHere ideas={ideas} projectSlug={projectSlug} />}
 
       {/* División orgánico / pauta: tabs limpias con conteo real. */}
       <div className="mb-6">
