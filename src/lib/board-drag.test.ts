@@ -174,21 +174,21 @@ describe('el tablero usa el helper y el rol del servidor', () => {
   });
 
   it('la columna valida el drop con el helper, no con una lista propia', () => {
-    expect(mapa).toContain('destinoDelDrop(activeRole');
+    expect(mapa).toContain('boardMove(idea.status, target)');
     // El estado de la tarjeta NO se escribe a mano: sale de `allowedTransitions`
     // por dentro del helper. Si apareciera acá una lista de estados, habría dos.
     expect(mapa).not.toMatch(/\.to ===|statuses\.includes\('\w+'\)/);
     // El destino que se manda al servidor es el que devolvió el helper.
-    expect(mapa).toMatch(/transitionIdeaStatus\(/);
-    expect(mapa).toMatch(/toStatus/);
+    expect(mapa).toContain("postWorkspaceAction('board-move'");
+    expect(mapa).toMatch(/target/);
     expect(mapa).toMatch(/fromStatus/);
   });
 
   it('el drag vive en un agarre pequeño, no en la tarjeta ni en el enlace', () => {
     // Arrastrar el `<article>` entero (o el `<a>` estirable) rompe el clic que
     // abre la ficha: el navegador convierte cada intento de tocar en un drag.
-    expect(mapa).toMatch(/onDragStart=/);
-    expect(mapa).toContain("dataTransfer.setData('text/plain', idea.id)");
+    expect(mapa).toMatch(/onPointerDown=/);
+    expect(mapa).toContain('setPointerCapture(event.pointerId)');
     const laTarjeta = tarjeta(mapa);
     expect(laTarjeta.length).toBeGreaterThan(0);
     // La etiqueta de apertura del `<article>` —lo que se arrastraría si el drag
@@ -227,8 +227,8 @@ describe('el tablero usa el helper y el rol del servidor', () => {
     // En un celular no hay drag nativo. Los botones salen de la misma lista
     // (`destinosValidos`) que hace válido el drop, así que no pueden ofrecer un
     // movimiento que el arrastre no permita, ni al revés.
-    expect(mapa).toMatch(/destinosValidos/);
-    expect(mapa).toMatch(/<button[\s\S]{0,300}onClick=\{\(\) => void mover\(/);
+    expect(mapa).toMatch(/boardMove\(idea.status, key\)/);
+    expect(mapa).toMatch(/<button[\s\S]{0,300}onClick=\{\(\) => void movePiece\(/);
   });
 
   it('los campos de perfil no vuelven a los componentes', () => {
@@ -248,13 +248,13 @@ describe('el tablero usa el helper y el rol del servidor', () => {
 
 describe('el override vive hasta que el servidor lo confirma', () => {
   const mapa = codigo('src/components/project-map.tsx');
-  const mover = mapa.slice(mapa.indexOf('const mover'), mapa.indexOf('}, [activeRole'));
+  const mover = mapa.slice(mapa.indexOf('async function movePiece'), mapa.indexOf('function startDrag'));
 
   it('guarda `from` y `to`, y solo se aplica mientras el servidor siga en `from`', () => {
     // Sin el `from` no se puede saber si el estado del servidor es el viejo
     // (todavía no llegó el refresh) o uno nuevo de otra persona.
     expect(mapa).toMatch(/useState<Record<string, \{ from: string; to: string \}>>/);
-    expect(mover).toMatch(/\{ from: desde, to: toStatus \}/);
+    expect(mover).toMatch(/\{ from: idea.status, to: status \}/);
     expect(mapa).toMatch(/idea\.status === pedido\.from/);
   });
 
@@ -266,11 +266,9 @@ describe('el override vive hasta que el servidor lo confirma', () => {
     expect(mapa).toMatch(/idea\.status !== pedido\.from[\s\S]{0,160}delete limpio\[idea\.id\]/);
   });
 
-  it('el error lo borra de inmediato, con mensaje, y el `finally` libera el in-flight', () => {
-    const ramaError = mover.slice(mover.indexOf('if (error)'));
-    expect(ramaError).toMatch(/olvidar\(idea\.id\)/);
-    expect(ramaError).toMatch(/setAviso\(`No se movió/);
-    expect(mover).toMatch(/\.finally\(\(\) => \{[\s\S]{0,200}enVuelo\.current\.delete\(idea\.id\)/);
+  it('no mueve localmente antes del éxito y siempre libera la pieza', () => {
+    expect(mover).toMatch(/else if \(result\?\.success[\s\S]{0,250}setPendiente/);
+    expect(mover).toMatch(/finally \{[\s\S]{0,200}enVuelo\.current\.delete\(idea\.id\)/);
   });
 });
 
@@ -284,9 +282,9 @@ describe('el movimiento se cierra pase lo que pase', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('`mover` atrapa el rechazo y no suelta el in-flight antes de tiempo', () => {
     const mapa = codigo('src/components/project-map.tsx');
-    const cuerpo = mapa.slice(mapa.indexOf('const mover'), mapa.indexOf('}, [activeRole'));
-    expect(cuerpo).toMatch(/\.catch\(/);
-    expect(cuerpo).toMatch(/\.finally\(\(\) => \{[\s\S]{0,200}enVuelo\.current\.delete\(idea\.id\)/);
+    const cuerpo = mapa.slice(mapa.indexOf('async function movePiece'), mapa.indexOf('function startDrag'));
+    expect(cuerpo).toMatch(/\} catch \{/);
+    expect(cuerpo).toMatch(/finally \{[\s\S]{0,200}enVuelo\.current\.delete\(idea\.id\)/);
   });
   it('ni `{}` ni un rechazo son un éxito; `success: true` sí', async () => {
     expect(pares.length, 'el motor no ofrece ningún movimiento de owner').toBeGreaterThan(0);

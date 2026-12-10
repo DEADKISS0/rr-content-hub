@@ -131,10 +131,10 @@ describe('cada tarjeta muestra un único PRÓXIMO PASO', () => {
 });
 
 describe('lo que ya funcionaba sigue igual', () => {
-  it('arrastre, botones táctiles, votos y enlaces no se tocan', () => {
+  it('el agarre táctil conserva votos, enlaces y alternativa por botón', () => {
     const fuente = mapa();
-    expect(fuente).toMatch(/onDragStart=/);
-    expect(fuente).toMatch(/<button[\s\S]{0,300}onClick=\{\(\) => void mover\(/);
+    expect(fuente).toMatch(/onPointerDown=/);
+    expect(fuente).toMatch(/<button[\s\S]{0,300}onClick=\{\(\) => void movePiece\(/);
     expect(fuente).toMatch(/contenedorClase="relative z-10"/);
     expect(fuente).toMatch(/href=\{`\/\$\{projectSlug\}\/ideas\/\$\{idea\.id\}`\}/);
     // El próximo paso es LECTURA, no una acción más: si fuera un botón

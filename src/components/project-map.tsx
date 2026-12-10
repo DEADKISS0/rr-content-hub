@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { actGroup, daysSince, statusMeta, ROLE_KEYS, STATUS_LABEL, TONE_CLASS, type RoleKey, type WorkflowStatus } from '@/lib/flow';
-import { destinoDelDrop } from '@/lib/board-drag';
-import { transitionIdeaStatus } from '@/lib/workspace-client';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { actGroup, daysSince, statusMeta, ROLE_KEYS, TONE_CLASS, type RoleKey, type WorkflowStatus } from '@/lib/flow';
+import { boardMove, canMoveBoard, isBoardDestination, type BoardDestination } from '@/lib/board-move';
+import { postWorkspaceAction } from '@/lib/workspace-client';
 import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { VoteQuick } from './vote-quick';
 import { BOARD_COLUMNS } from '@/lib/queues';
@@ -131,22 +132,16 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
    * servidor todavío viejo de un servidor que ya cambió de estado.
    */
   const [pendiente, setPendiente] = useState<Record<string, { from: string; to: string }>>({});
-  const [aviso, setAviso] = useState('');
-  /**
-   * La pieza que se está arrastrando.
-   *
-   * Hace falta en estado porque `onDragOver` NO puede leer `dataTransfer` (el
-   * navegador lo esconde durante el arrastre, por seguridad). Y es lo que deja
-   * iluminar solo las columnas que de verdad aceptan esta pieza.
-   */
-  const [arrastrando, setArrastrando] = useState<{ id: string; status: string } | null>(null);
-  /**
-   * Las piezas con un movimiento en vuelo.
-   *
-   * Un `Set` en un `ref` y no en estado: no se pinta, y un segundo drop de la
-   * misma tarjeta tiene que verlo en el acto, sin esperar un render. El servidor
-   * vuelve a cortar el doble movimiento con el 409 de estado.
-   */
+  const [dragging, setDragging] = useState<BoardIdea | null>(null);
+  const [hovered, setHovered] = useState<BoardDestination | null>(null);
+  const [menu, setMenu] = useState<BoardIdea | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [confirmation, setConfirmation] = useState<{ idea: BoardIdea; target: BoardDestination; votes: number; minimum: number } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const suppressClick = useRef(false);
+  const drag = useRef<{ id: number; idea: BoardIdea; x: number; y: number; active: boolean; timer?: number } | null>(null);
+
   const enVuelo = useRef(new Set<string>());
 
   // La tarjeta se pinta con el estado que pidió el usuario, no con el de la
@@ -169,11 +164,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     [ideas, enMovimiento],
   );
   const visible = useMemo(() => conPendiente.filter((idea) => matches(idea, filters, contentType, origen)), [conPendiente, filters, contentType, origen]);
-
-  /** Borra el pedido de una pieza. */
-  const olvidar = useCallback((ideaId: string) => {
-    setPendiente((actual) => { const copia = { ...actual }; delete copia[ideaId]; return copia; });
-  }, []);
 
   /**
    * Descarta los pedidos que el servidor ya resolvió.
@@ -207,60 +197,89 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     podarPedidos(ideas);
   }
 
-  /**
-   * Los movimientos que esta tarjeta puede hacer, por columna.
-   *
-   * Es la MISMA lista para el arrastre y para los botones táctiles: el drop es
-   * válido si la columna aparece aquí, y los botones son estos. Una sola regla
-   * (`destinoDelDrop` → `allowedTransitions`), dos formas de dispararla.
-   *
-   * Se excluye la columna donde la pieza YA está: soltar sobre tu propia columna
-   * no es un movimiento, y en una columna de varios estados `destinoDelDrop`
-   * podría devolver un estado hermano que nadie pidió.
-   */
-  const destinosValidos = (idea: BoardIdea) =>
-    BOARD_COLUMNS
-      .filter((column) => !(column.statuses as readonly string[]).includes(idea.status))
-      .map((column) => ({ column, to: destinoDelDrop(activeRole, idea.status, column.statuses) }))
-      .filter((destino): destino is { column: (typeof BOARD_COLUMNS)[number]; to: WorkflowStatus } => destino.to !== null);
+  useEffect(() => {
+    if (confirmation && !dialog.current?.open) dialog.current?.showModal();
+    if (!confirmation && dialog.current?.open) dialog.current.close();
+  }, [confirmation]);
 
-  /**
-   * Mueve una pieza y deja el tablero coherente pase lo que pase.
-   *
-   * El cuerpo va sin perfiles: desde T1 la identidad y el rol salen de la cookie
-   * firmada, y `role` aquí es solo la comprobación local de la interfaz. El
-   * servidor decide de nuevo con la suya.
-   */
-  const mover = useCallback(async (idea: BoardIdea, toStatus: WorkflowStatus) => {
-    if (enVuelo.current.has(idea.id)) return;
-    const desde = idea.status as WorkflowStatus;
-    if (desde === toStatus) return;
+  useEffect(() => () => window.clearTimeout(drag.current?.timer), []);
+
+  function destination(x: number, y: number) {
+    const key = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-board-destination]')?.dataset.boardDestination;
+    return key && isBoardDestination(key) ? key : null;
+  }
+
+  async function movePiece(idea: BoardIdea, target: BoardDestination, confirmSkip = false) {
+    if (!canMoveBoard(activeRole) || enVuelo.current.has(idea.id) || enMovimiento[idea.id] || !boardMove(idea.status, target)) return;
     enVuelo.current.add(idea.id);
-    setPendiente((actual) => ({ ...actual, [idea.id]: { from: desde, to: toStatus } }));
-    setAviso('');
-    const { error } = await transitionIdeaStatus({
-      ideaId: idea.id,
-      fromStatus: desde,
-      toStatus,
-      // La nota queda en el historial: es lo que explica después que el
-      // movimiento salió del tablero y no de la ficha.
-      note: `Movimiento desde el tablero: ${STATUS_LABEL[desde]} → ${STATUS_LABEL[toStatus]}.`,
-      role: activeRole,
-    }).catch(() => ({ error: 'No se pudo contactar al servidor.' })).finally(() => {
+    setMenu(null);
+    setConfirmation(null);
+    setSaving(true);
+    setMessage('');
+    try {
+      const result = await postWorkspaceAction('board-move', { ideaId: idea.id, fromStatus: idea.status, target, confirmSkip });
+      if (result?.requiresConfirmation) {
+        setConfirmation({ idea, target, votes: Number(result.votes), minimum: Number(result.minimum) });
+      } else if (result?.success && typeof result.status === 'string') {
+        const status = result.status;
+        setPendiente(current => ({ ...current, [idea.id]: { from: idea.status, to: status } }));
+        setFilters(current => ({ ...current, phase: 'all', act: 'all' }));
+        setMessage(`«${idea.title}» se movió a ${BOARD_COLUMNS.find(column => column.key === target)?.label ?? target}.`);
+        router.refresh();
+      } else {
+        setMessage(typeof result?.error === 'string' ? result.error : 'No se pudo mover la pieza.');
+        router.refresh();
+      }
+    } catch {
+      setMessage('No se pudo comprobar el movimiento. Recarga el tablero antes de volver a intentar.');
+    } finally {
       enVuelo.current.delete(idea.id);
-    });
-    if (error) {
-      // Error: la tarjeta vuelve YA a su columna, sin esperar al refresh.
-      olvidar(idea.id);
-      setAviso(`No se movió · ${error}`);
-      return;
+      setSaving(false);
     }
-    // Éxito: el override se queda hasta que `ideas` traiga otro estado. Así la
-    // tarjeta no vuelve a la columna vieja ni se puede arrastrar de nuevo con un
-    // `fromStatus` que el servidor ya no tiene.
-    router.refresh();
-    setAviso(`✓ ${STATUS_LABEL[toStatus]}.`);
-  }, [activeRole, olvidar, router]);
+  }
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>, idea: BoardIdea) {
+    if (!event.isPrimary || event.button !== 0 || saving) return;
+    suppressClick.current = false;
+    setMenu(null);
+    const state = { id: event.pointerId, idea, x: event.clientX, y: event.clientY, active: false, timer: undefined as number | undefined };
+    drag.current = state;
+    // Capture keeps touch tracking on the handle while the finger crosses columns.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.pointerType !== 'mouse') {
+      state.timer = window.setTimeout(() => {
+        if (drag.current !== state) return;
+        state.active = true;
+        setDragging(idea);
+      }, 250);
+    }
+  }
+
+  function trackDrag(event: PointerEvent<HTMLButtonElement>) {
+    const state = drag.current;
+    if (!state || state.id !== event.pointerId) return;
+    if (!state.active && event.pointerType === 'mouse' && Math.hypot(event.clientX - state.x, event.clientY - state.y) >= 6) {
+      state.active = true;
+      setDragging(state.idea);
+    }
+    if (state.active) setHovered(destination(event.clientX, event.clientY));
+  }
+
+  function endDrag(event: PointerEvent<HTMLButtonElement>, cancelled = false) {
+    const state = drag.current;
+    if (!state || state.id !== event.pointerId) return;
+    window.clearTimeout(state.timer);
+    drag.current = null;
+    setDragging(null);
+    setHovered(null);
+    if (state.active) {
+      suppressClick.current = true;
+      const key = cancelled ? null : destination(event.clientX, event.clientY);
+      if (key) void movePiece(state.idea, key);
+      window.setTimeout(() => { suppressClick.current = false; }, 0);
+    }
+  }
+
   const maxColumn = Math.max(1, ...BOARD_COLUMNS.map((column) => visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status)).length));
   /**
    * Las columnas que se pintan de verdad.
@@ -328,14 +347,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
         <h2 id="board-title" className="section-heading mt-2">Todo el flujo, en una vista.</h2>
       </div>
 
-      {/* El resultado de un movimiento, en una región viva: es el mensaje del
-          servidor el que dice qué pasó (o por qué no), no un texto inventado. */}
-      {aviso && (
-        <div role="status" className="mb-4 border border-blanco-20 bg-blanco-05 p-3 font-mono text-xs leading-5 text-blanco">
-          {aviso}
-        </div>
-      )}
-
       {/* Lo primero ya no son 25 tarjetas: es lo que necesita respuesta. */}
       <StartHere ideas={ideas} projectSlug={projectSlug} />
 
@@ -389,6 +400,36 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
         </summary>
         <div className="p-4 pt-0">
 
+      <dialog ref={dialog} aria-labelledby="vote-skip-title" onCancel={() => setConfirmation(null)}
+        className="m-auto max-w-[calc(100%-2rem)] border border-blanco-40 bg-negro p-5 text-blanco backdrop:bg-black/70">
+        {confirmation && <>
+          <h3 id="vote-skip-title" className="font-display text-lg font-bold">¿Saltar la votación?</h3>
+          <p className="mt-2">«{confirmation.idea.title}» tiene {confirmation.votes} de {confirmation.minimum} votos a favor. El salto y tu perfil quedarán en el historial.</p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" className="border border-blanco-40 px-3 py-2" onClick={() => setConfirmation(null)}>Cancelar</button>
+            <button type="button" className="btn-brutal" onClick={() => void movePiece(confirmation.idea, confirmation.target, true)}>Saltar votación</button>
+          </div>
+        </>}
+      </dialog>
+      <p role="status" aria-live="polite" className="mb-2 text-sm text-blanco-80">{saving ? 'Guardando movimiento…' : message}</p>
+      {(dragging || menu) && createPortal(
+        <div className="fixed inset-x-2 bottom-4 z-[100] mx-auto max-w-4xl border border-blanco-40 bg-negro p-2 shadow-lg">
+          <p className="mb-2 text-sm text-blanco">{dragging ? 'Suelta la pieza en una etapa' : `Mover «${menu?.title}» a:`}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {BOARD_COLUMNS.map(column => {
+              const key = column.key;
+              const idea = dragging ?? menu;
+              if (!idea || !isBoardDestination(key) || !boardMove(idea.status, key)) return null;
+              const classes = `min-h-[44px] border px-2 py-2 text-center text-sm text-blanco ${hovered === key ? 'border-mostaza' : 'border-blanco-40'}`;
+              return dragging
+                ? <div key={key} data-board-destination={key} className={classes}>{column.label}</div>
+                : <button key={key} type="button" className={classes} onClick={() => void movePiece(idea, key)}>{column.label}</button>;
+            })}
+          </div>
+          {!dragging && <button type="button" className="mt-2 min-h-[44px] px-2 text-blanco" onClick={() => setMenu(null)}>Cancelar</button>}
+        </div>,
+        document.body,
+      )}
       {filters.view === 'map' ? (
         <div key={`map-${filters.phase}`} className={`view-in grid gap-px border border-blanco-20 bg-blanco-10 ${filters.phase === 'all' ? 'lg:grid-cols-2 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
           {columnas.map((column, index) => {
@@ -396,40 +437,8 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
             const originalIndex = BOARD_COLUMNS.findIndex((item) => item.key === column.key);
             const filtered = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all';
             return (
-              <section
-                key={column.key}
-                aria-label={column.label}
-                className={`flex min-h-[22rem] flex-col bg-negro p-4 ${
-                  arrastrando && destinoDelDrop(activeRole, arrastrando.status, column.statuses)
-                    ? 'outline outline-2 -outline-offset-2 outline-mostaza'
-                    : ''
-                }`}
-                onDragOver={(event) => {
-                  // `onDragOver` es el ÚNICO sitio donde el navegador decide si
-                  // una columna acepta el drop: sin `preventDefault` aquí,
-                  // `onDrop` no llega nunca. Y solo se acepta si el helper da un
-                  // destino: 0 candidatos o dos no son un movimiento.
-                  if (!arrastrando) return;
-                  if (!destinoDelDrop(activeRole, arrastrando.status, column.statuses)) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = 'move';
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  const ideaId = event.dataTransfer.getData('text/plain');
-                  const idea = conPendiente.find((item) => item.id === ideaId);
-                  setArrastrando(null);
-                  if (!idea) return;
-                  // Soltar en la columna donde ya está no es mover: en una
-                  // columna de varios estados el helper podría devolver un
-                  // estado hermano que nadie pidió.
-                  if ((column.statuses as readonly string[]).includes(idea.status)) return;
-                  const destino = destinoDelDrop(activeRole, idea.status, column.statuses);
-                  if (!destino) return;
-                  void mover(idea, destino);
-                }}
-              >
-                <header className="mb-4 border-b border-blanco-10 pb-3">
+              <section key={column.key} aria-label={column.label} data-board-destination={column.key} className={`flex min-h-[22rem] flex-col bg-negro p-4 ${hovered === column.key ? 'ring-2 ring-inset ring-mostaza' : ''}`}>
+                                <header className="mb-4 border-b border-blanco-10 pb-3">
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-mono text-[10px] text-blanco-40">{posicionDeColumna(index, columnas.length)}</span>
                     <b key={items.length} className="anim-count font-display text-xl font-bold leading-none text-blanco">{items.length}</b>
@@ -462,7 +471,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                       : null;
                     // Los destinos de ESTA pieza con ESTE rol: la misma lista
                     // para el arrastre y para los botones táctiles.
-                    const destinos = destinosValidos(idea);
                     /* El siguiente paso del flujo para ESTE rol en ESTE estado.
                        Sale del helper, que pregunta al motor: una sola
                        transición, o `null` y la tarjeta no dice nada. Es
@@ -534,48 +542,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                               </span>
                             )}
                           </div>
-                          {/* MOVER: el agarre para arrastrar y, para el dedo,
-                              los botones con los MISMOS destinos válidos.
-
-                              Va aparte del `<article>` y del `<a>` estirable a
-                              propósito: poner `draggable` en la tarjeta o en el
-                              enlace convertiría cada intento de abrir la ficha
-                              en un arrastre. El agarre es chico y lleva
-                              `relative z-10`, como la zona de voto, para quedar
-                              por encima del pseudo-elemento del título. */}
-                          {destinos.length > 0 && (
-                            <div className="relative z-10 flex flex-wrap items-center gap-1.5">
-                              <span
-                                draggable
-                                aria-label="Arrastrar para mover la pieza"
-                                title="Arrastra esta pieza a otra columna"
-                                onDragStart={(event) => {
-                                  event.dataTransfer.setData('text/plain', idea.id);
-                                  event.dataTransfer.effectAllowed = 'move';
-                                  setArrastrando({ id: idea.id, status: idea.status });
-                                }}
-                                onDragEnd={() => setArrastrando(null)}
-                                className="inline-flex min-h-[28px] cursor-grab select-none items-center gap-1 border border-blanco-20 bg-blanco-05 px-2 font-mono text-[10px] uppercase tracking-wider text-blanco-50 transition-colors hover:border-blanco-40 hover:text-blanco active:cursor-grabbing"
-                              >
-                                <span aria-hidden>⋮⋮</span> ARRASTRAR
-                              </span>
-                              {destinos.map(({ column, to }) => (
-                                <button
-                                  key={column.key}
-                                  type="button"
-                                  onClick={() => void mover(idea, to)}
-                                  disabled={enMovimiento[idea.id] !== undefined}
-                                  title={`Mover a ${column.label}: ${STATUS_LABEL[to]}`}
-                                  // 44 px de alto: es la alternativa TÁCTIL del
-                                  // arrastre, y por debajo de eso el dedo la roza
-                                  // (la misma medida que se aplicó a las pestañas).
-                                  className="inline-flex min-h-[44px] items-center border border-blanco-20 px-3 font-mono text-[10px] uppercase tracking-wider text-blanco-60 transition-colors hover:border-blanco-40 hover:text-blanco disabled:opacity-50"
-                                >
-                                  → {column.label}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                           {/* MEDIDO 2026-10-04 en 390 px con dedo real: el
                               `after:absolute after:inset-0` de este patron es un
                               *stretched link*: el titulo se estira a toda la
@@ -611,6 +577,19 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                           )}
                           <div className="flex items-center gap-3 border-t border-blanco-10 pt-3">
                             <ActorChip who={meta.who} />
+                            {canMoveBoard(activeRole) && BOARD_COLUMNS.some(({ key }) => isBoardDestination(key) && boardMove(idea.status, key)) && (
+                              <button type="button" disabled={saving || Boolean(enMovimiento[idea.id])} aria-label={`Mover ${idea.title}`}
+                                className="relative z-20 ml-auto min-h-[44px] min-w-[44px] cursor-grab select-none border border-blanco-20 px-2 text-xs text-blanco active:cursor-grabbing disabled:opacity-50"
+                                style={{ touchAction: 'none' }}
+                                onPointerDown={event => startDrag(event, idea)}
+                                onPointerMove={trackDrag}
+                                onPointerUp={event => endDrag(event)}
+                                onPointerCancel={event => endDrag(event, true)}
+                                onLostPointerCapture={event => endDrag(event, true)}
+                                onClick={() => { if (!suppressClick.current) setMenu(menu?.id === idea.id ? null : idea); }}>
+                                ↕ Mover
+                              </button>
+                            )}
                           </div>
 
                           {/* MEDIDO 2026-10-01: 19 ideas carrying `voting` con
