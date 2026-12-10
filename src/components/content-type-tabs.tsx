@@ -46,7 +46,7 @@ export function ContentTypeTabs({
     <nav
       role="tablist"
       aria-label="Tipo de contenido"
-      className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-sm:pr-8 max-sm:[mask-image:linear-gradient(to_right,black_80%,transparent)]"
       onKeyDown={handleKeyDown}
     >
       {tabs.map((tab) => {

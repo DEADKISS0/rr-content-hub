@@ -4,7 +4,9 @@ import Image from 'next/image';
 import { salir } from '@/lib/hub-client';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, ViewTransition } from 'react';
+import { Toaster } from '@/components/ui/toaster';
+import { BuscadorGlobal, abrirBuscador } from '@/components/buscador-global';
 import { GuidedTour } from './guided-tour';
 import { Icon, type IconName } from './ui/icons';
 import { SelectorPerfil } from '@/components/selector-perfil';
@@ -46,6 +48,13 @@ const PRINCIPAL: readonly { label: string; path: string; help: string; icon: Ico
 const SECUNDARIO: readonly { label: string; path: string; help: string; icon: IconName }[] = [
   { label: 'EN MARCHA', path: '/produccion', help: 'Rodaje y edición', icon: 'camera' },
   { label: 'LO PUBLICADO', path: '/publicaciones', help: 'Lo que ya salió y la pauta', icon: 'publish' },
+];
+
+const INFERIOR: readonly { label: string; path: string; icon: IconName }[] = [
+  { label: 'TABLERO', path: '', icon: 'map' },
+  { label: 'PIEZAS', path: '/ideas', icon: 'pieces' },
+  { label: 'DECIDIR', path: '/aprobaciones', icon: 'decisions' },
+  { label: 'PUBLICAR', path: '/redes', icon: 'publish' },
 ];
 
 const STORAGE_KEY = 'rr-hub-aside';
@@ -151,6 +160,9 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  // En celular el bloque de acceso (registro, invitado, perfil, votación) se
+  // pliega detrás de un botón: apilado ocupaba 181 px de una barra fija.
+  const [accesoOpen, setAccesoOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileFirstItemRef = useRef<HTMLAnchorElement>(null);
   const collapsed = useSyncExternalStore(subscribeAside, readAside, () => false);
@@ -280,10 +292,10 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 border-b border-blanco-20 bg-negro/95 backdrop-blur">
+      <div className="min-w-0 flex-1 max-md:pb-16">
+        <header className="sticky top-0 z-20 max-md:relative border-b border-blanco-20 bg-negro/95 backdrop-blur">
           <div className="flex items-center justify-between gap-3 px-5 py-3 md:px-10">
-            <button onClick={() => setMenuOpen(true)} className="inline-flex items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-xs text-blanco-70 md:hidden">
+            <button onClick={() => setMenuOpen(true)} className="inline-flex min-h-[44px] items-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 md:hidden">
               <Icon name="list" size={14} /> MENÚ
             </button>
             <div className="hidden items-center gap-4 md:flex">
@@ -327,6 +339,17 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
               </Link>
             </div>
             <div className="flex items-center gap-2">
+              {/* Buscador global (Auditoría 2, I1): en todas las pantallas. */}
+              <button
+                type="button"
+                onClick={abrirBuscador}
+                aria-label="Buscar en el hub (Ctrl+K)"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 transition-colors hover:border-blanco-50 hover:text-blanco"
+              >
+                <Icon name="search" size={14} />
+                <span className="hidden lg:inline">BUSCAR</span>
+                <kbd className="hidden border border-blanco-20 px-1 text-[11px] text-blanco-60 lg:inline">⌘K</kbd>
+              </button>
               {/* El hub está en modo abierto mientras el login de Google se
                   resuelve: el acceso no se pide, así que aquí ya no hay nada
                   que entrar. El botón se guardó en el código, no se borra —
@@ -384,7 +407,20 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                    Ahora el selector está AQUÍ, en la barra de la pantalla en la que
                    se está. El enlace a la pantalla de votación se queda al lado,
                    porque esa lista de ideas para votar es útil en sí misma. */
-                <div className="flex flex-wrap items-start gap-2">
+                <>
+                <button
+                  type="button"
+                  aria-expanded={accesoOpen}
+                  aria-controls="acceso-movil"
+                  onClick={() => setAccesoOpen((abierto) => !abierto)}
+                  className="inline-flex min-h-[44px] items-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 md:hidden"
+                >
+                  <Icon name="chevron" size={12} className={`transition-transform ${accesoOpen ? '-rotate-90' : 'rotate-90'}`} /> ENTRAR
+                </button>
+                <div
+                  id="acceso-movil"
+                  className={`${accesoOpen ? 'anim-slide-down absolute inset-x-0 top-full z-30 flex border-b border-blanco-20 bg-negro p-4' : 'hidden'} flex-wrap items-start gap-2 md:static md:flex md:border-0 md:bg-transparent md:p-0`}
+                >
                   <EntradaHub proyecto={slug} clientes={[{ slug, nombre: project.name }]} />
                   <SelectorPerfil slug={slug} pedirEquipo />
                   <Link
@@ -394,11 +430,12 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                     VOTACIÓN INTERNA
                   </Link>
                 </div>
+                </>
               ))}
 
               {puedeEscribir ? (
-                <Link href={`/${slug}/ideas/nueva`} className="btn-brutal inline-flex items-center gap-2">
-                  <Icon name="plus" size={14} /> NUEVA PIEZA
+                <Link href={`/${slug}/ideas/nueva`} aria-label="NUEVA PIEZA" className="btn-brutal inline-flex items-center gap-2 max-md:min-h-[44px] max-md:px-3">
+                  <Icon name="plus" size={14} /> <span className="max-md:hidden">NUEVA PIEZA</span><span className="md:hidden">NUEVA</span>
                 </Link>
               ) : (
                 /* MEDIDO 2026-10-03. Este <span> decía SOLO LECTURA y era
@@ -418,10 +455,33 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
             HTML invalido, y `getByRole('contentinfo')` del pie quedaba en un
             árbol raro. Aquí solo se entrega el contenido y el pie, sin `main`:
             cada página conserva el suyo. */}
-        {children}
+        <ViewTransition default="pagina">{children}</ViewTransition>
         <HubFooter slug={slug} projectName={project.name} />
       </div>
 
+      {/* Navegación inferior en celular (Fase 1, 2026-12-10). El menú lateral
+          sigue para todo lo demás; estas cuatro son las que se usan a diario y
+          quedan bajo el pulgar. */}
+      <nav aria-label="Navegación rápida" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-blanco-20 bg-negro/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        {INFERIOR.map((item) => {
+          const href = `/${slug}${item.path}`;
+          const activo = item.path ? pathname.startsWith(href) : pathname === `/${slug}`;
+          return (
+            <Link
+              key={item.label}
+              href={href}
+              aria-current={activo ? 'page' : undefined}
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-1 font-mono text-[11px] transition-colors ${activo ? 'text-blanco' : 'text-blanco-60'}`}
+            >
+              <span className={`transition-transform duration-200 ${activo ? '-translate-y-0.5 text-mostaza' : ''}`}><Icon name={item.icon} size={18} /></span>
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <Toaster />
+      <BuscadorGlobal />
       <GuidedTour />
     </div>
   );

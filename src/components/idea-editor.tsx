@@ -1,5 +1,6 @@
 'use client';
 
+import { avisar } from '@/lib/toast';
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateIdea, type EditableIdea } from '@/lib/workspace-client';
@@ -109,9 +110,10 @@ export function IdeaEditor({
 
     const n = actualizado?.length ?? 0;
     setGuardado(`✓ Guardado. ${n} ${n === 1 ? 'campo corregido' : 'campos corregidos'}.`);
+    avisar(`Guardado: ${n} ${n === 1 ? 'campo corregido' : 'campos corregidos'}.`);
     // Se deja abierto para que se vea el resultado; la recarga del servidor
     // pone el embed y los textos al día.
-    setTimeout(() => router.refresh(), 1200);
+    router.refresh();
   }, [titulo, descripcion, objetivo, camara, talento, edicion, referencia, ideaId, initial, router]);
 
   if (soloLectura) {

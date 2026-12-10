@@ -206,7 +206,10 @@ export function GuidedTour() {
   useEffect(() => {
     reducido.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
-      if (window.localStorage.getItem(CLAVE) !== 'visto') {
+      // En celular no se abre sola: tapaba la barra y el primer contenido en
+      // cada primera visita. Ahí se abre solo con el botón «¿Cómo se usa?».
+      const escritorio = window.matchMedia('(min-width: 768px)').matches;
+      if (escritorio && window.localStorage.getItem(CLAVE) !== 'visto') {
         const t = window.setTimeout(() => setPaso(0), 700);
         return () => window.clearTimeout(t);
       }
@@ -322,12 +325,12 @@ export function GuidedTour() {
            barra que cruzaba la pantalla entera en el móvil y tapaba el borde
            inferior de la lista. En un teléfono un botón de ayuda va en su
            esquina, como en escritorio, y ocupa lo que ocupa. */
-        className="fixed bottom-20 left-3 z-40 inline-flex min-h-[44px] items-center justify-center gap-2 border border-blanco-20 bg-negro px-3 font-mono text-xs text-blanco-70 transition-colors hover:bg-blanco-10 hover:text-blanco sm:bottom-28 sm:left-auto sm:right-4 sm:px-3 sm:py-2"
+        className="fixed bottom-20 left-3 z-40 inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 border border-blanco-20 bg-negro px-3 font-mono text-xs text-blanco-70 transition-colors hover:bg-blanco-10 hover:text-blanco sm:bottom-28 sm:left-auto sm:right-4 sm:px-3 sm:py-2"
         aria-label="Abrir la guía: te explica cada botón"
         title="¿Cómo se usa?"
       >
         <Icon name="eye" size={16} />
-        <span>¿CÓMO SE USA?</span>
+        <span className="max-sm:sr-only">¿CÓMO SE USA?</span>
       </button>
 
       {/*

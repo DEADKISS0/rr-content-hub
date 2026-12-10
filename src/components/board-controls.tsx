@@ -81,7 +81,7 @@ export function BoardControls({
   }, [filters.query, onChange]);
 
   return (
-    <div className={`${sticky ? 'sticky top-[68px] z-20' : ''} -mx-5 mb-6 border-y border-blanco-20 bg-negro/95 px-5 py-3 backdrop-blur md:-mx-10 md:px-10`}>
+    <div className={`${sticky ? 'md:sticky md:top-[68px] md:z-20' : ''} -mx-5 mb-6 border-y border-blanco-20 bg-negro/95 px-5 py-3 backdrop-blur md:-mx-10 md:px-10`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="group flex min-w-[16rem] flex-1 items-center gap-2 border border-blanco-20 bg-negro px-3 py-2 transition-colors focus-within:border-blanco-40">
           <Icon name="search" size={14} className="shrink-0 text-blanco-50 transition-colors group-focus-within:text-blanco" />

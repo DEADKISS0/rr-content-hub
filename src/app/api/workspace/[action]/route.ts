@@ -262,9 +262,15 @@ async function resolverRol(ctx: Ctx, ideaId: string, identidad: string): Promise
     const porSesion = await roleForIdea(ctx.supabase, ctx.userId!, ctx.email!, ideaId);
     if (porSesion) return porSesion;
   }
-  if (!identidad) return null;
-  const projectId = await projectIdDeIdea(ctx.supabase, ideaId);
-  return projectId ? roleForPerfilElegido(ctx.service, projectId, identidad) : null;
+  // DECIDIDO 2026-12-10 (RR ALIADOS): el hub queda abierto y quien llega con el
+  // link edita como `owner`. El comentario de arriba ya lo decía, pero sin perfil
+  // elegido esto devolvía `null` y la API respondía 401: la interfaz y la API
+  // contaban dos historias. Si el perfil elegido tiene fila, ese rol manda (un
+  // `client_approver` sigue aprobando como cliente); si no, `owner`.
+  const projectId = identidad ? await projectIdDeIdea(ctx.supabase, ideaId) : null;
+  const porPerfil = projectId ? await roleForPerfilElegido(ctx.service, projectId, identidad) : null;
+  if (porPerfil) return porPerfil;
+  return ctx.abierto ? 'owner' : null;
 }
 
 type Body = Record<string, unknown>;
@@ -1371,7 +1377,9 @@ async function createIdea(body: Body, ctx: Ctx): Promise<NextResponse> {
   const creatorRole: RoleKey | undefined =
     (access?.role_in_project as RoleKey | undefined)
     ?? (email && isSuperAdmin(email) ? 'owner' : undefined)
-    ?? (identidad ? (await roleForPerfilElegido(service, project.id, identidad)) ?? undefined : undefined);
+    ?? (identidad ? (await roleForPerfilElegido(service, project.id, identidad)) ?? undefined : undefined)
+    // Hub abierto (decidido 2026-12-10): sin fila ni perfil, se crea como `owner`.
+    ?? (ctx.abierto ? 'owner' : undefined);
   if (!creatorRole) return unauthorized();
 
   const title = str(body.title, 160);

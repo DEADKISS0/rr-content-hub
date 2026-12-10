@@ -323,6 +323,8 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
               assetsIniciales={assets}
               timelineInicial={timeline}
               equipo={equipo}
+              estado={idea.status}
+              rol={rol}
             />
           </div>
         </section>

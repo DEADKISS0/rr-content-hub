@@ -232,7 +232,7 @@ export function InstalarApp() {
       // boton ENTRAR vivia en y=533 y este en y=515, ambos de 46px de alto, uno
       // encima del otro. El texto «ENTRAR» quedaba tapado y la persona no podia
       // pulsar el centro del boton. Ahora va a una esquina y no tapa nada.
-      className="btn-brutal fixed bottom-4 right-4 z-40 sm:right-6"
+      className="btn-brutal fixed bottom-4 right-4 z-40 max-md:bottom-20 sm:right-6"
     >
       <Icon name="upload" size={13} className="inline align-[-2px]" /> INSTALAR EL HUB
     </button>
