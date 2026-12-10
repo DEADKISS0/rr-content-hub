@@ -1,3 +1,4 @@
+import { StrategyPlayground } from '@/components/strategy-playground';
 import { StrategyCanvas } from '@/components/strategy-canvas';
 import Link from 'next/link';
 import { strategyLiveAccess,strategyAuthorizedBrands } from '@/lib/strategy/live-context';
@@ -39,16 +40,16 @@ export default async function EstrategiaPage({ params,searchParams }: { params: 
         </div>}/>;
     }
     const {acceso}=await searchParams;
-    return <section className="mx-auto max-w-2xl px-5 py-10">
-      <p className="eyebrow">RR CONTENT HUB / ESTRATEGIA</p>
-      <h1 className="mt-2 text-3xl font-semibold">Abre la estrategia de tu marca</h1>
-      {access.kind==='unavailable'?<p className="mt-3" role="alert">No se pudo comprobar el acceso. Intenta recargar.</p>:<>
-        {access.kind==='denied'?<p className="mt-3" role="status">Tu cuenta no tiene acceso a esta marca. Puedes probar con el correo autorizado.</p>:
-          <p className="mt-3">Verifica tu correo para abrir el mapa y sus datos guardados.</p>}
-        {acceso==='error'&&<p className="mt-3" role="alert">No pudimos verificar la sesión de Google. Vuelve a intentarlo.</p>}
-        <form action="/api/strategy-auth" method="post"><input type="hidden" name="marca" value={projectSlug}/><button className="mt-5 min-h-11 border border-blanco-40 px-3" name="action" value="google">Continuar con Google</button></form>
-      </>}
-    </section>;
+    return <StrategyPlayground profileControls={
+      <div className="sc-profile">
+        {access.kind==='unavailable'?<span role="alert">No se pudo comprobar el acceso. Intenta recargar.</span>:
+          <form action="/api/strategy-auth" method="post"><input type="hidden" name="marca" value={projectSlug}/>
+            <button className="sc-tool sc-accent" name="action" value="google">Abrir el mapa real con Google</button>
+          </form>}
+        {access.kind==='denied'&&<small>Para ver esta marca, usa tu cuenta autorizada.</small>}
+        {acceso==='error'&&<span role="alert">No pudimos verificar tu sesión. Vuelve a intentarlo.</span>}
+      </div>
+    }/>;
   }
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
