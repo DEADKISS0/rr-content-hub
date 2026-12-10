@@ -51,10 +51,11 @@ function derive(data:MapData, brandName:string):Item[] {
   ];
 }
 
-export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemplate=true,qaToken,onPendingChange,profileControls}:{projectSlug:string;brandName:string;brandLogo?:string;showPesqueraTemplate?:boolean;qaToken?:string;onPendingChange?:(pending:boolean)=>void;profileControls?:ReactNode}){
+export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemplate=true,exampleData,qaToken,onPendingChange,profileControls}:{projectSlug:string;brandName:string;brandLogo?:string;showPesqueraTemplate?:boolean;exampleData?:MapData;qaToken?:string;onPendingChange?:(pending:boolean)=>void;profileControls?:ReactNode}){
   const url=`/api/strategy-tree/${encodeURIComponent(projectSlug)}?view=canvas2`;
-  const [data,setData]=useState<MapData>(empty);
-  const [ready,setReady]=useState(false),[editable,setEditable]=useState(false),[error,setError]=useState(''),[conflict,setConflict]=useState(false);
+  const localExample=!!exampleData;
+  const [data,setData]=useState<MapData>(exampleData??empty);
+  const [ready,setReady]=useState(localExample),[editable,setEditable]=useState(localExample),[error,setError]=useState(''),[conflict,setConflict]=useState(false);
   const [lastSaved,setLastSaved]=useState(''),[saving,setSaving]=useState(false),[reload,setReload]=useState(0);
   const [selected,setSelected]=useState(''),[menu,setMenu]=useState(''),[treeMode,setTreeMode]=useState(false);
   const [search,setSearch]=useState(''),[channelFilter,setChannelFilter]=useState(''),[clientFilter,setClientFilter]=useState('');
@@ -71,7 +72,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
   const rows=useMemo(()=>derive(data,brandName),[data,brandName]);
   const index=useMemo(()=>new Map(rows.map(x=>[x.id,x])),[rows]);
   const children=useMemo(()=>{const index=new Map<string,Item[]>();for(const r of rows)if(r.parent)index.set(r.parent,[...(index.get(r.parent)??[]),r]);return index;},[rows]);
-  const snapshot=JSON.stringify(data), dirty=ready&&snapshot!==lastSaved;
+  const snapshot=JSON.stringify(data), dirty=!localExample&&ready&&snapshot!==lastSaved;
   const valid=useMemo(()=>canvasTree.safeParse({revision:0,...data}).success,[data]);
   const current=index.get(selected), action=index.get(menu);
   const mayAdd=(kind:Kind)=>editable&&!!nextKind[kind]&&(kind!=='idea'||canTests);
@@ -101,6 +102,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
     return ()=>mq.removeEventListener('change',sync);
   },[]);
   useEffect(()=>{
+    if(localExample)return;
     const ctrl=new AbortController();
     fetch(url,{signal:ctrl.signal,cache:'no-store',headers:qaToken?{'x-five-strategy-qa':qaToken}:undefined}).then(async r=>{
       const body=await r.json();if(!r.ok)throw Error(body.error);
@@ -110,9 +112,9 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
       revision.current=version;setData(draft);setLastSaved(JSON.stringify(draft));setEditable(body.canEdit===true);setReady(true);
     }).catch(e=>{if(!ctrl.signal.aborted)setError(e.message||'No se pudo abrir el mapa.');});
     return ()=>ctrl.abort();
-  },[url,qaToken,reload]);
+  },[url,qaToken,reload,localExample]);
   useEffect(()=>{
-    if(!dirty||!valid||!editable||error||saving||sending.current)return;
+    if(localExample||!dirty||!valid||!editable||error||saving||sending.current)return;
     const timer=setTimeout(async()=>{
       sending.current=true;setSaving(true);
       try{
@@ -124,7 +126,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
       finally{sending.current=false;setSaving(false);}
     },480);
     return ()=>clearTimeout(timer);
-  },[dirty,valid,editable,error,saving,snapshot,url,qaToken]);
+  },[dirty,valid,editable,error,saving,snapshot,url,qaToken,localExample]);
   useEffect(()=>{onPendingChange?.(dirty||saving);},[dirty,saving,onPendingChange]);
   useEffect(()=>{
     if(!dirty&&!saving)return;
@@ -197,7 +199,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
     });
     setConfirm(null);setSelected('');fit();
   }
-  const graph=new dagre.graphlib.Graph().setDefaultEdgeLabel(()=>({})).setGraph({rankdir:'LR',ranksep:72,nodesep:22,marginx:20,marginy:20});
+  const graph=new dagre.graphlib.Graph().setDefaultEdgeLabel(()=>({})).setGraph({rankdir:localExample&&narrow?'TB':'LR',ranksep:72,nodesep:22,marginx:20,marginy:20});
   for(const r of visible)graph.setNode(r.id,{...measures,height:r.kind==='idea'?151:measures.height});
   for(const r of visible)if(r.parent)graph.setEdge(r.parent,r.id);
   dagre.layout(graph);
@@ -231,6 +233,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
       <div><p className="sc-kicker">RR CONTENT HUB / ESTRATEGIA</p><h1 id="sc-heading">Mapa estratégico<span>.</span></h1></div>
       {profileControls}
     </header>
+    {localExample&&<p className="sc-example" role="note"><strong>Mapa de ejemplo.</strong> Explora, mueve nodos y prueba cambios. No se guardan ni afectan a ningún cliente.</p>}
     {error&&<div role="alert" className="sc-alert">{error} <button className="sc-tool" onClick={()=>{
       if(conflict&&!window.confirm('¿Descartar los cambios locales y abrir la versión del equipo?'))return;
       if(!ready||conflict){setReady(false);setReload(x=>x+1);}
@@ -240,7 +243,13 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
       <div className="sc-actions">
         <button type="button" className="sc-tool" aria-pressed={!treeMode} onClick={()=>setTreeMode(false)}>Mapa</button>
         <button type="button" className="sc-tool" aria-pressed={treeMode} onClick={()=>setTreeMode(true)}>Árbol</button>
-        {ready&&editable&&showPesqueraTemplate&&<button type="button" className="sc-tool sc-accent" onClick={()=>{setData(d=>pesqueraMapTemplate(d,id));fit();}}>Usar plantilla</button>}
+        {ready&&editable&&!localExample&&showPesqueraTemplate&&<button type="button" className="sc-tool sc-accent" onClick={()=>{setData(d=>pesqueraMapTemplate(d,id));fit();}}>Usar plantilla</button>}
+        {ready&&editable&&!localExample&&!showPesqueraTemplate&&!data.segments.length&&<button type="button" className="sc-tool sc-accent" onClick={()=>{
+          setData(d=>d.segments.length?d:{...d,segments:[
+            {id:id(),name:'Cliente al detal',channel:'detal'},{id:id(),name:'Cliente por mayor',channel:'mayorista'},
+          ]});
+        }}>Cargar plantilla editable</button>}
+        {localExample&&<button type="button" className="sc-tool" onClick={()=>{if(exampleData){setData(exampleData);setSelected('');setMenu('');setConfirm(null);setSearch('');setChannelFilter('');setClientFilter('');setStateFilter('');setResultFilter('');fit();}}}>Reiniciar ejemplo</button>}
         {ready&&<button type="button" className="sc-tool" aria-pressed={focus} onClick={()=>setFocus(f=>!f)}>Modo foco</button>}
         {ready&&<details className="sc-tools sc-filters"><summary className="sc-tool">Filtros{filterOn?' · activos':''}</summary><div>
           <label>Canal<select aria-label="Canal" value={channelFilter} onChange={e=>{setChannelFilter(e.target.value);setClientFilter('');}}><option value="">Todos</option><option value="detal">Al detal</option><option value="mayorista">Al por mayor</option></select></label>
@@ -256,7 +265,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemp
         </div></details>}
       </div>
       {ready&&<input className="sc-search" type="search" aria-label="Buscar en el mapa" placeholder="Buscar en el mapa…" value={search} onChange={e=>setSearch(e.target.value)} />}
-      <p role="status" className="sc-save" data-strategy-dirty={dirty||saving}>{!ready?'Abriendo mapa…':!editable?'Solo lectura':error?'Cambios sin guardar':saving?'Guardando…':dirty?valid?'Cambios pendientes…':'Completa el título para guardar':'● Guardado en esta marca'}</p>
+      <p role="status" className="sc-save" data-strategy-dirty={dirty||saving}>{localExample?'Ejemplo editable · sin guardado':!ready?'Abriendo mapa…':!editable?'Solo lectura':error?'Cambios sin guardar':saving?'Guardando…':dirty?valid?'Cambios pendientes…':'Completa el título para guardar':'● Guardado en esta marca'}</p>
     </div>
     <div className="sc-stage">
       {filterOn&&!picked.length&&<p className="sc-filter-empty" role="status">No hay resultados con estos filtros.</p>}

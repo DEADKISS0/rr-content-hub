@@ -83,3 +83,5 @@
 .sc-editor .sc-variant-label {font-size:12px;margin:0 0 9px}
 .sc-stage .react-flow__minimap {bottom:52px}
 @media(max-width:640px){.sc-search {font-size:16px;min-height:39px}.sc-filters>div{left:0;right:auto}.sc-hint{max-width:55%}}
+
+.sc-example {margin:0 0 9px;padding:8px 10px;border-left:3px solid #fa72ca;background:#281827;color:#f4e2ef;font-size:13px}

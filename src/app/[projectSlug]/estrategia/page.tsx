@@ -1,3 +1,4 @@
+import { StrategyPlayground } from '@/components/strategy-playground';
 import { logoDeCliente } from '@/lib/logo-cliente';
 import { notFound } from 'next/navigation';
 import { getIdeas, getPilaresEstrategia, getProject, getVotosDeCambio, getVotosDeVarias } from '@/lib/data';
@@ -25,11 +26,12 @@ import { EstrategiaMapa } from '@/components/estrategia-map';
  * Un cliente sin filas llega con la lista vacía y el mapa dice «sin pilares
  * cargados»; no se genera ninguno.
  */
-export default async function EstrategiaPage({ params }: { params: Promise<{ projectSlug: string }> }) {
+export default async function EstrategiaPage({ params, searchParams }: { params: Promise<{ projectSlug: string }>;searchParams:Promise<{modo?:string}> }) {
   const { projectSlug } = await params;
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
 
+  if (strategyQaEnvironment()&&isQaBrand(projectSlug)&&(await searchParams).modo==='ejemplo')return <StrategyPlayground/>;
   if (strategyQaEnvironment() && isQaBrand(projectSlug)) return <StrategyQaProfile key={projectSlug} clientAvailable={projectSlug===QA_PRIMARY_BRAND} slug={projectSlug} brandName={project.name} brandLogo={logoDeCliente(projectSlug) ?? logoDeCliente("pesquera") ?? undefined} />;
   if (workshopEnabled(process.env, projectSlug)) return <StrategyCanvas key={projectSlug} projectSlug={projectSlug} brandName={project.name} brandLogo={logoDeCliente(projectSlug) ?? undefined} />;
 
