@@ -68,32 +68,24 @@ export async function clienteExiste(slug?: string | null): Promise<boolean> {
   return Boolean(data);
 }
 
+import { catalogoIncluye } from './config';
+
 /**
  * ¿Este cliente se ve desde la sesión que hay abierta?
  *
- * SÍ, SIEMPRE (S1/S3, 2026-11-17). Lo que decide si un cliente existe y se
- * enseña es `catalogoIncluye`, que se aplica antes en las lecturas; esta función
- * ya no recorta por la cookie.
- *
- * POR QUÉ DEJÓ DE RECORTAR
- *
- * Desde el 2026-10-02 la regla era «con sesión, solo el cliente de la cookie»:
- * se razonó que ofrecer otro pintaba botones que la base iba a rechazar. Medido
- * en el reporte de Santiago («siempre pueda cambiar entre los clientes»): el
- * mismo perfil válido recibía 404 al pedir otro cliente del catálogo, aunque
- * `/api/cambiar-cliente` y `project-guard.ts` ya lo resolvían (fila real,
- * `owner` para el super-admin, `client_viewer` para el resto). La pantalla
- * contaba una historia y el servidor otra.
+ * El CATÁLOGO decide (S1/S3, 2026-11-17): `catalogoIncluye` responde por cada
+ * slug, con o sin sesión. Dentro del catálogo se ve siempre —esa es la regla de
+ * «cambiar entre clientes del catálogo»—, y fuera del catálogo no se abre ni con
+ * una cookie válida: un cliente oculto en el listado y abierto por la URL no
+ * está oculto.
  *
  * Lo que NO se abre: escribir. `clienteEsVisible` es visibilidad de lectura; el
  * guard de cada mutación sigue preguntando la fila de `rr_hub_access`.
  *
- * Se conserva la función y su firma: los cuatro llamadores ya la usan como
- * «¿puedo abrir este slug?», y borrarla dejaría esa pregunta repartida por
- * `data.ts`.
+ * La firma conserva los dos parámetros porque son el contrato de los cuatro
+ * llamadores. La sesión NO se compara con el slug: hacerlo era el 404 al cambiar
+ * de cliente. `catalogoIncluye` es la única fuente de la lista.
  */
 export function clienteEsVisible(slug: string, proyectoDeLaSesion: string | null | undefined): boolean {
-  // Los dos parámetros siguen en la firma porque son el contrato de los
-  // llamadores; la respuesta ya no depende de ellos.
-  return true;
+  return catalogoIncluye(slug);
 }

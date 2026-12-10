@@ -454,4 +454,24 @@ describe('clienteEsVisible: el catálogo decide, no la cookie', () => {
     expect(clienteEsVisible('wundeer', null)).toBe(true);
     expect(clienteEsVisible('satiro', undefined)).toBe(true);
   });
+
+  it('un slug FUERA del catálogo visible no se abre, ni con sesión', async () => {
+    // El catálogo no es solo decoración del listado: un cliente excluido por
+    // `HUB_CATALOGO_VISIBLE` no se abre por URL directa con una cookie válida.
+    // `config` lee el entorno al cargarse, así que se reimporta con el catálogo
+    // corto puesto y se restaura después.
+    const anterior = process.env.HUB_CATALOGO_VISIBLE;
+    process.env.HUB_CATALOGO_VISIBLE = 'wundeer,candilejas';
+    vi.resetModules();
+    try {
+      const { clienteEsVisible: fresco } = await import('./projects');
+      expect(fresco('boga', 'wundeer')).toBe(false);
+      expect(fresco('boga', null)).toBe(false);
+      // Y dentro del catálogo sigue abierto con la sesión en OTRO cliente.
+      expect(fresco('candilejas', 'wundeer')).toBe(true);
+    } finally {
+      process.env.HUB_CATALOGO_VISIBLE = anterior;
+      vi.resetModules();
+    }
+  });
 });
