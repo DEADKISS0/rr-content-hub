@@ -213,13 +213,16 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
    * válido si la columna aparece aquí, y los botones son estos. Una sola regla
    * (`destinoDelDrop` → `allowedTransitions`), dos formas de dispararla.
    *
-   * Se excluye la columna donde la pieza YA está: soltar sobre tu propia columna
-   * no es un movimiento, y en una columna de varios estados `destinoDelDrop`
-   * podría devolver un estado hermano que nadie pidió.
+   * Ninguna columna se excluye, y no hace falta: `destinoDelDrop` devuelve
+   * `null` cuando no hay exactamente un candidato, así que ni la columna donde
+   * la pieza ya está ni una columna de varios estados pueden inventar un
+   * movimiento. Excluir la propia columna borraba movimientos reales: una
+   * columna agrupa VARIOS estados, y pasar de uno a otro sin cambiar de columna
+   * es un movimiento que el motor permite (Santiago, 2026-11-17: «no me deja
+   * cambiar el estado arrastrando por el kanban»).
    */
   const destinosValidos = (idea: BoardIdea) =>
     BOARD_COLUMNS
-      .filter((column) => !(column.statuses as readonly string[]).includes(idea.status))
       .map((column) => ({ column, to: destinoDelDrop(activeRole, idea.status, column.statuses) }))
       .filter((destino): destino is { column: (typeof BOARD_COLUMNS)[number]; to: WorkflowStatus } => destino.to !== null);
 
@@ -410,10 +413,10 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                   const idea = conPendiente.find((item) => item.id === ideaId);
                   setArrastrando(null);
                   if (!idea) return;
-                  // Soltar en la columna donde ya está no es mover: en una
-                  // columna de varios estados el helper podría devolver un
-                  // estado hermano que nadie pidió.
-                  if ((column.statuses as readonly string[]).includes(idea.status)) return;
+                  // Ninguna exclusión más: el helper ya dice si esta columna es
+                  // un destino para el estado de la pieza. Repetir aquí la
+                  // exclusión de la columna de origen aceptaba el drop en el
+                  // navegador y lo descartaba después, sin decir nada.
                   const destino = destinoDelDrop(activeRole, idea.status, column.statuses);
                   if (!destino) return;
                   void mover(idea, destino);
@@ -531,7 +534,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                               <span
                                 draggable
                                 aria-label="Arrastrar para mover la pieza"
-                                title="Arrastra esta pieza a otra columna"
+                                title="Arrastra esta pieza a otra columna o estado"
                                 onDragStart={(event) => {
                                   event.dataTransfer.setData('text/plain', idea.id);
                                   event.dataTransfer.effectAllowed = 'move';
