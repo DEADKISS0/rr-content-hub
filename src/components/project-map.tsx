@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { actGroup, daysSince, statusMeta, TONE_CLASS, type WorkflowStatus } from '@/lib/flow';
 import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { VoteQuick } from './vote-quick';
 import { BOARD_COLUMNS } from '@/lib/queues';
 import { BoardControls, type BoardFilters } from './board-controls';
+import { normalizar } from '@/lib/buscar';
 import { FlowGuide } from './flow-guide';
 import { StartHere } from './start-here';
 import { ContentTypeTabs } from './content-type-tabs';
@@ -64,13 +66,13 @@ export type BoardIdea = {
 
 type ContentTypeFilter = 'all' | 'organic' | 'paid';
 function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTypeFilter, origen: OrigenTab): boolean {
-  const query = filters.query.trim().toLowerCase();
-  if (query) {
-    const haystack = [idea.code, idea.title, idea.category, idea.description, idea.objective]
+  // Auditoría 2, I2: sin tildes («guion» encuentra «guión») y cada palabra cuenta.
+  const palabras = normalizar(filters.query).split(/\s+/).filter(Boolean);
+  if (palabras.length) {
+    const haystack = normalizar([idea.code, idea.title, idea.category, idea.description, idea.objective]
       .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    if (!haystack.includes(query)) return false;
+      .join(' '));
+    if (!palabras.every((palabra) => haystack.includes(palabra))) return false;
   }
   if (filters.phase !== 'all') {
     const column = BOARD_COLUMNS.find((item) => item.key === filters.phase);
@@ -104,9 +106,31 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
  */
 export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: BoardIdea[]; projectSlug: string; vista?: 'tablero' | 'banco' }) {
   const esBanco = vista === 'banco';
-  const [filters, setFilters] = useState<BoardFilters>({ query: '', phase: 'all', act: 'all', view: 'map', category: 'all' });
-  const [contentType, setContentType] = useState<ContentTypeFilter>('all');
-  const [origen, setOrigen] = useState<OrigenTab>('all');
+  // Auditoría 2, I3: búsqueda, fase, tipo y origen viven en la URL
+  // (`?q=&fase=&tipo=&origen=`). Se puede compartir la vista y el botón atrás
+  // la conserva. Se lee una vez al montar y se escribe con `replaceState`, que
+  // no navega ni vuelve a pedir datos al servidor.
+  const inicial = useSearchParams();
+  const [filters, setFilters] = useState<BoardFilters>({
+    query: inicial.get('q') ?? '', phase: inicial.get('fase') ?? 'all', act: 'all', view: 'map', category: 'all',
+  });
+  const [contentType, setContentType] = useState<ContentTypeFilter>(
+    (['organic', 'paid'] as const).find((t) => t === inicial.get('tipo')) ?? 'all',
+  );
+  const [origen, setOrigen] = useState<OrigenTab>(
+    (['manual', 'asistente'] as const).find((o) => o === inicial.get('origen')) ?? 'all',
+  );
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const poner = (clave: string, valor: string, vacio: string) => {
+      if (valor && valor !== vacio) url.searchParams.set(clave, valor); else url.searchParams.delete(clave);
+    };
+    poner('q', filters.query.trim(), '');
+    poner('fase', filters.phase, 'all');
+    poner('tipo', contentType, 'all');
+    poner('origen', origen, 'all');
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+  }, [filters.query, filters.phase, contentType, origen]);
   const onChange = (next: Partial<BoardFilters>) => setFilters((current) => ({ ...current, ...next }));
 
   const visible = useMemo(() => ideas.filter((idea) => matches(idea, filters, contentType, origen)), [ideas, filters, contentType, origen]);

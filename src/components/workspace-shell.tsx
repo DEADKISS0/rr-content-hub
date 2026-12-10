@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, ViewTransition } from 'react';
 import { Toaster } from '@/components/ui/toaster';
+import { BuscadorGlobal, abrirBuscador } from '@/components/buscador-global';
 import { GuidedTour } from './guided-tour';
 import { Icon, type IconName } from './ui/icons';
 import { SelectorPerfil } from '@/components/selector-perfil';
@@ -338,6 +339,17 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
               </Link>
             </div>
             <div className="flex items-center gap-2">
+              {/* Buscador global (Auditoría 2, I1): en todas las pantallas. */}
+              <button
+                type="button"
+                onClick={abrirBuscador}
+                aria-label="Buscar en el hub (Ctrl+K)"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 transition-colors hover:border-blanco-50 hover:text-blanco"
+              >
+                <Icon name="search" size={14} />
+                <span className="hidden lg:inline">BUSCAR</span>
+                <kbd className="hidden border border-blanco-20 px-1 text-[11px] text-blanco-60 lg:inline">⌘K</kbd>
+              </button>
               {/* El hub está en modo abierto mientras el login de Google se
                   resuelve: el acceso no se pide, así que aquí ya no hay nada
                   que entrar. El botón se guardó en el código, no se borra —
@@ -469,6 +481,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
       </nav>
 
       <Toaster />
+      <BuscadorGlobal />
       <GuidedTour />
     </div>
   );

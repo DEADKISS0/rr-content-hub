@@ -1134,3 +1134,82 @@ export async function getEquipoVotante(): Promise<{ email: string; nombre: strin
     }))
     .filter((p) => p.email !== '');
 }
+
+/**
+ * Índice de la búsqueda global (Auditoría 2, I1, 2026-12-10).
+ *
+ * Una sola pasada por los clientes visibles: piezas (con guion y briefs, que es
+ * donde está el «cómo») y comentarios (donde está el «por qué»). Son cientos de
+ * filas, no millones: se arma en memoria y se filtra con `buscar()`, que entiende
+ * tildes. Si un día crece, el siguiente paso es `unaccent` + `pg_trgm` en Postgres.
+ */
+export async function getIndiceBusqueda(): Promise<import('./buscar').EntradaIndice[]> {
+  const { atajosDe } = await import('./buscar');
+  const { STATUS_LABEL } = await import('./flow');
+  const { projects } = await getProjects();
+  const proyectos = (projects ?? []) as { id: string; slug: string; name: string }[];
+  const indice: import('./buscar').EntradaIndice[] = [];
+  for (const p of proyectos) indice.push(...atajosDe(p.slug, p.name.toUpperCase()));
+
+  const supabase = await createServiceClient() ?? await createClient();
+  const fase = (status: string) => STATUS_LABEL[status as keyof typeof STATUS_LABEL] ?? status;
+
+  if (!supabase) {
+    const demo = proyectos.find((p) => p.slug === 'wundeer');
+    if (demo) {
+      for (const idea of demoIdeas) {
+        indice.push({
+          tipo: 'pieza', codigo: idea.code, titulo: idea.title,
+          detalle: `${demo.name.toUpperCase()} · ${fase(idea.status)}`,
+          href: `/${demo.slug}/ideas/${idea.id}`,
+          cuerpo: [idea.description, idea.objective, idea.category].filter(Boolean).join(' '),
+        });
+      }
+    }
+    return indice;
+  }
+
+  const porId = new Map(proyectos.map((p) => [p.id, p]));
+  if (!porId.size) return indice;
+  const { data: ideas } = await supabase
+    .from('rr_hub_ideas')
+    .select('id, project_id, code, title, description, objective, category, status, script_content, camera_brief, talent_brief, edit_brief')
+    .in('project_id', [...porId.keys()])
+    .is('archived_at', null)
+    .order('updated_at', { ascending: false })
+    .limit(600);
+  const ideaPorId = new Map<string, { slug: string; nombre: string; titulo: string; codigo: string | null }>();
+  for (const idea of (ideas ?? []) as any[]) {
+    const p = porId.get(idea.project_id);
+    if (!p) continue;
+    ideaPorId.set(idea.id, { slug: p.slug, nombre: p.name.toUpperCase(), titulo: idea.title, codigo: idea.code });
+    indice.push({
+      tipo: 'pieza', codigo: idea.code, titulo: idea.title,
+      detalle: `${p.name.toUpperCase()} · ${fase(idea.status)}`,
+      href: `/${p.slug}/ideas/${idea.id}`,
+      cuerpo: [idea.description, idea.objective, idea.category, idea.script_content, idea.camera_brief, idea.talent_brief, idea.edit_brief]
+        .filter(Boolean).join(' ').slice(0, 4000),
+    });
+  }
+
+  if (ideaPorId.size) {
+    const { data: comentarios } = await supabase
+      .from('rr_hub_comments')
+      .select('idea_id, body, author_label')
+      .in('idea_id', [...ideaPorId.keys()])
+      .order('created_at', { ascending: false })
+      .limit(800);
+    for (const c of (comentarios ?? []) as any[]) {
+      const idea = ideaPorId.get(c.idea_id);
+      if (!idea || !c.body) continue;
+      indice.push({
+        tipo: 'comentario',
+        titulo: String(c.body).slice(0, 110),
+        detalle: `${idea.codigo ? `${idea.codigo} · ` : ''}${idea.titulo} · ${c.author_label || 'equipo'}`,
+        href: `/${idea.slug}/ideas/${c.idea_id}`,
+        cuerpo: String(c.body).slice(0, 2000),
+      });
+    }
+  }
+  return indice;
+}

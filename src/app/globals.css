@@ -355,8 +355,10 @@
 
   /* Barrido suave al pasar el mouse por una tarjeta del tablero. */
   .sheen { position: relative; overflow: hidden; }
-  .sheen::after { content: ''; position: absolute; inset: 0 auto 0 -60%; width: 45%; background: linear-gradient(100deg, transparent, rgba(255,255,243,.07), transparent); transform: skewX(-12deg); transition: left .55s cubic-bezier(.22,1,.36,1); pointer-events: none; }
-  .sheen:hover::after { left: 115%; }
+  /* Auditoría 2, A1: se anima `transform`, no `left`, para no recalcular el
+     diseño en cada cuadro. Mismo recorrido: de -60 % a 115 % del ancho. */
+  .sheen::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 45%; background: linear-gradient(100deg, transparent, rgba(255,255,243,.07), transparent); transform: translateX(-133%) skewX(-12deg); transition: transform .55s cubic-bezier(.22,1,.36,1); pointer-events: none; will-change: transform; }
+  .sheen:hover::after { transform: translateX(256%) skewX(-12deg); }
 
   /* Barra lateral compacta: el ancho viaja, no salta. */
   .shell-aside { transition: width .3s cubic-bezier(.22,1,.36,1), padding .3s cubic-bezier(.22,1,.36,1); }
@@ -367,11 +369,11 @@
      parrilla parece rota. */
   .shimmer { position: relative; overflow: hidden; background: rgba(255,255,243,.04); }
   .shimmer::after {
-    content: ''; position: absolute; inset: 0 auto 0 -45%; width: 40%;
+    content: ''; position: absolute; inset: 0 auto 0 0; width: 40%;
     background: linear-gradient(100deg, transparent, rgba(255,255,243,.13), transparent);
     animation: shimmerSweep 1.15s cubic-bezier(.4,0,.6,1) infinite;
   }
-  @keyframes shimmerSweep { from { left: -45%; } to { left: 105%; } }
+  @keyframes shimmerSweep { from { transform: translateX(-112%); } to { transform: translateX(262%); } }
 
   /* Escaneo del preview compuesto: al pasar el mouse, una línea de luz recorre
      la pieza de arriba a abajo. Es el gesto que dice "esto es una vista previa

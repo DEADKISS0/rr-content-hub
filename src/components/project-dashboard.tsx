@@ -87,6 +87,7 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
   const porPersona = (lista: BoardIdea[]) =>
     agruparPorPersona(lista, responsables ?? new Map<string, string | null>());
   const personasCliente = porPersona(esperandoCliente);
+  const idPorCodigo = new Map(ideas.filter((idea) => idea.code).map((idea) => [idea.code as string, idea.id]));
   const personasEquipo = porPersona(esperandoEquipo);
 
   return (
@@ -199,8 +200,17 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
                         <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-blanco-50">
                           {persona.total} {persona.total === 1 ? 'PIEZA' : 'PIEZAS'}
                         </p>
-                        <p className="mt-1 font-display text-sm text-blanco-70">
-                          {persona.piezas.join(' · ')}
+                        {/* Auditoría 2, I7: cada código abre su ficha. */}
+                        <p className="mt-1 flex flex-wrap gap-x-1 font-display text-sm text-blanco-70">
+                          {persona.piezas.map((codigo, i) => {
+                            const id = idPorCodigo.get(codigo);
+                            return (
+                              <span key={`${codigo}-${i}`}>
+                                {i > 0 && <span aria-hidden="true" className="mr-1 text-blanco-50">·</span>}
+                                {id ? <Link href={`/${projectSlug}/ideas/${id}`} className="underline decoration-blanco-30 underline-offset-4 transition-colors hover:text-blanco hover:decoration-mostaza">{codigo}</Link> : codigo}
+                              </span>
+                            );
+                          })}
                         </p>
                       </div>
                     </li>
@@ -222,8 +232,17 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
                         <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-blanco-50">
                           {persona.total} {persona.total === 1 ? 'PIEZA' : 'PIEZAS'}
                         </p>
-                        <p className="mt-1 font-display text-sm text-blanco-70">
-                          {persona.piezas.join(' · ')}
+                        {/* Auditoría 2, I7: cada código abre su ficha. */}
+                        <p className="mt-1 flex flex-wrap gap-x-1 font-display text-sm text-blanco-70">
+                          {persona.piezas.map((codigo, i) => {
+                            const id = idPorCodigo.get(codigo);
+                            return (
+                              <span key={`${codigo}-${i}`}>
+                                {i > 0 && <span aria-hidden="true" className="mr-1 text-blanco-50">·</span>}
+                                {id ? <Link href={`/${projectSlug}/ideas/${id}`} className="underline decoration-blanco-30 underline-offset-4 transition-colors hover:text-blanco hover:decoration-mostaza">{codigo}</Link> : codigo}
+                              </span>
+                            );
+                          })}
                         </p>
                       </div>
                     </li>
