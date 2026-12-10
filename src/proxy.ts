@@ -12,8 +12,11 @@ export function proxy(request: NextRequest) {
     if(path.startsWith('/api/')&&path!=='/api/strategy-qa-session'&&path!==`/api/strategy-tree/${qa.slug}`)
       return new NextResponse('Esta vista previa solo habilita Estrategia.',{status:404});
     if(path==='/'||path==='/entrar')return NextResponse.redirect(new URL(`/${qa.slug}/estrategia`,request.url));
-    if(path!==`/${qa.slug}/estrategia`&&path!==`/${qa.slug}`&&path!==`/${qa.slug}/perfil`&&
-       path!=='/favicon.ico'&&!path.startsWith('/icons/')&&!path.startsWith('/fonts/'))
+    const base=`/${qa.slug}`;
+    const staticAsset=path==='/favicon.ico'||path==='/manifest.webmanifest'||
+      ['/app/','/brand/','/fonts/','/icons/','/logos/'].some(prefix=>path.startsWith(prefix));
+    const isolatedPage=path===base||path.startsWith(base+'/');
+    if(!isolatedPage&&!staticAsset&&path!=='/api/strategy-qa-session'&&path!==`/api/strategy-tree/${qa.slug}`)
       return new NextResponse('Esta vista previa está limitada a la marca de prueba.',{status:404});
     const res=NextResponse.next();
     res.headers.set('X-Robots-Tag','noindex, nofollow');
