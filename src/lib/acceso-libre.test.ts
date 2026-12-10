@@ -1,7 +1,29 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { esPublica } from './public-rutas';
+import { clienteEsVisible } from './projects';
+import { getClientesDeLaPersona } from './data';
+import { quienEs } from '@/lib/quien-es';
+import { createServiceClient } from '@/lib/supabase/service';
+
+// Las dos dependencias de la lista de clientes: la cookie y la base. Se
+// sustituyen para medir la RESPUESTA (`abiertos`, `cerrados`, `rol`), no el
+// texto de `data.ts`.
+vi.mock('@/lib/quien-es', () => ({ quienEs: vi.fn() }));
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
+
+// `config` parsea el entorno al cargarse: se rellena lo justo para que la salida
+// del test diga solo lo que mide. `SUPER_ADMIN_EMAILS` es el que separa `owner`
+// de `client_viewer` en la lista.
+vi.hoisted(() => {
+  process.env.HUB_SECRET ||= 'secreto-de-pruebas-con-mas-de-32-caracteres';
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'clave-de-pruebas';
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'http://localhost:54321';
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= 'clave-anonima-de-pruebas';
+  process.env.RR_HUB_AUTOMATION_TOKEN ||= 'token-de-pruebas';
+  process.env.SUPER_ADMIN_EMAILS ||= 'direccion@equipo.co';
+});
 
 /**
  * El codigo de un archivo, SIN los comentarios.
@@ -241,10 +263,11 @@ describe('la puerta del hub se queda abierta', () => {
     const linea = c.slice(i, c.indexOf(';', i));
     // Sin filtro por fila de acceso: quien llega sin sesion entra igual.
     expect(linea).not.toMatch(/\.filter\(/);
-    // MEDIDO 2026-10-04: el default paso de `client_viewer` a `owner` con el
-    // acceso libre. Lo que filtra ya no es la fila: es `HUB_CATALOGO_VISIBLE`,
-    // que se aplica ANTES de armar esta lista.
-    expect(linea).toMatch(/'owner'/);
+    // S3 (2026-11-17): el default ya no es `owner` para cualquiera. Sin fila, el
+    // super-admin entra como `owner` y el resto como `client_viewer`, que en
+    // `flow.ts` es de solo lectura. `?? 'owner'` daba dirección a quien solo
+    // puede mirar.
+    expect(linea).toMatch(/esSuperAdmin\(sesion\.email\)\s*\?\s*'owner'\s*:\s*'client_viewer'/);
   });
 
   it('el filtro de clientes es el catalogo, no la fila de acceso', () => {
@@ -263,5 +286,172 @@ describe('la puerta del hub se queda abierta', () => {
     expect(iFiltro).toBeLessThan(iAbiertos);
     // Y lista vacia = se ven todos, no ninguno.
     expect(c).toMatch(/catalogoIncluye\(p\.slug\)/);
+  });
+});
+
+/**
+ * La lista de clientes del hub, medida en la RESPUESTA.
+ *
+ * S1/S3 (odd/tasks/cambio-cliente-perfiles.md): con sesión válida, cualquier
+ * perfil puede ver y cambiar entre TODOS los clientes del catálogo. El rol es
+ * honesto: la fila de `rr_hub_access` manda donde existe; sin fila, el
+ * super-admin es `owner` y cualquier otro perfil es `client_viewer` (solo
+ * lectura en `flow.ts`). `cerrados` queda vacío porque ya no hay clientes
+ * inabribles dentro del catálogo.
+ *
+ * RED medido antes del arreglo: todo cliente sin fila salía con `?? 'owner'`, y
+ * `clienteEsVisible` negaba los clientes que no fueran el de la cookie.
+ */
+type ProyectoFalso = {
+  id: string;
+  slug: string;
+  name: string;
+  client_name: string;
+  brand_primary_color: string | null;
+  description: string | null;
+};
+
+type PerfilFalso = { id: string; email: string; global_role: string | null };
+
+/**
+ * Un PostgREST de mentira: encadena como el real y aplica los filtros que
+ * `getClientesDeLaPersona` pidió, así el test mide el cruce de verdad
+ * (`user_id`, correo) en vez de confiar en que la consulta lo dice.
+ */
+function baseFalsa(datos: {
+  proyectos: ProyectoFalso[];
+  perfil: PerfilFalso | null;
+  accesos: Array<{ project_id: string; role_in_project: string }>;
+}) {
+  const consultas: string[] = [];
+  const from = (tabla: string) => {
+    consultas.push(tabla);
+    const filtros: Array<[string, unknown]> = [];
+    const resolver = () => {
+      if (tabla === 'rr_hub_projects') return { data: datos.proyectos, error: null };
+      if (tabla === 'rr_hub_access') {
+        const user_id = filtros.find(([columna]) => columna === 'user_id')?.[1];
+        return { data: datos.perfil && user_id === datos.perfil.id ? datos.accesos : [], error: null };
+      }
+      const email = String(filtros.find(([columna]) => columna === 'email')?.[1] ?? '').toLowerCase();
+      const coincide = datos.perfil && datos.perfil.email.toLowerCase() === email;
+      return { data: coincide ? datos.perfil : null, error: null };
+    };
+    const cadena = {
+      select: () => cadena,
+      eq: (columna: string, valor: unknown) => { filtros.push([columna, valor]); return cadena; },
+      ilike: (_columna: string, valor: unknown) => { filtros.push(['email', valor]); return cadena; },
+      order: () => cadena,
+      maybeSingle: async () => resolver(),
+      then: (listo: (valor: unknown) => unknown) => Promise.resolve(resolver()).then(listo),
+    };
+    return cadena;
+  };
+  return {
+    cliente: { from } as unknown as Awaited<ReturnType<typeof createServiceClient>>,
+    consultas,
+  };
+}
+
+const quienEsMock = vi.mocked(quienEs);
+const servicioMock = vi.mocked(createServiceClient);
+
+const PROYECTOS: ProyectoFalso[] = [
+  { id: 'proj-wundeer', slug: 'wundeer', name: 'Wundeer', client_name: 'Wundeer', brand_primary_color: null, description: null },
+  { id: 'proj-candilejas', slug: 'candilejas', name: 'Candilejas', client_name: 'Candilejas', brand_primary_color: null, description: null },
+];
+
+const PERFIL_MIEMBRO: PerfilFalso = { id: 'p-maria', email: 'maria@equipo.co', global_role: 'member' };
+
+function preparar(datos: { perfil: PerfilFalso | null; accesos: Array<{ project_id: string; role_in_project: string }> }) {
+  const falso = baseFalsa({ proyectos: PROYECTOS, ...datos });
+  servicioMock.mockResolvedValue(falso.cliente);
+  return falso;
+}
+
+describe('la lista de clientes: catálogo entero, rol honesto', () => {
+  beforeEach(() => {
+    quienEsMock.mockReset();
+    servicioMock.mockReset();
+  });
+
+  it('sin sesión todos los clientes salen abiertos y en solo lectura', async () => {
+    quienEsMock.mockResolvedValue(null);
+    const falso = preparar({ perfil: null, accesos: [] });
+
+    const lista = await getClientesDeLaPersona();
+
+    expect(lista.actual).toBeNull();
+    expect(lista.cerrados).toEqual([]);
+    expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
+      ['wundeer', 'client_viewer'],
+      ['candilejas', 'client_viewer'],
+    ]);
+    // Sin sesión no se consulta `rr_hub_access` con un uuid inventado.
+    expect(falso.consultas).not.toContain('rr_hub_access');
+  });
+
+  it('un miembro sin fila ve todos los clientes como client_viewer, no como owner', async () => {
+    // RED medido: hoy esta lista devolvía `owner` para todo el que no tuviera
+    // fila, que es dirección sobre un cliente donde no se tiene permiso.
+    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'wundeer' });
+    preparar({ perfil: PERFIL_MIEMBRO, accesos: [] });
+
+    const lista = await getClientesDeLaPersona();
+
+    expect(lista.actual).toBe('wundeer');
+    expect(lista.cerrados).toEqual([]);
+    expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
+      ['wundeer', 'client_viewer'],
+      ['candilejas', 'client_viewer'],
+    ]);
+  });
+
+  it('un miembro con fila ve su rol real en ese cliente y viewer en el resto', async () => {
+    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'wundeer' });
+    preparar({ perfil: PERFIL_MIEMBRO, accesos: [{ project_id: 'proj-candilejas', role_in_project: 'creator' }] });
+
+    const lista = await getClientesDeLaPersona();
+
+    expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
+      ['wundeer', 'client_viewer'],
+      ['candilejas', 'creator'],
+    ]);
+    expect(lista.cerrados).toEqual([]);
+  });
+
+  it('un super-admin sin fila entra como owner en todos', async () => {
+    quienEsMock.mockResolvedValue({ email: 'direccion@equipo.co', nombre: 'Dirección', proyecto: 'wundeer' });
+    preparar({ perfil: { id: 'p-dir', email: 'direccion@equipo.co', global_role: 'admin' }, accesos: [] });
+
+    const lista = await getClientesDeLaPersona();
+
+    expect(lista.cerrados).toEqual([]);
+    expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
+      ['wundeer', 'owner'],
+      ['candilejas', 'owner'],
+    ]);
+  });
+
+  it('una sesión sin fila de perfil sigue sin lista válida', async () => {
+    // Lo que NO se abre: la lista de clientes necesita un perfil con rol global.
+    // Sin esa fila no hay identidad contra la que resolver, y se devuelve vacío.
+    quienEsMock.mockResolvedValue({ email: 'nadie@equipo.co', nombre: 'Nadie', proyecto: 'wundeer' });
+    preparar({ perfil: null, accesos: [] });
+
+    const lista = await getClientesDeLaPersona();
+
+    expect(lista).toEqual({ abiertos: [], cerrados: [], actual: null });
+  });
+});
+
+describe('clienteEsVisible: el catálogo decide, no la cookie', () => {
+  it('deja ver cualquier cliente con o sin sesión', () => {
+    // RED medido: con sesión en `wundeer`, `candilejas` devolvía false y el
+    // tablero lo convertía en 404 aunque esté en el catálogo visible.
+    expect(clienteEsVisible('candilejas', 'wundeer')).toBe(true);
+    expect(clienteEsVisible('wundeer', 'candilejas')).toBe(true);
+    expect(clienteEsVisible('wundeer', null)).toBe(true);
+    expect(clienteEsVisible('satiro', undefined)).toBe(true);
   });
 });

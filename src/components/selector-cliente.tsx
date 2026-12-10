@@ -19,15 +19,17 @@ import { Icon } from '@/components/ui/icons';
  * no concede nada. Y el rol se resuelve entero otra vez: puedes ser `owner` en un
  * cliente y `client_viewer` en el otro, y al cambiar te queda el que tienes ahí.
  *
- * Por qué se ven también los que NO puedes abrir: lo pidió Santiago. Mostrar solo
- * los que puedes abrir esconde que el otro cliente existe; mostrarlo todo sin
- * decir nada invita a pulsar donde no se puede. Con candado y sin enlace, se ve
- * que existe y se sabe que no es tuyo.
+ * Por qué existe el bloque de cerrados: ya no debería pintarse. S3
+ * (2026-11-17) dejó el catálogo visible entero en `abiertos` y `cerrados` vacío,
+ * porque un cliente sin fila de acceso se abre en `client_viewer`. El bloque se
+ * conserva detrás de `cerrados.length > 0` por si un cliente vuelve a quedar
+ * fuera: si eso pasa, se ve que existe y se sabe por qué no se abre, en vez de
+ * desaparecer del desplegable.
  *
- * El candado NO es "próximamente": Satiro y Boga existen en la base con sus
- * accesos, pero no tienen código de cuatro dígitos, así que no hay puerta por la
- * que entrar. En cuanto tengan, se añaden a `CLIENTES_CONOCIDOS` y este
- * componente los abre sin tocar nada.
+ * El candado tampoco es "próximamente": cuando apareció, Satiro y Boga existían
+ * en la base sin código de entrada, así que no había puerta. Ese ya no es el
+ * criterio: hoy la lista la da `getClientesDeLaPersona` y el rol se resuelve
+ * contra `rr_hub_access`.
  */
 export type ClienteParaPintar = {
   slug: string;

@@ -3,7 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { crearSesion, NOMBRE_COOKIE } from '@/lib/hub-session';
 import { quienEs } from '@/lib/quien-es';
 import { clienteExiste } from '@/lib/projects';
-import { catalogoIncluye } from '@/lib/config';
+import { catalogoIncluye, esSuperAdmin } from '@/lib/config';
 
 /**
  * Cambiar de cliente sin salir del hub.
@@ -16,12 +16,13 @@ import { catalogoIncluye } from '@/lib/config';
  * ⚠️ La decisión —"cambio de cliente" sin volver a teclear el código— es de
  * Santiago (2026-09-29). Las dos condiciones que hacen que no sea abrir el hub:
  *
- * 1. **El correo decide, no el código.** Solo se puede pasar a un cliente donde
- *    esa persona ya tenga fila en `rr_hub_access`. El código solo confirmó la
- *    puerta la primera vez; el código de Candilejas no le da a nadie acceso a
- *    Wundeer. Así que el selector puede ofrecer los que tu correo ya abre, y
- *    marcar con candado los demás — que es exactamente lo que pidió.
- * 2. **La fila tiene que estar activa y ser del equipo.** Se leen
+ * 1. **El correo decide, no el código.** El código solo confirmó la puerta una
+ *    vez; el código de Candilejas no le da a nadie permiso en Wundeer. La fila
+ *    de `rr_hub_access` sigue mandando cuando existe: da el rol real en ESE
+ *    cliente. Lo que cambió (S3, 2026-11-17) es que NO tener fila ya no cierra
+ *    la puerta a un perfil válido: el hub es un solo espacio de trabajo y el
+ *    selector ofrecía clientes que esta ruta negaba con un 403.
+ * 2. **La fila de perfil tiene que estar activa y ser del equipo.** Se leen
  *    `is_team_member` e `is_active` antes de emitir nada, igual que en el voto:
  *    que alguien se registrara ayer no lo convierte en alguien con acceso.
  *
@@ -29,7 +30,9 @@ import { catalogoIncluye } from '@/lib/config';
  * - No acepta un código. Si quieres añadir un cliente al que no tienes acceso,
  *   eso es un alta de acceso, y lo hace una persona; no esta ruta.
  * - No amplía permisos. La sesión nueva lleva el rol que esa persona tiene en
- *   ESE cliente, que puede ser `client_viewer` aunque en el otro sea `owner`.
+ *   ESE cliente: la fila real si existe, `owner` para el super-admin y
+ *   `client_viewer` para cualquier otro perfil válido — que en `flow.ts` es de
+ *   solo lectura. Nunca se inventa `owner` para quien no lo es.
  * - No deja el rol anterior pegado. Se resuelve entero desde la base otra vez.
  */
 export const dynamic = 'force-dynamic';
@@ -144,19 +147,31 @@ export async function POST(request: NextRequest) {
     return slug === destino;
   }) as (Fila & { project?: unknown }) | undefined;
 
-  if (!filaDeDestino) {
-    return NextResponse.json(
-      { error: `No tienes acceso a ese cliente. Se lo pides a quien administra el hub.` },
-      { status: 403 },
-    );
-  }
+  // S3 (2026-11-17). Sin fila NO es un 403. Antes esta rama respondía «No tienes
+  // acceso a ese cliente» a un perfil válido y activo, mientras `project-guard.ts`
+  // ya resolvía `owner` para el super-admin y `client_viewer` para el resto: la
+  // pantalla ofrecía el cliente y la API lo negaba. El rol que se emite es el
+  // mismo que resuelve el guard, en este orden:
+  //
+  //   fila real                → `role_in_project` (la fila manda).
+  //   sin fila, super-admin    → `owner`.
+  //   sin fila, cualquier otro → `client_viewer`.
+  //
+  // `client_viewer` es de solo lectura en `flow.ts` (`PUEDE_EDITAR`), así que
+  // esto abre la NAVEGACIÓN entre clientes, no la escritura. Y no se inventa
+  // `owner` para quien no está en `SUPER_ADMIN_EMAILS`.
+  const rol = filaDeDestino
+    ? filaDeDestino.role_in_project
+    : esSuperAdmin(sesion.email)
+      ? 'owner'
+      : 'client_viewer';
 
   const nombre = perfil.full_name || sesion.nombre;
 
   const respuesta = NextResponse.json({
     success: true,
     proyecto: destino,
-    rol: filaDeDestino.role_in_project,
+    rol,
     // Se dice cuál era, para que la interfaz pueda explicar el cambio en vez de
     // aparecer en un tablero distinto sin explicación.
     desde: sesion.proyecto,

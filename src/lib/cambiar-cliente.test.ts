@@ -1,6 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { POST as cambiarCliente } from '@/app/api/cambiar-cliente/route';
+import { leerSesion, NOMBRE_COOKIE } from '@/lib/hub-session';
+import { quienEs } from '@/lib/quien-es';
+import { createServiceClient } from '@/lib/supabase/service';
+
+// Las dos dependencias de la ruta: la cookie firmada y la base. Se sustituyen
+// para medir la RESPUESTA de la ruta, no el texto de su código.
+vi.mock('@/lib/quien-es', () => ({ quienEs: vi.fn() }));
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn() }));
+
+// Antes de los imports de arriba (`vi.hoisted` corre primero): `config` parsea
+// el entorno al cargarse y `crearSesion` exige un secreto real. Aquí no se habla
+// con Supabase; solo se rellena lo justo para que el test diga lo que mide.
+vi.hoisted(() => {
+  process.env.HUB_SECRET ||= 'secreto-de-pruebas-con-mas-de-32-caracteres';
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'clave-de-pruebas';
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'http://localhost:54321';
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= 'clave-anonima-de-pruebas';
+  process.env.RR_HUB_AUTOMATION_TOKEN ||= 'token-de-pruebas';
+  process.env.SUPER_ADMIN_EMAILS ||= 'direccion@equipo.co';
+});
 
 /**
  * Cambiar de cliente sin volver a teclear el código.
@@ -111,7 +133,7 @@ describe('la ruta que cambia de cliente', () => {
   it('devuelve el rol del cliente nuevo, no el anterior', () => {
     // Puedes ser `owner` en un cliente y `client_viewer` en otro. Si la respuesta
     // no dice cuál, la interfaz puede pintar el rol viejo sobre el tablero nuevo.
-    expect(ruta).toMatch(/rol:\s*filaDeDestino\.role_in_project/);
+    expect(ruta).toMatch(/filaDeDestino\s*\?\s*filaDeDestino\.role_in_project/);
     expect(ruta).toMatch(/desde:\s*sesion\.proyecto/);
   });
 });
@@ -217,50 +239,45 @@ describe('la lista la da el servidor, no el navegador', () => {
     expect(bloque).not.toMatch(/esAdmin/);
     // El rol sale de la fila cuando existe, y esa fila manda.
     expect(bloque).toMatch(/rolPorProyecto\.get\(p\.id\)/);
-    // MEDIDO 2026-10-04: sin fila el default es `owner`, no `client_viewer`.
-    // Acceso libre: el servidor da owner a todo el que llega, asi que el default
-    // de solo lectura describia una puerta que ya no esta.
-    expect(bloque).toMatch(/\?\? 'owner'/);
+    // S3 (2026-11-17): sin fila el rol es el del resolvedor real. `owner` es
+    // solo para el super-admin; cualquier otro perfil es `client_viewer`, que en
+    // `flow.ts` no está en `PUEDE_EDITAR`. Un `?? 'owner'` daría dirección a
+    // quien solo puede mirar.
+    expect(bloque).toMatch(/esSuperAdmin\(sesion\.email\)\s*\?\s*'owner'\s*:\s*'client_viewer'/);
+    expect(bloque).not.toMatch(/\?\?\s*'owner'/);
   });
 
-  it('los cerrados salen del catálogo ENTERO, no de la lista corta', () => {
-    // Este era el fallo que dejó el candado siempre vacío: `cerrados` se
-    // filtraba sobre `conocidos` (la lista corta), así que Satiro y Boga no
-    // aparecían nunca. Un `filter` sobre una lista ya filtrada solo puede
-    // devolver lo que ya estaba en ella.
-    //
-    // Y tiene que ser así: se ven los clientes que existen aunque no se puedan
-    // abrir. La puerta sigue exigiendo `CLIENTES_CONOCIDOS` para abrirlos, así
-    // que verlos no concede nada.
+  it('ya no hay clientes cerrados dentro del catálogo', () => {
+    // S3: la exclusión la hace `catalogoIncluye` antes de armar la lista, y el
+    // rol ya no cierra la navegación. Un cliente del catálogo sin fila se abre
+    // en `client_viewer`; por eso `cerrados` queda vacío en vez de seguir
+    // apartando clientes que la API ya acepta.
     const data = leer('lib/data.ts');
     const bloque = data.slice(data.indexOf('export async function getClientesDeLaPersona'));
     const iAbiertos = bloque.indexOf('const abiertos');
     const iCerrados = bloque.indexOf('const cerrados');
     expect(iCerrados).toBeGreaterThan(iAbiertos);
     const seccionCerrados = bloque.slice(iCerrados, bloque.indexOf('return {'));
-    expect(seccionCerrados).toMatch(/\.filter\(\(p\) => !slugsAbiertos\.has\(p\.slug\)\)/);
-    // Y se filtran sobre el catálogo completo, no sobre `conocidos`.
-    expect(seccionCerrados).not.toMatch(/conocidos\s*$/);
-    expect(seccionCerrados).not.toMatch(/knowns|conocidos\.filter/);
+    // Vacío, no recalculado por fila de acceso.
+    expect(seccionCerrados).toMatch(/const cerrados[^=]*=\s*\[\]/);
+    expect(seccionCerrados).not.toMatch(/slugsAbiertos/);
+    // Y los abiertos son el catálogo entero, sin recorte por fila.
+    const seccionAbiertos = bloque.slice(iAbiertos, iCerrados);
+    expect(seccionAbiertos).not.toMatch(/\.filter\(/);
   });
 
-  it('el candado dice POR QUE esta cerrado, y son dos motivos', () => {
-    // Un solo texto miente en uno de los dos casos. Con el motivo unico, una
-    // creativa con filas en Wundeer y Candilejas veia "tu correo no tiene
-    // acceso" sobre Boga y Satiro. Para ella era verdad, pero el mismo texto
-    // tapaba que esos clientes existen con equipo propio y que a otros miembros
-    // del equipo si les abre.
-    //
-    //   sin-fila   → no hay fila. Pidesela.
-    //   sin-codigo → hay fila, pero el cliente no tiene codigo de cuatro
-    //                digitos, asi que no hay puerta por la que entrar.
-    const data = leer('lib/data.ts');
+  it('el candado NO se pinta cuando no hay cerrados', () => {
+    // S3: `getClientesDeLaPersona` ya no devuelve cerrados, así que el bloque
+    // sobra en el caso normal. Se queda el markup (con su candado y sus dos
+    // motivos) por si algún cliente del catálogo vuelve a quedar fuera, pero
+    // detrás de la condición: sin cerrados, el desplegable no ensena un
+    // separador vacío ni un "NO PUEDES ABRIRLOS" que ya no es verdad.
     const componente = leer('components/selector-cliente.tsx');
-    expect(data).toMatch(/sin-codigo/);
-    expect(data).toMatch(/sin-fila/);
-    expect(componente).toMatch(/sin-codigo/);
-    // Los dos textos existen y son distintos: uno habla de permisos y el otro
-    // de que falta la puerta. Confundirlos hace pedir permisos que ya se tienen.
+    expect(componente).toMatch(/cerrados\.length > 0 &&/);
+    expect(componente).toContain('NO PUEDES ABRIRLOS');
+    expect(componente).toMatch(/\{cerrados\.map\(/);
+    // Los dos textos siguen existiendo y son distintos: uno habla de permisos y
+    // el otro de que falta la puerta.
     expect(componente).toMatch(/Todav[ií]a no tiene c[oó]digo de entrada/);
     expect(componente).toMatch(/Tu correo no tiene acceso/);
   });
@@ -273,5 +290,202 @@ describe('la lista la da el servidor, no el navegador', () => {
     const c = codigo('app/api/cambiar-cliente/route.ts');
     expect(c).not.toMatch(/CLIENTES_CONOCIDOS/);
     expect(c).toMatch(/clienteExiste/);
+  });
+});
+
+/**
+ * El rol que se emite al cambiar de cliente, medido en la RESPUESTA.
+ *
+ * S3 (odd/tasks/cambio-cliente-perfiles.md): un perfil activo del equipo puede
+ * cambiar a cualquier cliente visible del catálogo. El rol se resuelve como en
+ * `project-guard.ts`: la fila real manda; sin fila, el super-admin entra como
+ * `owner` y cualquier otro perfil válido como `client_viewer`. Nunca se inventa
+ * `owner`, y un perfil inválido sigue recibiendo 403.
+ *
+ * RED medido antes del arreglo: super-admin y miembro sin fila recibían 403
+ * «No tienes acceso a ese cliente» aunque el selector ya ofrecía el cliente.
+ */
+type PerfilFalso = {
+  id: string;
+  email: string;
+  full_name: string | null;
+  is_team_member: boolean;
+  is_active: boolean;
+};
+
+type AccesoFalso = {
+  role_in_project: string;
+  project: { slug: string } | Array<{ slug: string }>;
+};
+
+/**
+ * Un PostgREST de mentira: encadena como el real y aplica los filtros que la
+ * ruta pidió, así el test mide el cruce de verdad (`user_id`, `slug`, correo)
+ * en vez de confiar en que la consulta lo dice.
+ */
+function baseFalsa(datos: {
+  proyectos: string[];
+  perfil: PerfilFalso | null;
+  accesos: AccesoFalso[];
+}) {
+  const from = (tabla: string) => {
+    const filtros: Array<[string, unknown]> = [];
+    const resolver = () => {
+      if (tabla === 'rr_hub_projects') {
+        const slug = String(filtros.find(([columna]) => columna === 'slug')?.[1] ?? '');
+        return { data: datos.proyectos.includes(slug) ? { slug } : null, error: null };
+      }
+      if (tabla === 'rr_hub_access') {
+        const user_id = filtros.find(([columna]) => columna === 'user_id')?.[1];
+        const filas = datos.perfil && user_id === datos.perfil.id ? datos.accesos : [];
+        return { data: filas, error: null };
+      }
+      const email = String(filtros.find(([columna]) => columna === 'email')?.[1] ?? '').toLowerCase();
+      const coincide = datos.perfil && datos.perfil.email.toLowerCase() === email;
+      return { data: coincide ? datos.perfil : null, error: null };
+    };
+    const cadena = {
+      select: () => cadena,
+      eq: (columna: string, valor: unknown) => { filtros.push([columna, valor]); return cadena; },
+      ilike: (_columna: string, valor: unknown) => { filtros.push(['email', valor]); return cadena; },
+      maybeSingle: async () => resolver(),
+      then: (listo: (valor: unknown) => unknown) => Promise.resolve(resolver()).then(listo),
+    };
+    return cadena;
+  };
+  return { from } as unknown as Awaited<ReturnType<typeof createServiceClient>>;
+}
+
+const quienEsMock = vi.mocked(quienEs);
+const servicioMock = vi.mocked(createServiceClient);
+
+const PERFIL_MIEMBRO: PerfilFalso = {
+  id: 'p-maria',
+  email: 'maria@equipo.co',
+  full_name: 'María Pérez',
+  is_team_member: true,
+  is_active: true,
+};
+
+const cambiar = (proyecto: string) =>
+  cambiarCliente(
+    new Request('http://localhost/api/cambiar-cliente', {
+      method: 'POST',
+      body: JSON.stringify({ proyecto }),
+    }) as unknown as Parameters<typeof cambiarCliente>[0],
+  );
+
+function responderCon(datos: { perfil: PerfilFalso | null; accesos: AccesoFalso[] }, email: string) {
+  const falso = baseFalsa({ proyectos: ['wundeer', 'candilejas'], perfil: datos.perfil, accesos: datos.accesos });
+  servicioMock.mockResolvedValue(falso);
+  quienEsMock.mockResolvedValue({ email, nombre: 'Nombre de la cookie', proyecto: 'wundeer' });
+}
+
+const cookieDe = (respuesta: Response) => {
+  const valor = (respuesta as { cookies?: { get: (n: string) => { value: string } | undefined } })
+    .cookies?.get(NOMBRE_COOKIE)?.value;
+  return valor ? leerSesion(valor) : null;
+};
+
+describe('cambiar de cliente con un perfil válido (S3)', () => {
+  beforeEach(() => {
+    quienEsMock.mockReset();
+    servicioMock.mockReset();
+  });
+
+  it('un super-admin sin fila entra como owner, y la cookie se firma igual', async () => {
+    // RED medido: con `direccion@equipo.co` sin fila en `rr_hub_access`, la ruta
+    // devolvía 403 «No tienes acceso a ese cliente» mientras `project-guard.ts`
+    // ya lo resolvía como `owner`.
+    responderCon({ perfil: { ...PERFIL_MIEMBRO, id: 'p-dir', email: 'direccion@equipo.co' }, accesos: [] }, 'direccion@equipo.co');
+
+    const respuesta = await cambiar('candilejas');
+
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({
+      success: true,
+      proyecto: 'candilejas',
+      rol: 'owner',
+      desde: 'wundeer',
+      nombre: 'María Pérez',
+    });
+    // S4: la cookie lleva el mismo correo y nombre, y el slug de destino.
+    expect(cookieDe(respuesta)).toMatchObject({
+      email: 'direccion@equipo.co',
+      nombre: 'María Pérez',
+      proyecto: 'candilejas',
+    });
+  });
+
+  it('un miembro sin fila entra como client_viewer, no como owner', async () => {
+    // RED medido: mismo 403. Y el rol tiene que ser HONESTO: `client_viewer` no
+    // está en `PUEDE_EDITAR` (`flow.ts`), así que cambiar de cliente abre la
+    // navegación y no la escritura. Inventar `owner` aquí sería conceder de más.
+    responderCon({ perfil: PERFIL_MIEMBRO, accesos: [] }, 'maria@equipo.co');
+
+    const respuesta = await cambiar('candilejas');
+
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({
+      success: true,
+      proyecto: 'candilejas',
+      rol: 'client_viewer',
+      desde: 'wundeer',
+      nombre: 'María Pérez',
+    });
+    expect(cookieDe(respuesta)).toMatchObject({ email: 'maria@equipo.co', proyecto: 'candilejas' });
+  });
+
+  it('con fila real manda la fila, aunque sea super-admin', async () => {
+    // PRESERVE: la fila de `rr_hub_access` sigue decidiendo el rol del destino.
+    responderCon({
+      perfil: { ...PERFIL_MIEMBRO, id: 'p-dir', email: 'direccion@equipo.co' },
+      accesos: [{ role_in_project: 'creator', project: [{ slug: 'candilejas' }] }],
+    }, 'direccion@equipo.co');
+
+    const respuesta = await cambiar('candilejas');
+
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({
+      success: true,
+      proyecto: 'candilejas',
+      rol: 'creator',
+      desde: 'wundeer',
+      nombre: 'María Pérez',
+    });
+    expect(cookieDe(respuesta)).toMatchObject({ email: 'direccion@equipo.co', proyecto: 'candilejas' });
+  });
+
+  it('un perfil fuera del equipo o desactivado sigue recibiendo 403 y sin cookie', async () => {
+    // Lo que NO se abre: la puerta sigue exigiendo perfil activo y del equipo.
+    const casos = [
+      { perfil: { ...PERFIL_MIEMBRO, is_team_member: false }, error: 'Tu cuenta existe pero no eres del equipo.' },
+      { perfil: { ...PERFIL_MIEMBRO, is_active: false }, error: 'Tu fila está desactivada, así que no puedes cambiar de cliente.' },
+    ];
+
+    for (const { perfil, error } of casos) {
+      quienEsMock.mockReset();
+      servicioMock.mockReset();
+      responderCon({ perfil, accesos: [] }, 'maria@equipo.co');
+
+      const respuesta = await cambiar('candilejas');
+
+      expect(respuesta.status).toBe(403);
+      expect(await respuesta.json()).toEqual({ error });
+      // Sin cookie nueva: un rechazo no cambia de cliente a nadie.
+      expect(cookieDe(respuesta)).toBeNull();
+    }
+  });
+
+  it('volver al mismo cliente sigue siendo un no-op sin cookie nueva', async () => {
+    // PRESERVE (S4): pulsar el cliente que ya está abierto no es cambiar nada.
+    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'wundeer' });
+    servicioMock.mockResolvedValue(baseFalsa({ proyectos: ['wundeer'], perfil: PERFIL_MIEMBRO, accesos: [] }));
+
+    const respuesta = await cambiar('wundeer');
+
+    expect(respuesta.status).toBe(200);
+    expect(await respuesta.json()).toEqual({ success: true, proyecto: 'wundeer', rol: null });
+    expect(cookieDe(respuesta)).toBeNull();
   });
 });

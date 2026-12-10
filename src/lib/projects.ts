@@ -71,11 +71,29 @@ export async function clienteExiste(slug?: string | null): Promise<boolean> {
 /**
  * ¿Este cliente se ve desde la sesión que hay abierta?
  *
- * SIN PUERTA (2026-10-02): sin sesión, todos los clientes se ven. Con sesión,
- * solo el que corresponde a la cookie, porque el guard de escritura usa esa fila
- * y abrir de más sin fila sería pintar botones que la base va a rechazar.
+ * SÍ, SIEMPRE (S1/S3, 2026-11-17). Lo que decide si un cliente existe y se
+ * enseña es `catalogoIncluye`, que se aplica antes en las lecturas; esta función
+ * ya no recorta por la cookie.
+ *
+ * POR QUÉ DEJÓ DE RECORTAR
+ *
+ * Desde el 2026-10-02 la regla era «con sesión, solo el cliente de la cookie»:
+ * se razonó que ofrecer otro pintaba botones que la base iba a rechazar. Medido
+ * en el reporte de Santiago («siempre pueda cambiar entre los clientes»): el
+ * mismo perfil válido recibía 404 al pedir otro cliente del catálogo, aunque
+ * `/api/cambiar-cliente` y `project-guard.ts` ya lo resolvían (fila real,
+ * `owner` para el super-admin, `client_viewer` para el resto). La pantalla
+ * contaba una historia y el servidor otra.
+ *
+ * Lo que NO se abre: escribir. `clienteEsVisible` es visibilidad de lectura; el
+ * guard de cada mutación sigue preguntando la fila de `rr_hub_access`.
+ *
+ * Se conserva la función y su firma: los cuatro llamadores ya la usan como
+ * «¿puedo abrir este slug?», y borrarla dejaría esa pregunta repartida por
+ * `data.ts`.
  */
 export function clienteEsVisible(slug: string, proyectoDeLaSesion: string | null | undefined): boolean {
-  if (!proyectoDeLaSesion) return true;
-  return proyectoDeLaSesion === slug;
+  // Los dos parámetros siguen en la firma porque son el contrato de los
+  // llamadores; la respuesta ya no depende de ellos.
+  return true;
 }

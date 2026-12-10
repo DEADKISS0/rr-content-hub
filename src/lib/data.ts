@@ -5,7 +5,7 @@ import { quienEs } from '@/lib/quien-es';
 import { DEMO_MODE, SupabaseNotConfiguredError } from './demo-mode';
 import { demoIdeas, demoProjects, getDemoIdea, getDemoProject } from './demo-data';
 import { clienteEsVisible, clienteExiste } from './projects';
-import { catalogoIncluye } from './config';
+import { catalogoIncluye, esSuperAdmin } from './config';
 import { pilarDeFila, type PilarEstrategia } from './pilares-estrategia';
 
 /**
@@ -1174,59 +1174,33 @@ export async function getClientesDeLaPersona(): Promise<{
   // persona, que es donde debe estar esa decisión.
   const conocidos = proyectos;
 
-  // SIN PUERTA (2026-10-02): sin sesión, TODOS los clientes salen abiertos.
+  // S1/S3 (2026-11-17). La pregunta que contestaba esta lista ya no es «¿a qué
+  // clientes tienes fila de acceso?» sino «¿qué clientes del catálogo puedes
+  // abrir?», y la respuesta es todos los que pasan `catalogoIncluye`. La fila de
+  // `rr_hub_access` sigue decidiendo el ROL dentro de cada cliente:
   //
-  // MEDIDO en producción con el merge ya desplegado: la raíz devolvía
-  // "Todavía no tienes un cliente abierto" con los cuatro clientes dados de
-  // alta. La causa es esta línea: `rolPorProyecto` se llena de
-  // `rr_hub_access`, y sin cookie no hay filas, así que el filtro dejaba la
-  // lista vacía y los cuatro clientes caían a `cerrados`.
+  //   fila real                                → `role_in_project` (manda).
+  //   sin fila, super-admin                    → `owner`.
+  //   sin fila, cualquier otro (o sin sesión)  → `client_viewer`.
   //
-  // La puerta también decidía el CATÁLOGO, no solo si se entraba. Eso ya no es
-  // lo que se decidió el 2026-10-02: se entra directo, sin fila de acceso, y
-  // quien no tenga fila abre igual en solo lectura. El rol sale de la fila si la
-  // hay; si no la hay, es `client_viewer`, el mismo rol que usan los visitantes
-  // en el resto del hub. Ver un cliente no es escribir en él: eso lo decide
-  // `rr_hub_access` en el guard, que sigue igual.
-  //
-  // MEDIDO 2026-10-04. El valor por defecto era `client_viewer`, de cuando entrar
-  // era con un código y no entrar significaba no poder escribir. Con el modelo
-  // nuevo («100% libre», Santiago) ese valor mentía: el servidor ya da `owner` a
-  // todo el que llega, y la portada seguía announcing LECTURA.
-  //
-  // Lo que se conserva: si la persona TIENE fila en `rr_hub_access`, su rol de
-  // ahí manda y se muestra. Lo que se quita es el default de solo lectura, que ya
-  // no describe lo que pasa.
-  const abiertos = conocidos.map((p) => ({ ...p, rol: rolPorProyecto.get(p.id) ?? 'owner' }));
+  // El default anterior era `owner` para TODO el que llegara, que es dirección
+  // sobre un cliente donde no se tiene fila. `client_viewer` no está en
+  // `PUEDE_EDITAR` (`flow.ts`): ver un cliente no es escribir en él, y eso lo
+  // sigue decidiendo el guard con la fila.
+  const abiertos = conocidos.map((p) => ({
+    ...p,
+    rol: rolPorProyecto.get(p.id) ?? (sesion && esSuperAdmin(sesion.email) ? 'owner' : 'client_viewer'),
+  }));
 
-  // Los cerrados salen del catálogo ENTERO, no de `conocidos`. Con la lista
-  // corta como fuente, Satiro y Boga no aparecían nunca: un `filter` sobre
-  // `conocidos` solo puede devolver cosas que ya estaban en `conocidos`.
-  //
-  // Eso vaciaba el candado justo en el caso para el que existe. Santiago lo
-  // pidió así el 2026-09-29: que se vea qué clientes hay, aunque no se puedan
-  // abrir. Con la lista corta, quien no tenía fila en Candilejas veía un
-  // desplegable con un solo cliente y sin ninguna pista de que hubiera más.
-  //
-  // Para abrir hace falta las dos cosas: fila en `rr_hub_access` Y cliente
-  // conocido. Por eso la puerta (`/api/cambiar-cliente`) valida `CLIENTES_CONOCIDOS`
-  // aunque esta función muestre Satiro y Boga: se ven, pero no se abren.
-  const slugsAbiertos = new Set(abiertos.map((p) => p.slug));
-  const cerrados = proyectos
-    .filter((p) => !slugsAbiertos.has(p.slug))
-    .map(({ id: _id, ...resto }) => ({
-      ...resto,
-      // Por qué está cerrado este cliente, que no es lo mismo siempre:
-      //   - sin-fila   → tu correo no tiene fila de acceso. Pídeselo.
-      //   - sin-codigo → tienes fila, pero el cliente no tiene código de
-      //                  cuatro dígitos, así que no hay puerta por la que entrar.
-      //
-      // Medido el 2026-09-29: con el motivo único, una creativa con filas en
-      // Wundeer y Candilejas veía "tu correo no tiene acceso" sobre Boga y
-      // Satiro, que era verdad para ella, pero el mismo texto ocultaba que
-      // esos clientes existen con equipo propio. El motivo lo hace exacto.
-      motivo: (rolPorProyecto.has(_id) ? 'sin-codigo' : 'sin-fila') as 'sin-codigo' | 'sin-fila',
-    }));
+  // Ya no hay clientes cerrados DENTRO del catálogo: `catalogoIncluye` los saca
+  // antes de armar la lista, y un cliente del catálogo sin fila se abre en
+  // `client_viewer`. Se conserva la lista (vacía) porque el selector la recibe
+  // con la misma forma y pinta el bloque del candado solo si tiene contenido.
+  const cerrados: {
+    slug: string; name: string; client_name: string;
+    brand_primary_color: string | null; description: string | null;
+    motivo: 'sin-fila' | 'sin-codigo';
+  }[] = [];
 
   return { abiertos, cerrados, actual: sesion?.proyecto ?? null };
 }
