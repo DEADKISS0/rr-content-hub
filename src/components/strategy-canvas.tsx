@@ -166,7 +166,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,qaToken,onPendin
     setConfirm(null);setSelected('');fit();
   }
   const graph=new dagre.graphlib.Graph().setDefaultEdgeLabel(()=>({})).setGraph({rankdir:'LR',ranksep:72,nodesep:22,marginx:20,marginy:20});
-  for(const r of visible)graph.setNode(r.id,measures);
+  for(const r of visible)graph.setNode(r.id,{...measures});
   for(const r of visible)if(r.parent)graph.setEdge(r.parent,r.id);
   dagre.layout(graph);
   const nodes:Card[]=visible.map(r=>{
@@ -214,6 +214,9 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,qaToken,onPendin
     <div className="sc-stage">
       {ready&&(treeMode?<ul className="sc-tree">{tree(rows[0])}</ul>:<ReactFlow<Card,Edge> nodes={nodes} edges={edges} nodeTypes={nodeTypes}
         onInit={setFlow} fitView fitViewOptions={{padding:.18,maxZoom:1}} minZoom={.08} maxZoom={2.4}
+        onNodeClick={(event,node)=>{if(!(event.target instanceof Element)||!event.target.closest('button'))edit(node.id);}}
+        ariaLabelConfig={{'controls.ariaLabel':'Controles del mapa','controls.zoomIn.ariaLabel':'Acercar','controls.zoomOut.ariaLabel':'Alejar',
+          'controls.fitView.ariaLabel':'Ajustar mapa','node.a11yDescription.default':'Toca el nombre de un nodo para abrir su panel.'}}
         onNodeDrag={(_,node)=>setDrag({id:node.id,...node.position})}
         onNodeDragStop={(_,node)=>{writeLayout(node.id,node.position);setDrag(null);}}
         onDoubleClick={ev=>{if(editable&&ev.target instanceof Element&&ev.target.classList.contains('react-flow__pane'))setMenu(selected||'brand');}}

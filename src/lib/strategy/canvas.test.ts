@@ -9,6 +9,9 @@ describe('editable strategy canvas',()=>{
     const first=pesqueraMapTemplate(blank,randomUUID);
     expect(canvasTree.safeParse({revision:0,...first}).success).toBe(true);
     expect(first.segments.find(x=>x.name==='Restaurantes')?.channel).toBe('mayorista');
+    first.segments.find(x=>x.name==='Restaurantes')!.channel='detal';
+    expect(pesqueraMapTemplate(first,randomUUID).segments.find(x=>x.name==='Restaurantes')?.channel).toBe('mayorista');
+    first.segments.find(x=>x.name==='Restaurantes')!.channel='mayorista';
     expect(first.segments.find(x=>x.name==='Madres cabeza de familia')?.channel).toBe('detal');
     expect(first.segments.every(x=>first.pains.filter(p=>p.segment_id===x.id).length>=2)).toBe(true);
     first.segments[0].approx_ticket='Editado';

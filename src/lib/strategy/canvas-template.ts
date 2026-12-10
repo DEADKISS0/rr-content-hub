@@ -42,7 +42,7 @@ export function pesqueraMapTemplate(data:MapData, id:()=>string) {
   }
   const mapping=new Map<string,string>();
   const seen=new Map(data.segments.map(x=>[x.name.toLowerCase(),x.id]));
-  const segments=[...data.segments];
+  const segments=data.segments.map(s=>s.name.trim().toLowerCase()==='restaurantes'&&s.channel!=='mayorista'?{...s,channel:'mayorista' as const}:s);
   for(const s of [...seededSegments,...extra.segments]){
     const existing=seen.get(s.name.toLowerCase());
     if(existing){mapping.set(s.id,existing);continue;}
