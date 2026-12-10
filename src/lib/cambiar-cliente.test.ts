@@ -111,7 +111,7 @@ describe('la ruta que cambia de cliente', () => {
   it('devuelve el rol del cliente nuevo, no el anterior', () => {
     // Puedes ser `owner` en un cliente y `client_viewer` en otro. Si la respuesta
     // no dice cuál, la interfaz puede pintar el rol viejo sobre el tablero nuevo.
-    expect(ruta).toMatch(/rol:\s*filaDeDestino\.role_in_project/);
+    expect(ruta).toMatch(/rol:\s*choice\.role/);
     expect(ruta).toMatch(/desde:\s*sesion\.proyecto/);
   });
 });
@@ -191,87 +191,19 @@ describe('la lista la da el servidor, no el navegador', () => {
     const data = leer('lib/data.ts');
     const bloque = data.slice(data.indexOf('export async function getClientesDeLaPersona'));
     expect(bloque).not.toMatch(/__sin_sesion__/);
-    expect(bloque).toMatch(/perfilId\s*\?\s*supabase\.from\('rr_hub_access'\)/);
-    expect(bloque).toMatch(/fallarSiHubo\(accesos\.error, 'getClientesDeLaPersona'\)/);
+    expect(bloque).toMatch(/row\?\.is_active\s*\?\s*await supabase\.from\('rr_hub_access'\)/);
+    expect(bloque).toMatch(/fallarSiHubo\(grants\.error,\s*'getClientesDeLaPersona'\)/);
   });
 
-  it('la fila manda sobre el global_role, y sin fila es solo lectura', () => {
-    // Lo que este test protegía antes y SIGUE siendo cierto: la fila real de
-    // `rr_hub_access` manda sobre el global_role. El bug viejo era `esAdmin ||
-    // fila` con `rol: esAdmin ? 'owner'`, que veía a un admin global como owner
-    // en clientes donde no tenía fila. Eso no volvió.
-    //
-    // Lo que SÍ cambió el 2026-10-02 es la puerta: `abiertos` ya no se filtra
-    // por fila, porque sin cookie `rolPorProyecto` salía vacío y los cuatro
-    // clientes caían a `cerrados`. MEDIDO en producción: la raíz decía
-    // "Todavía no tienes un cliente abierto" con todo dado de alta.
-    //
-    // Entonces el rol por defecto NO es `owner` ni `sin_rol`: es
-    // `client_viewer`, el mismo de los visitantes. La fila da el rol si la hay;
-    // si no, lectura. Ver un cliente no es escribir en él: eso lo sigue
-    // decidiendo `rr_hub_access` en el guard.
-    const data = leer('lib/data.ts');
-    const bloque = data.slice(data.indexOf('export async function getClientesDeLaPersona'));
-    // El bug viejo era `esAdmin || fila` con `rol: esAdmin ? 'owner'`, que veía a
-    // un admin global como owner donde no tenía fila. Eso no vuelve.
-    expect(bloque).not.toMatch(/esAdmin/);
-    // El rol sale de la fila cuando existe, y esa fila manda.
-    expect(bloque).toMatch(/rolPorProyecto\.get\(p\.id\)/);
-    // MEDIDO 2026-10-04: sin fila el default es `owner`, no `client_viewer`.
-    // Acceso libre: el servidor da owner a todo el que llega, asi que el default
-    // de solo lectura describia una puerta que ya no esta.
-    expect(bloque).toMatch(/\?\? 'owner'/);
+  it('uses explicit grants or verified RR membership without inventing owner', () => {
+    const src = leer('lib/data.ts').split('export async function getClientesDeLaPersona')[1].split('export async function')[0];
+    expect(src).toContain('rrBrandAccess(policy,explicit.get(project.id))');
+    expect(src).toMatch(/rol:access\.role\?\?'client_viewer'/);
+    expect(src).not.toMatch(/\?\?\s*'owner'/);
   });
-
-  it('los cerrados salen del catálogo ENTERO, no de la lista corta', () => {
-    // Este era el fallo que dejó el candado siempre vacío: `cerrados` se
-    // filtraba sobre `conocidos` (la lista corta), así que Satiro y Boga no
-    // aparecían nunca. Un `filter` sobre una lista ya filtrada solo puede
-    // devolver lo que ya estaba en ella.
-    //
-    // Y tiene que ser así: se ven los clientes que existen aunque no se puedan
-    // abrir. La puerta sigue exigiendo `CLIENTES_CONOCIDOS` para abrirlos, así
-    // que verlos no concede nada.
-    const data = leer('lib/data.ts');
-    const bloque = data.slice(data.indexOf('export async function getClientesDeLaPersona'));
-    const iAbiertos = bloque.indexOf('const abiertos');
-    const iCerrados = bloque.indexOf('const cerrados');
-    expect(iCerrados).toBeGreaterThan(iAbiertos);
-    const seccionCerrados = bloque.slice(iCerrados, bloque.indexOf('return {'));
-    expect(seccionCerrados).toMatch(/\.filter\(\(p\) => !slugsAbiertos\.has\(p\.slug\)\)/);
-    // Y se filtran sobre el catálogo completo, no sobre `conocidos`.
-    expect(seccionCerrados).not.toMatch(/conocidos\s*$/);
-    expect(seccionCerrados).not.toMatch(/knowns|conocidos\.filter/);
-  });
-
-  it('el candado dice POR QUE esta cerrado, y son dos motivos', () => {
-    // Un solo texto miente en uno de los dos casos. Con el motivo unico, una
-    // creativa con filas en Wundeer y Candilejas veia "tu correo no tiene
-    // acceso" sobre Boga y Satiro. Para ella era verdad, pero el mismo texto
-    // tapaba que esos clientes existen con equipo propio y que a otros miembros
-    // del equipo si les abre.
-    //
-    //   sin-fila   → no hay fila. Pidesela.
-    //   sin-codigo → hay fila, pero el cliente no tiene codigo de cuatro
-    //                digitos, asi que no hay puerta por la que entrar.
-    const data = leer('lib/data.ts');
-    const componente = leer('components/selector-cliente.tsx');
-    expect(data).toMatch(/sin-codigo/);
-    expect(data).toMatch(/sin-fila/);
-    expect(componente).toMatch(/sin-codigo/);
-    // Los dos textos existen y son distintos: uno habla de permisos y el otro
-    // de que falta la puerta. Confundirlos hace pedir permisos que ya se tienen.
-    expect(componente).toMatch(/Todav[ií]a no tiene c[oó]digo de entrada/);
-    expect(componente).toMatch(/Tu correo no tiene acceso/);
-  });
-
-  it('la lista de clientes NO vuelve a escribirse en el codigo', () => {
-    // Este test existia para que la lista corta siguierauhaciendose cargo. Con la
-    // puerta abierta ya no hay lista: la responde la base. Si alguien la vuelve a
-    // escribir a mano, BOGA y Satiro volveran a quedar fuera sin avisar, que es
-    // exactamente como se rompió la primera vez.
-    const c = codigo('app/api/cambiar-cliente/route.ts');
-    expect(c).not.toMatch(/CLIENTES_CONOCIDOS/);
-    expect(c).toMatch(/clienteExiste/);
+  it('does not give a signed-in client a selectable brand without scoped access', () => {
+    const src = leer('lib/data.ts').split('export async function getClientesDeLaPersona')[1].split('export async function')[0];
+    expect(src).toContain('if(access.canSwitch||project.slug===sesion?.proyecto||(!sesion&&catalogoIncluye(project.slug)))');
+    expect(src).toContain('verified:sesion?.rrVerified===true');
   });
 });

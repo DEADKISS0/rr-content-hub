@@ -218,50 +218,16 @@ describe('la puerta del hub se queda abierta', () => {
     // `if (!sesion) return vacio` es la trampa: vacio antes de mirar la base.
     expect(cuerpo).not.toMatch(/if \(!sesion\)\s*return\s*vacio/);
     // Y la portada tiene que poder seguir sin sesion.
-    expect(cuerpo).toMatch(/if \(sesion && !globalRole\)/);
+    expect(cuerpo).toMatch(/sesion\?supabase\.from\('rr_hub_profiles'\)/);
 
     const portada = codigo('src/app/page.tsx');
     expect(portada).not.toMatch(/redirect\(/);
     expect(portada).toMatch(/sesion\?\.proyecto/);
   });
-  it('sin sesion los clientes salen ABIERTOS, no cerrados', () => {
-    // MEDIDO en produccion, con el merge ya desplegado: la raiz decia
-    // "Todavia no tienes un cliente abierto" con los cuatro dados de alta.
-    //
-    // Arreglar solo el `if (!sesion) return vacio` NO alcanza, y por eso fallo la
-    // primera vez. El filtro que deja la lista vacia es otro, mas abajo:
-    // `abiertos` se armaba con `.filter((p) => rolPorProyecto.has(p.id))`, y
-    // `rolPorProyecto` viene de `rr_hub_access`. Sin cookie no hay filas, los
-    // cuatro caen a `cerrados`, y la pagina dice que no tienes clientes.
-    //
-    // O sea: la puerta no solo impedia entrar. Decidia tambien el CATALOGO.
-    const c = codigo('src/lib/data.ts');
-    const i = c.indexOf('const abiertos =');
-    expect(i, 'no existe la linea que arma abiertos').toBeGreaterThan(-1);
-    const linea = c.slice(i, c.indexOf(';', i));
-    // Sin filtro por fila de acceso: quien llega sin sesion entra igual.
-    expect(linea).not.toMatch(/\.filter\(/);
-    // MEDIDO 2026-10-04: el default paso de `client_viewer` a `owner` con el
-    // acceso libre. Lo que filtra ya no es la fila: es `HUB_CATALOGO_VISIBLE`,
-    // que se aplica ANTES de armar esta lista.
-    expect(linea).toMatch(/'owner'/);
-  });
-
-  it('el filtro de clientes es el catalogo, no la fila de acceso', () => {
-    // MEDIDO 2026-10-04. Santiago: «solo quiero que dejes a wundeer y candilejas».
-    // Boga y Satiro tienen 0 piezas y ningun access_code: se veian, se pulsaban y
-    // no abrian nada.
-    //
-    // Ojo al orden: el corte va ANTES de decidir quien queda abierto y quien
-    // cerrado. Si se filtrara despues, la separacion ya estaria decidida y solo
-    // se cortaria la lista.
-    const c = codigo('src/lib/data.ts');
-    const iFiltro = c.indexOf('catalogoIncluye(p.slug)');
-    const iAbiertos = c.indexOf('const abiertos =');
-    expect(iFiltro, 'no hay filtro de catalogo').toBeGreaterThan(-1);
-    expect(iAbiertos).toBeGreaterThan(-1);
-    expect(iFiltro).toBeLessThan(iAbiertos);
-    // Y lista vacia = se ven todos, no ninguno.
-    expect(c).toMatch(/catalogoIncluye\(p\.slug\)/);
+  it('ofrece el catálogo público sin llamar Dirección a los visitantes', () => {
+    const c = codigo('src/lib/data.ts').split('export async function getClientesDeLaPersona')[1].split('export async function')[0];
+    expect(c).toContain('(!sesion&&catalogoIncluye(project.slug))');
+    expect(c).toContain("rol:access.role??'client_viewer'");
+    expect(c).not.toMatch(/\?\?\s*'owner'/);
   });
 });

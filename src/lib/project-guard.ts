@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { quienEs } from '@/lib/quien-es';
 import { PUEDE_EDITAR, type RoleKey } from '@/lib/flow';
+import { rrBrandAccess } from '@/lib/rr-brand-access';
 import { esSuperAdmin } from '@/lib/config';
 
 /**
@@ -119,12 +120,15 @@ export async function rolEnProyecto(projectId: string): Promise<VeredictoProyect
   // no existe en `ROLE_KEYS` y por lo tanto no concede nada. Un fallo de lectura
   // no puede traducirse en más permisos — y la API traduce `sin_rol` a `null`,
   // que es el mismo 403 de quien no entró.
-  const { data: rolDeLaBase } = await supabase.rpc('rr_hub_role_for', {
+  const { data: rolDeLaBase,error: roleError } = await supabase.rpc('rr_hub_role_for', {
     p_email: email,
     p_project_id: projectId,
   });
 
-  const rol = (rolDeLaBase as RolProyecto | null) ?? 'sin_rol';
+  const verifiedRole=sesion?.rrVerified&&!roleError
+    ? rrBrandAccess({active:true,internal:true,verified:true},rolDeLaBase).role
+    : rolDeLaBase;
+  const rol = (verifiedRole as RolProyecto | null) ?? 'sin_rol';
   // `sin_rol` es lo que devuelve el guard cuando la fila no trae un rol válido.
   // No es un rol de `ROLE_KEYS`, así que ni `includes` ni el `Set` lo aceptan;
   // se resuelve comprobando los roles reales. No hay que "arreglar" el rol:

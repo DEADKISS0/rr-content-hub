@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/icons';
 
@@ -57,11 +58,13 @@ export function SelectorCliente({
   abiertos,
   cerrados,
   compacto = false,
+  reviewSwitch,
 }: {
   actual: string;
   abiertos: ClienteParaPintar[];
   cerrados: ClienteParaPintar[];
   compacto?: boolean;
+  reviewSwitch?: (slug:string)=>void;
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
@@ -98,6 +101,7 @@ export function SelectorCliente({
         setAbierto(false);
         return;
       }
+      if(reviewSwitch){reviewSwitch(slug);setAbierto(false);return;}
       setCambiando(slug);
       setAviso('');
 
@@ -129,7 +133,7 @@ export function SelectorCliente({
         setCambiando(null);
       }
     },
-    [actual, cambiando, router],
+    [actual, cambiando, router, reviewSwitch],
   );
 
   const actualData = abiertos.find((c) => c.slug === actual) ?? cerrados.find((c) => c.slug === actual);
@@ -171,6 +175,7 @@ export function SelectorCliente({
           aria-label="Clientes"
           className="absolute left-0 z-50 mt-1 w-72 border border-blanco-20 bg-negro p-2 shadow-[0_18px_40px_rgba(0,0,0,0.55)] anim-rise"
         >
+          {!reviewSwitch&&<Link href="/acceso-rr" className="block min-h-9 px-3 py-2 text-xs text-blanco-70 underline">Verificar cuenta RR</Link>}
           {abiertos.map((cliente) => {
             const esActual = cliente.slug === actual;
             return (

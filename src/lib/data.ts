@@ -1,3 +1,4 @@
+import { rrBrandAccess } from '@/lib/rr-brand-access';
 import type { DecisionVoto } from '@/lib/flow';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -271,7 +272,8 @@ export async function getProject(slug: string) {
   });
   fallarSiHubo(errorRol, 'getProject');
 
-  const access = typeof rolDeLaBase === 'string' ? { role_in_project: rolDeLaBase } : null;
+  const resolved=sesion.rrVerified?rrBrandAccess({active:true,internal:true,verified:true},rolDeLaBase).role:rolDeLaBase;
+  const access = typeof resolved === 'string' ? { role_in_project: resolved } : null;
 
   if (access) return { project, access, supabase };
 
@@ -1086,149 +1088,32 @@ export async function getClientesDeLaPersona(): Promise<{
   const vacio = { abiertos: [], cerrados: [], actual: null as string | null };
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return vacio;
-
-  // SIN PUERTA (2026-10-02): sin sesión se listan TODOS los clientes, no ninguno.
-  //
-  // Antes: `if (!sesion) return vacio`. Con la puerta cerrada era correcto (sin
-  // código no se veía nada). Con la puerta abierta, la portada hacía
-  // `abiertos.length === 0` y pintaba "Todavía no hay clientes" para todo el
-  // mundo, aunque los cuatro estén dados de alta. Un 404 de contenido: la página
-  // responde 200 y dice que no hay nada.
-  //
-  // La fila de la persona (`rr_hub_profiles`) solo se necesita para saber el rol
-  // de cada cliente, y eso ya se calcula abajo con `sesion?.email`. Si no hay
-  // sesión no hay rol, y sin rol todos los clientes salen como solo lectura:
-  // exactamente lo que se decidió el 2026-10-02.
-  const sesion = await quienEs();
-  let perfilId: string | null = null;
-  let globalRole: string | null = null;
-  if (sesion) {
-    const { data: perfil, error: errorPerfil } = await supabase
-      .from('rr_hub_profiles')
-      .select('id, global_role')
-      .ilike('email', sesion.email)
-      .maybeSingle();
-    fallarSiHubo(errorPerfil, 'getClientesDeLaPersona');
-    perfilId = perfil?.id ?? null;
-    globalRole = perfil?.global_role ?? null;
-  }
-  if (sesion && !globalRole) return vacio;
-
-  // Las dos consultas van en paralelo y el cruce de `access` con `proyectos` se
-  // hace por `project_id`, que es una columna real de las dos. Nada de embed
-  // aquí: `rr_hub_access` no tiene FK con `rr_hub_profiles` (verificado en
-  // `pg_constraint`), y ese embed devolvía PGRST200 con `data: null` sin lanzar.
-  const [catalogo, accesos] = await Promise.all([
-    supabase
-      .from('rr_hub_projects')
-      .select('id, slug, name, client_name, brand_primary_color, description')
-      .order('name'),
-    // Sin sesión no hay `perfilId`: NO se consulta `rr_hub_access` con un
-    // sustituto inventado. `user_id` es uuid y cualquier literal no-uuid
-    // reventaba con 22P02 antes de `fallarSiHubo`.
-    perfilId
-      ? supabase.from('rr_hub_access').select('project_id, role_in_project').eq('user_id', perfilId)
-      : Promise.resolve({ data: [] as { project_id: string; role_in_project: string }[], error: null }),
+  const sesion=await quienEs();
+  const [catalogo, perfil]=await Promise.all([
+    supabase.from('rr_hub_projects').select('id, slug, name, client_name, brand_primary_color, description').order('name'),
+    sesion?supabase.from('rr_hub_profiles').select('id,is_active,is_team_member').ilike('email',sesion.email).maybeSingle():null,
   ]);
   fallarSiHubo(catalogo.error, 'getClientesDeLaPersona');
-  fallarSiHubo(accesos.error, 'getClientesDeLaPersona');
-
-  // MEDIDO 2026-10-04. Santiago: «solo quiero que dejes a wundeer y candilejas».
-  //
-  // BOGA y Satiro salían como tarjetas con 0 piezas y sin código de entrada: se
-  // veían, se pulsaban y no abrían nada. Un cliente que no se puede abrir no es
-  // una opción, es un error de pantalla.
-  //
-  // NO se borran. Se apartan del CATÁLOGO VISIBLE, que es distinto de borrarlos:
-  // las ideas, los anuncios y la trazabilidad siguen intactos, y volver a
-  // exponerlos es vaciar la variable. Borrar filas de producción para tapar un
-  // cartel molesto sería cambiar datos para tapar una pantalla.
-  //
-  // La lista se lee del entorno y no se escribe en el código, para que exponer
-  // uno nuevo sea cambiar una variable y no editar un array. Antes existía
-  // `CLIENTES_CONOCIDOS = ['wundeer', 'candilejas']` a mano, y por eso Boga y
-  // Satiro salían con candado: había que abrir el fichero para poder verlos.
-  //
-  const todosLosProyectos = (catalogo.data ?? []) as {
-    id: string; slug: string; name: string; client_name: string;
-    brand_primary_color: string | null; description: string | null;
-  }[];
-  const proyectos = todosLosProyectos.filter((p) => catalogoIncluye(p.slug));
-
-  if (proyectos.length === 0) return vacio;
-
-  const rolPorProyecto = new Map<string, string>();
-  for (const fila of (accesos.data ?? []) as { project_id: string; role_in_project: string }[]) {
-    rolPorProyecto.set(fila.project_id, fila.role_in_project);
+  if(perfil)fallarSiHubo(perfil.error, 'getClientesDeLaPersona');
+  const row=perfil?.data;
+  const policy=row?{active:row.is_active===true,internal:row.is_team_member===true,verified:sesion?.rrVerified===true}:null;
+  const grants=row?.is_active?await supabase.from('rr_hub_access').select('project_id,role_in_project').eq('user_id',row.id):null;
+  if(grants)fallarSiHubo(grants.error,'getClientesDeLaPersona');
+  const explicit=new Map<string,string>((grants?.data??[]).map(g=>[g.project_id,g.role_in_project]));
+  const abiertos: {id:string;slug:string;name:string;client_name:string;brand_primary_color:string|null;description:string|null;rol:string}[] = [];
+  const cerrados: {slug:string;name:string;client_name:string;brand_primary_color:string|null;description:string|null;motivo:'sin-fila'|'sin-codigo'}[] = [];
+  for(const project of catalogo.data??[]){
+    if(!sesion?.rrVerified&&!catalogoIncluye(project.slug))continue;
+    const access=rrBrandAccess(policy,explicit.get(project.id));
+    if(access.canSwitch||project.slug===sesion?.proyecto||(!sesion&&catalogoIncluye(project.slug))){
+      abiertos.push({...project,rol:access.role??'client_viewer'});
+    }else if(policy?.internal){
+      // No titles or client descriptions for sessions that cannot open the brand.
+      // RR can unlock the rest by signing in with its verified account.
+      continue;
+    }
   }
-
-  // SIN PUERTA (2026-10-02): la lista corta que recortaba esto ya no existe.
-  //
-  // Antes era `CLIENTES_CONOCIDOS = ['wundeer', 'candilejas']`, escrita a mano, y
-  // BOGA y Satiro salían con candado porque no estaban en ella: había que añadir
-  // el nombre al código para poder abrirlos. Una lista de clientes a mano es una
-  // promesa de que no se va a actualizar, y ya había fallado una vez.
-  //
-  // Ahora manda lo que hay: `proyectos` es el catálogo entero de la base. Lo que
-  // sigue decidiendo si un cliente se abre o no es `rr_hub_access`, una fila por
-  // persona, que es donde debe estar esa decisión.
-  const conocidos = proyectos;
-
-  // SIN PUERTA (2026-10-02): sin sesión, TODOS los clientes salen abiertos.
-  //
-  // MEDIDO en producción con el merge ya desplegado: la raíz devolvía
-  // "Todavía no tienes un cliente abierto" con los cuatro clientes dados de
-  // alta. La causa es esta línea: `rolPorProyecto` se llena de
-  // `rr_hub_access`, y sin cookie no hay filas, así que el filtro dejaba la
-  // lista vacía y los cuatro clientes caían a `cerrados`.
-  //
-  // La puerta también decidía el CATÁLOGO, no solo si se entraba. Eso ya no es
-  // lo que se decidió el 2026-10-02: se entra directo, sin fila de acceso, y
-  // quien no tenga fila abre igual en solo lectura. El rol sale de la fila si la
-  // hay; si no la hay, es `client_viewer`, el mismo rol que usan los visitantes
-  // en el resto del hub. Ver un cliente no es escribir en él: eso lo decide
-  // `rr_hub_access` en el guard, que sigue igual.
-  //
-  // MEDIDO 2026-10-04. El valor por defecto era `client_viewer`, de cuando entrar
-  // era con un código y no entrar significaba no poder escribir. Con el modelo
-  // nuevo («100% libre», Santiago) ese valor mentía: el servidor ya da `owner` a
-  // todo el que llega, y la portada seguía announcing LECTURA.
-  //
-  // Lo que se conserva: si la persona TIENE fila en `rr_hub_access`, su rol de
-  // ahí manda y se muestra. Lo que se quita es el default de solo lectura, que ya
-  // no describe lo que pasa.
-  const abiertos = conocidos.map((p) => ({ ...p, rol: rolPorProyecto.get(p.id) ?? 'owner' }));
-
-  // Los cerrados salen del catálogo ENTERO, no de `conocidos`. Con la lista
-  // corta como fuente, Satiro y Boga no aparecían nunca: un `filter` sobre
-  // `conocidos` solo puede devolver cosas que ya estaban en `conocidos`.
-  //
-  // Eso vaciaba el candado justo en el caso para el que existe. Santiago lo
-  // pidió así el 2026-09-29: que se vea qué clientes hay, aunque no se puedan
-  // abrir. Con la lista corta, quien no tenía fila en Candilejas veía un
-  // desplegable con un solo cliente y sin ninguna pista de que hubiera más.
-  //
-  // Para abrir hace falta las dos cosas: fila en `rr_hub_access` Y cliente
-  // conocido. Por eso la puerta (`/api/cambiar-cliente`) valida `CLIENTES_CONOCIDOS`
-  // aunque esta función muestre Satiro y Boga: se ven, pero no se abren.
-  const slugsAbiertos = new Set(abiertos.map((p) => p.slug));
-  const cerrados = proyectos
-    .filter((p) => !slugsAbiertos.has(p.slug))
-    .map(({ id: _id, ...resto }) => ({
-      ...resto,
-      // Por qué está cerrado este cliente, que no es lo mismo siempre:
-      //   - sin-fila   → tu correo no tiene fila de acceso. Pídeselo.
-      //   - sin-codigo → tienes fila, pero el cliente no tiene código de
-      //                  cuatro dígitos, así que no hay puerta por la que entrar.
-      //
-      // Medido el 2026-09-29: con el motivo único, una creativa con filas en
-      // Wundeer y Candilejas veía "tu correo no tiene acceso" sobre Boga y
-      // Satiro, que era verdad para ella, pero el mismo texto ocultaba que
-      // esos clientes existen con equipo propio. El motivo lo hace exacto.
-      motivo: (rolPorProyecto.has(_id) ? 'sin-codigo' : 'sin-fila') as 'sin-codigo' | 'sin-fila',
-    }));
-
-  return { abiertos, cerrados, actual: sesion?.proyecto ?? null };
+  return {abiertos,cerrados,actual:sesion?.proyecto||null};
 }
 
 /**

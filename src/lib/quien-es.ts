@@ -25,9 +25,13 @@ import { leerSesion, NOMBRE_COOKIE } from '@/lib/hub-session';
  * base. Una cookie válida sin fila de acceso es una puerta que no da permiso
  * ninguno, y por eso esta función devuelve el correo y no el rol.
  */
-export async function quienEs(): Promise<{ email: string; nombre: string; proyecto: string } | null> {
+export async function quienEs(): Promise<{ email: string; nombre: string; proyecto: string; rrVerified?: boolean } | null> {
   const cookieStore = await cookies();
   const sesion = leerSesion(cookieStore.get(NOMBRE_COOKIE)?.value);
+  const provisioned=cookieStore.getAll?.().some(c=>/^sb-[a-z0-9]+-auth-token(?:\.\d+)?$/i.test(c.name))
+    ? await (await import('@/lib/verified-rr')).verifiedRR()
+    : null;
+  if(provisioned)return {email:provisioned.email,nombre:provisioned.name,proyecto:sesion?.email.toLowerCase()===provisioned.email.toLowerCase()?sesion.proyecto:'',rrVerified:true};
   if (!sesion) return null;
   return { email: sesion.email, nombre: sesion.nombre, proyecto: sesion.proyecto };
 }
