@@ -2,8 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { actGroup, daysSince, statusMeta, TONE_CLASS, type WorkflowStatus } from '@/lib/flow';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { actGroup, daysSince, statusMeta, TONE_CLASS, ROLE_KEYS, type RoleKey, type WorkflowStatus } from '@/lib/flow';
+import { movimientosComunes, movimientosHaciaColumna, resumenLote } from '@/lib/mover-en-lote';
+import { transitionIdeaStatus } from '@/lib/workspace-client';
+import { avisar } from '@/lib/toast';
 import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { VoteQuick } from './vote-quick';
 import { BOARD_COLUMNS } from '@/lib/queues';
@@ -24,6 +27,8 @@ import { PublicationPreview } from './ui/preview';
 import { KIND_ICON, referenceSource } from '@/lib/reference';
 import { IdeaCoverFrame } from './ui/idea-cover-frame';
 import type { IdeaCover as IdeaCoverAsset } from '@/lib/idea-cover';
+import { FichaLateral, usePiezaAbierta, clickAbreFicha } from './ficha-lateral';
+import { BarraLote } from './barra-lote';
 
 export type BoardIdea = {
   /** MEDIDO 2026-10-01: la fecha de salida llega del servidor desde el PR #18;
@@ -104,8 +109,48 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
  * desplegable). En el banco lo que se viene a buscar es la lista: va abierta y
  * sin el resumen de esperas, que ya vive en el tablero.
  */
-export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: BoardIdea[]; projectSlug: string; vista?: 'tablero' | 'banco' }) {
+export function ProjectMap({ ideas: ideasServidor, projectSlug, vista = 'tablero', role = 'owner' }: { ideas: BoardIdea[]; projectSlug: string; vista?: 'tablero' | 'banco'; role?: string }) {
   const esBanco = vista === 'banco';
+  const router = useRouter();
+  const rol: RoleKey = (ROLE_KEYS as readonly string[]).includes(role) ? (role as RoleKey) : 'client_viewer';
+  /*
+   * Fase 2: arrastrar y mover en lote. El cambio se pinta al instante
+   * (`estados` pisa el estado del servidor) y se deshace si la API dice que no.
+   */
+  const [estados, setEstados] = useState<Record<string, string>>({});
+  const ideas = useMemo(
+    () => ideasServidor.map((idea) => (estados[idea.id] && estados[idea.id] !== idea.status ? { ...idea, status: estados[idea.id] } : idea)),
+    [ideasServidor, estados],
+  );
+  const [modoLote, setModoLote] = useState(false);
+  const [seleccion, setSeleccion] = useState<string[]>([]);
+  const [arrastrando, setArrastrando] = useState<string | null>(null);
+  const [sobre, setSobre] = useState<string | null>(null);
+  const [moviendo, setMoviendo] = useState(false);
+  const alternar = (id: string) => setSeleccion((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const salirDelLote = () => { setModoLote(false); setSeleccion([]); };
+
+  async function mover(ids: string[], to: string) {
+    const origen = new Map(ideas.filter((i) => ids.includes(i.id)).map((i) => [i.id, i.status]));
+    setMoviendo(true);
+    setEstados((e) => ({ ...e, ...Object.fromEntries(ids.map((id) => [id, to])) }));
+    const resultados = await Promise.all(ids.map((id) =>
+      transitionIdeaStatus({ ideaId: id, fromStatus: origen.get(id), toStatus: to, note: '', role: rol })
+        .then((r) => ({ id, ok: !r.error }))
+        .catch(() => ({ id, ok: false })),
+    ));
+    const fallidas = resultados.filter((r) => !r.ok);
+    if (fallidas.length) {
+      setEstados((e) => ({ ...e, ...Object.fromEntries(fallidas.map((r) => [r.id, origen.get(r.id) ?? ''])) }));
+    }
+    const { texto, tono } = resumenLote(resultados.length - fallidas.length, fallidas.length);
+    avisar(texto, tono);
+    setMoviendo(false);
+    router.refresh();
+    return fallidas.length === 0;
+  }
+  // Fase 2: la pieza se abre en un panel lateral sin salir del tablero.
+  const [piezaId, abrirPieza, cerrarPieza] = usePiezaAbierta();
   // Auditoría 2, I3: búsqueda, fase, tipo y origen viven en la URL
   // (`?q=&fase=&tipo=&origen=`). Se puede compartir la vista y el botón atrás
   // la conserva. Se lee una vez al montar y se escribe con `replaceState`, que
@@ -134,6 +179,15 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
   const onChange = (next: Partial<BoardFilters>) => setFilters((current) => ({ ...current, ...next }));
 
   const visible = useMemo(() => ideas.filter((idea) => matches(idea, filters, contentType, origen)), [ideas, filters, contentType, origen]);
+  const arrastrandoIdea = arrastrando ? ideas.find((idea) => idea.id === arrastrando) ?? null : null;
+  const allowedHay = (status: string) => movimientosComunes(rol, [status]).length > 0;
+  const piezaAbierta = piezaId ? ideas.find((idea) => idea.id === piezaId) ?? null : null;
+  const moverPieza = (paso: -1 | 1) => {
+    const lista = visible.length ? visible : ideas;
+    const i = lista.findIndex((idea) => idea.id === piezaId);
+    const siguiente = lista[(i + paso + lista.length) % lista.length];
+    if (siguiente) abrirPieza(siguiente.id);
+  };
   const maxColumn = Math.max(1, ...BOARD_COLUMNS.map((column) => visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status)).length));
 
   const waitingClient = ideas.filter((idea) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
@@ -160,9 +214,11 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
   // pero despues React deja de respetarlo (el <details> ya quedo "tocado" por el
   // usuario o por el navegador). Con estado propio el desplegable se puede
   // abrir solo de verdad y ademas el usuario lo puede cerrar a voluntad.
-  const [todasAbiertas, setTodasAbiertas] = useState<boolean | undefined>(
-    esBanco || ideas.some((idea) => idea.status === 'voting') ? true : undefined
-  );
+  // MEDIDO 2026-12-10 (auditoría 2): el tablero llegaba cerrado detrás de «VER
+  // TODAS LAS N PIEZAS» salvo con votaciones abiertas. Era lo peor de la
+  // pantalla principal: el trabajo existía y había que descubrirlo. Ahora llega
+  // abierto siempre; se puede plegar.
+  const [todasAbiertas, setTodasAbiertas] = useState<boolean | undefined>(true);
   const dirty = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all' || contentType !== 'all' || origen !== 'all';
 
   const counts = {
@@ -212,6 +268,20 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
           `sticky`, escribir no deja un contador flotando sobre un tablero
           cerrado: `dirty` abre el <details> en el mismo gesto. */}
       <BoardControls filters={filters} onChange={onChange} total={ideas.length} shown={visible.length} waiting={waitingClient} aristas={aristas} />
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => (modoLote ? salirDelLote() : setModoLote(true))}
+          aria-pressed={modoLote}
+          data-testid="modo-lote"
+          className={`inline-flex min-h-[44px] items-center gap-2 border px-4 font-mono text-xs tracking-[0.06em] transition-colors ${modoLote ? 'border-blanco bg-blanco text-negro' : 'border-blanco-30 text-blanco-70 hover:border-blanco-60 hover:text-blanco'}`}
+        >
+          <Icon name="check" size={14} /> {modoLote ? 'SALIR DE LA SELECCIÓN' : 'SELECCIONAR VARIAS'}
+        </button>
+        <p className="hidden font-mono text-xs text-blanco-50 md:block">
+          {modoLote ? 'Toca las piezas que quieras mover juntas.' : 'En escritorio puedes arrastrar una tarjeta a la siguiente columna.'}
+        </p>
+      </div>
 
       {/* El trabajo completo sigue aquí, a una línea de distancia. Si alguien
           filtra o busca, se abre solo: no hay que hacer dos gestos.
@@ -236,8 +306,8 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
       >
         <summary className="inline-flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 font-mono text-sm text-blanco-60 transition-colors hover:bg-blanco-05 hover:text-blanco">
           <Icon name="chevron" size={13} className="transition-transform group-open/todas:rotate-180" />
-          VER TODAS LAS {ideas.length} PIEZAS Y EL MAPA COMPLETO
-          {enVotacion > 0 && (
+          {todasAbiertas ? 'PLEGAR' : 'VER'} LAS {ideas.length} PIEZAS DEL MAPA
+          {enVotacion > 0 && !todasAbiertas && (
             <span className="ml-auto bg-mostaza px-2 py-0.5 font-mono text-[11px] font-bold text-negro">
               ABRILO: {enVotacion} PARA VOTAR
             </span>
@@ -252,7 +322,36 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
             const originalIndex = BOARD_COLUMNS.findIndex((item) => item.key === column.key);
             const filtered = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all';
             return (
-              <section key={column.key} aria-label={column.label} className="flex min-h-[22rem] flex-col bg-negro p-4">
+              <section
+                key={column.key}
+                aria-label={column.label}
+                data-columna={column.key}
+                onDragOver={(e) => {
+                  if (!arrastrandoIdea) return;
+                  if (movimientosHaciaColumna(rol, arrastrandoIdea.status, column.statuses).length) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (sobre !== column.key) setSobre(column.key);
+                  }
+                }}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setSobre(null); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const idea = arrastrandoIdea;
+                  setSobre(null); setArrastrando(null);
+                  if (!idea) return;
+                  const opciones = movimientosHaciaColumna(rol, idea.status, column.statuses);
+                  if (opciones.length === 1) void mover([idea.id], opciones[0].to);
+                  else if (opciones.length > 1) { abrirPieza(idea.id); avisar('Hay varios caminos: elige el movimiento en la ficha.', 'info'); }
+                }}
+                className={`flex min-h-[22rem] flex-col bg-negro p-4 transition-[opacity,box-shadow] duration-150 ${
+                  arrastrandoIdea
+                    ? movimientosHaciaColumna(rol, arrastrandoIdea.status, column.statuses).length
+                      ? sobre === column.key ? 'shadow-[inset_0_0_0_2px_var(--color-mostaza)]' : 'shadow-[inset_0_0_0_1px_var(--color-mostaza)]'
+                      : 'opacity-40'
+                    : ''
+                }`}
+              >
                 <header className="mb-4 border-b border-blanco-10 pb-3">
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-mono text-[10px] text-blanco-40">0{originalIndex + 1} / 04</span>
@@ -298,9 +397,27 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
                        */
                       <article
                         key={idea.id}
+                        className={`idea-card cascade sheen group relative block border border-l-[3px] bg-negro transition-all duration-200 hover:border-blanco-40 ${tono.borderLeft} ${arrastrando === idea.id ? 'opacity-40' : ''} ${seleccion.includes(idea.id) ? 'ring-2 ring-mostaza ring-offset-2 ring-offset-negro' : ''}`}
+                        data-pieza={idea.id}
+                        draggable={!modoLote && allowedHay(idea.status)}
+                        onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', idea.id); setArrastrando(idea.id); }}
+                        onDragEnd={() => { setArrastrando(null); setSobre(null); }}
                         style={{ ['--delay' as string]: `${cardIndex * 45}ms` }}
-                        className={`idea-card cascade sheen group relative block border border-l-[3px] bg-negro transition-all duration-200 hover:border-blanco-40 ${tono.borderLeft}`}
                       >
+                        {modoLote && (
+                          <button
+                            type="button"
+                            onClick={() => alternar(idea.id)}
+                            aria-pressed={seleccion.includes(idea.id)}
+                            aria-label={`Seleccionar ${idea.title}`}
+                            data-testid="elegir-pieza"
+                            className="absolute inset-0 z-20 flex items-start justify-end p-2"
+                          >
+                            <span className={`grid h-7 w-7 place-items-center border-2 ${seleccion.includes(idea.id) ? 'anim-pop border-mostaza bg-mostaza text-negro' : 'border-blanco-60 bg-negro/80'}`}>
+                              {seleccion.includes(idea.id) && <Icon name="check" size={16} strokeWidth={3} />}
+                            </span>
+                          </button>
+                        )}
                         {/* La portada real mandada sobre la referencia: si la idea
                             tiene un brief que es imagen, se ve; si no, el marco
                             de marca. `PublicationPreview` no se reemplaza, se
@@ -370,6 +487,8 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
                             <Link
                               href={`/${projectSlug}/ideas/${idea.id}`}
                               className="outline-none after:absolute after:inset-0 after:content-[''] hover:underline"
+                              onClick={(e) => { if (clickAbreFicha(e)) { e.preventDefault(); abrirPieza(idea.id); } }}
+                              draggable={false}
                             >
                               {idea.title}
                             </Link>
@@ -431,8 +550,10 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
               <Link
                 key={idea.id}
                 href={`/${projectSlug}/ideas/${idea.id}`}
+                onClick={(e) => { if (clickAbreFicha(e)) { e.preventDefault(); if (modoLote) alternar(idea.id); else abrirPieza(idea.id); } }}
+                aria-pressed={modoLote ? seleccion.includes(idea.id) : undefined}
                 style={{ ['--delay' as string]: `${Math.min(rowIndex, 12) * 28}ms` }}
-                className="idea-row cascade grid grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-blanco-05 lg:grid-cols-[6rem_1fr_auto_auto_2px_auto] lg:gap-4"
+                className={`idea-row cascade grid grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-blanco-05 lg:grid-cols-[6rem_1fr_auto_auto_2px_auto] lg:gap-4 ${seleccion.includes(idea.id) ? 'bg-blanco-05 shadow-[inset_3px_0_0_var(--color-mostaza)]' : ''}`}
               >
                 <span className="w-24 shrink-0 overflow-hidden">
                   <PublicationPreview url={idea.reference_url} code={null} title={idea.title} format={format.icon} size="sm" />
@@ -460,6 +581,21 @@ export function ProjectMap({ ideas, projectSlug, vista = 'tablero' }: { ideas: B
       )}
         </div>
       </details>
+      {modoLote && (
+        <BarraLote
+          elegidas={ideas.filter((i) => seleccion.includes(i.id))}
+          visibles={visible.map((i) => i.id)}
+          rol={rol}
+          moviendo={moviendo}
+          onTodas={(ids) => setSeleccion(ids)}
+          onLimpiar={() => setSeleccion([])}
+          onSalir={salirDelLote}
+          onMover={async (to) => { if (await mover(seleccion, to)) setSeleccion([]); }}
+        />
+      )}
+      {piezaAbierta && !modoLote && (
+        <FichaLateral pieza={piezaAbierta} projectSlug={projectSlug} role={role} onCerrar={cerrarPieza} onMover={moverPieza} />
+      )}
     </section>
   );
 }

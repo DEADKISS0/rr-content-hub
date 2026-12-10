@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test';
  * solo y tapaba la barra en la primera visita.
  */
 const PROYECTO = 'wundeer';
-const RUTAS = [`/${PROYECTO}`, `/${PROYECTO}/ideas`, `/${PROYECTO}/aprobaciones`, `/${PROYECTO}/roadmap`];
+const RUTAS = [`/${PROYECTO}`, `/${PROYECTO}/ideas`, `/${PROYECTO}/aprobaciones`, `/${PROYECTO}/roadmap`, `/${PROYECTO}/hoy`];
 
 test.describe('celular usable a 375 px', () => {
   test.use({ viewport: { width: 375, height: 812 } });

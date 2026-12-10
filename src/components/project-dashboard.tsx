@@ -141,7 +141,7 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
           </div>
         </header>
 
-        <ProjectMap ideas={ideas} projectSlug={projectSlug} />
+        <ProjectMap ideas={ideas} projectSlug={projectSlug} role={role} />
 
         <section className="mt-10">
           {/*

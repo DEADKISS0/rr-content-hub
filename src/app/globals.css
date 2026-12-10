@@ -445,3 +445,18 @@
   .toast-in { animation: none; }
   ::view-transition-old(.pagina), ::view-transition-new(.pagina) { animation: none; }
 }
+
+/* Ficha lateral (Fase 2): entra desde la derecha en escritorio y desde abajo en
+   el celular. Solo `transform` y `opacity`, que no recalculan layout. */
+@layer components {
+  .panel-lado { animation: panelLado .32s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes panelLado { from { transform: translateX(100%); } to { transform: none; } }
+  .panel-velo { animation: fadeIn .2s ease-out both; }
+  @media (max-width: 767px) {
+    .panel-lado { animation-name: panelAbajo; }
+    @keyframes panelAbajo { from { transform: translateY(100%); } to { transform: none; } }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-lado, .panel-velo { animation: none !important; }
+}

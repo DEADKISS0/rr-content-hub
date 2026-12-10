@@ -38,6 +38,7 @@ import { logoDeCliente } from '@/lib/logo-cliente';
  * completo, así que la navegación no finge permisos.
  */
 const PRINCIPAL: readonly { label: string; path: string; help: string; icon: IconName }[] = [
+  { label: 'HOY', path: '/hoy', help: 'Lo que te toca a ti', icon: 'bolt' },
   { label: 'EL TABLERO', path: '', help: 'Todo el trabajo, de un vistazo', icon: 'map' },
   { label: 'LAS PIEZAS', path: '/ideas', help: 'La lista completa', icon: 'pieces' },
   { label: 'ESPERA RESPUESTA', path: '/aprobaciones', help: 'Lo que hay que decidir', icon: 'decisions' },
@@ -51,6 +52,7 @@ const SECUNDARIO: readonly { label: string; path: string; help: string; icon: Ic
 ];
 
 const INFERIOR: readonly { label: string; path: string; icon: IconName }[] = [
+  { label: 'HOY', path: '/hoy', icon: 'bolt' },
   { label: 'TABLERO', path: '', icon: 'map' },
   { label: 'PIEZAS', path: '/ideas', icon: 'pieces' },
   { label: 'DECIDIR', path: '/aprobaciones', icon: 'decisions' },
@@ -460,9 +462,9 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
       </div>
 
       {/* Navegación inferior en celular (Fase 1, 2026-12-10). El menú lateral
-          sigue para todo lo demás; estas cuatro son las que se usan a diario y
+          sigue para todo lo demás; estas cinco son las que se usan a diario y
           quedan bajo el pulgar. */}
-      <nav aria-label="Navegación rápida" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-blanco-20 bg-negro/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav aria-label="Navegación rápida" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-blanco-20 bg-negro/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {INFERIOR.map((item) => {
           const href = `/${slug}${item.path}`;
           const activo = item.path ? pathname.startsWith(href) : pathname === `/${slug}`;
