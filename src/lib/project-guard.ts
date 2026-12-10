@@ -96,7 +96,10 @@ export async function rolEnProyecto(projectId: string): Promise<VeredictoProyect
   if (!email) {
     // Misma regla que la API (`resolverRol`): sin sesión no hay rol propio. El rol
     // de quien eligió un perfil en el selector lo resuelve `/api/workspace/mi-rol`.
-    return { rol: 'client_viewer', email: null, puedeEscribir: false, puedeAprobar: false, via: 'sin-sesion' };
+    // DECIDIDO 2026-12-10 (RR ALIADOS): hub abierto. La API da `owner` a quien
+    // llega sin sesión (`resolverRol`), así que la interfaz enseña lo mismo: si
+    // aquí se dijera lectura, se esconderían botones que el servidor acepta.
+    return { rol: 'owner', email: null, puedeEscribir: true, puedeAprobar: true, via: 'sin-sesion' };
   }
 
   // La lista de emergencia: mientras la tabla esté incompleta, el equipo

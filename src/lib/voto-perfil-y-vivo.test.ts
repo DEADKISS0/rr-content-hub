@@ -266,13 +266,18 @@ describe('el hilo de comentarios se usa sin sesion', () => {
  * ahora protegen el modelo nuevo. Y conviene dejarlo escrito: lo que hace de
  * freno ya NO es el rol, es el catálogo.
  */
-describe('sin sesion y sin perfil con fila en rr_hub_access no hay rol', () => {
-  it('el anonimo ya no es owner: ninguna accion le regala el rol', () => {
+describe('sin sesion y sin perfil con fila en rr_hub_access: hub abierto', () => {
+  it('hub abierto: sin perfil con fila, el anonimo edita como owner (decidido 2026-12-10)', () => {
     const ruta = leer('src/app/api/workspace/[action]/route.ts');
-    // `ctx.abierto` da owner sin condiciones. Las dos listas que lo recortaban se
-    // fueron: no existen ya en el codigo.
-    expect(ruta).not.toMatch(/ctx\.abierto\s*\?\s*'owner'/);
-    expect(ruta).not.toMatch(/role = ctx\.abierto/);
+    // DECIDIDO 2026-12-10 por RR ALIADOS: «todo abierto como hoy, cualquiera con
+    // el link edita como owner». Antes este test decía «el anónimo ya no es
+    // owner» en el título y lo contrario en el comentario, y el código devolvía
+    // 401 sin perfil elegido. Ahora protege una sola regla: si el perfil elegido
+    // tiene fila, ese rol manda; si no, `owner`.
+    expect(ruta).toMatch(/return ctx\.abierto \? 'owner' : null;/);
+    expect(ruta).toMatch(/if \(porPerfil\) return porPerfil;/);
+    // La interfaz cuenta lo mismo que la API.
+    expect(leer('src/lib/project-guard.ts')).toMatch(/rol: 'owner', email: null, puedeEscribir: true/);
     expect(ruta).toContain('async function resolverRol');
     expect(ruta).not.toContain('ABIERTAS_EN_EQUIPO');
     expect(ruta).not.toContain('ABIERTAS_SIN_SESION');
