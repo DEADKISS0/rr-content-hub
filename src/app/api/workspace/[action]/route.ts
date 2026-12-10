@@ -248,6 +248,15 @@ export async function POST(request: NextRequest) {
   if (!role) return unauthorized();
 
   if (action === 'board-move') {
+    // A preview can inherit credentials for production from the parent project.
+    // Until an isolated instance is configured, do not write any real pieces.
+    if (process.env.VERCEL_ENV === 'preview') {
+      const expected = process.env.HUB_BOARD_PREVIEW_DB_REF;
+      const database = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (!expected || database !== `https://${expected}.supabase.co`) {
+        return error('La vista previa no está conectada a una base de pruebas. Usa /prueba-piezas para probar el arrastre sin tocar piezas reales.', 503);
+      }
+    }
     if (!userId || !email || !ctx.proyecto) return error('Inicia sesión en este proyecto para mover piezas.', 401);
     const from = str(body.fromStatus, 40) as WorkflowStatus;
     const target = str(body.target, 40);

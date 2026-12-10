@@ -31,21 +31,27 @@ export default async function IdeasList({ params }: { params: Promise<{ projectS
 
   return (
     <main className="min-h-screen bg-negro">
-      <header className="border-b border-blanco-20 px-5 py-4 md:px-10">
-        <div className="mx-auto flex max-w-7xl items-center justify-between">
+      <header className="border-b border-blanco-20 px-3 py-3 md:px-10">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <Link href={`/${projectSlug}`} className="inline-flex min-h-[44px] items-center font-mono text-xs text-blanco-60 hover:text-blanco">← DASHBOARD</Link>
-          <h1 className="font-display text-2xl font-bold text-blanco">Banco de ideas</h1>
-          <Link href={`/${projectSlug}/ideas/nueva`} className="btn-brutal">+ NUEVA</Link>
+          <h1 className="font-display text-xl font-bold text-blanco sm:text-2xl">Banco de ideas</h1>
+          {veredicto.puedeEscribir && <Link href={`/${projectSlug}/ideas/nueva`} className="btn-brutal">+ NUEVA</Link>}
         </div>
       </header>
-      <div className="mx-auto max-w-7xl px-5 py-8 md:px-10">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="mx-auto max-w-7xl px-3 py-4 md:px-10 md:py-8">
+        <div className="mb-5 hidden flex-wrap items-end justify-between gap-4 md:flex">
           <div>
             <p className="eyebrow">{project.name} · CONTENT_PIPELINE</p>
             <h2 className="display-title">Ideas en marcha.</h2>
           </div>
           <p className="font-mono text-xs text-blanco-60">{ideas.length} registros · orgánico + pauta</p>
         </div>
+        {process.env.VERCEL_ENV === 'preview' && !process.env.HUB_BOARD_PREVIEW_DB_REF && (
+          <div className="mb-4 flex flex-wrap items-center gap-2 border border-mostaza px-3 py-2 text-sm text-blanco">
+            <p>Esta vista previa no guarda cambios en piezas reales.</p>
+            <Link className="min-h-[44px] content-center font-semibold text-mostaza underline" href="/prueba-piezas">Probar el tablero táctil</Link>
+          </div>
+        )}
         <IdeasBoard ideas={ideas} projectSlug={projectSlug} role={veredicto.rol} />
       </div>
     </main>

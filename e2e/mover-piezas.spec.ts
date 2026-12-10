@@ -25,7 +25,7 @@ async function setup(page: Page) {
   });
   await page.goto('/wundeer/ideas');
   const column = page.getByRole('region', { name: 'IDEACIÓN', exact: true });
-  if (!await column.isVisible()) await page.getByText(/VER TODAS LAS .* PIEZAS Y EL MAPA COMPLETO/).click();
+  await expect(column).toBeVisible();
   const handle = column.getByRole('button', { name: /^Mover / }).first();
   await expect(handle).toBeVisible();
   return { handle, moves };

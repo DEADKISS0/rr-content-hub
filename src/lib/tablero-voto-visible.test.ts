@@ -33,7 +33,7 @@ describe('las ideas en votacion tienen que verse sin descubrir nada', () => {
   });
 
   it('el estado es real, no la prop suelta: con `open` a secas React deja de respetarlo', () => {
-    expect(mapa).toMatch(/open=\{dirty \|\| todasAbiertas\}/);
+    expect(mapa).toMatch(/open=\{focused \|\| dirty \|\| todasAbiertas\}/);
     expect(mapa).toMatch(/onToggle=/);
   });
 

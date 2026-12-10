@@ -12,5 +12,5 @@ export function IdeasBoard({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
   // `/ideas` con `rolEnProyecto`, el mismo resolvedor que el tablero y la API.
   // El banco de ideas no puede inventarse un rol: sin él, el arrastre ofrecería
   // movimientos que la transición rechaza.
-  return <ProjectMap ideas={ideas} projectSlug={projectSlug} role={role} />;
+  return <ProjectMap ideas={ideas} projectSlug={projectSlug} role={role} focused />;
 }

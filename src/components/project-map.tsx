@@ -101,12 +101,16 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
  * recortaron a lo mínimo: crear vive en el header del shell y en los estados
  * vacíos, no repetido en cada sección. Cada filtro tiene un solo lugar.
  */
-export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; projectSlug: string; role: string }) {
+export function ProjectMap({ ideas, projectSlug, role, focused = false, onMove }: {
+  ideas: BoardIdea[]; projectSlug: string; role: string; focused?: boolean;
+  onMove?: (input: { ideaId: string; fromStatus: string; target: BoardDestination; confirmSkip: boolean }) => Promise<Record<string, unknown> | null>;
+}) {
   const router = useRouter();
   const [filters, setFilters] = useState<BoardFilters>({ query: '', phase: 'all', act: 'all', view: 'map', category: 'all' });
+  const [mobileStage, setMobileStage] = useState<string | null>(null);
   const [contentType, setContentType] = useState<ContentTypeFilter>('all');
   const [origen, setOrigen] = useState<OrigenTab>('all');
-  const onChange = (next: Partial<BoardFilters>) => setFilters((current) => ({ ...current, ...next }));
+  const onChange = (next: Partial<BoardFilters>) => setFilters((current) => ({ ...current, ...next, ...(onMove ? { view: 'map' } : {}) }));
 
   /**
    * El rol con el que se puede arrastrar.
@@ -217,18 +221,20 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     setSaving(true);
     setMessage('');
     try {
-      const result = await postWorkspaceAction('board-move', { ideaId: idea.id, fromStatus: idea.status, target, confirmSkip });
+      const input = { ideaId: idea.id, fromStatus: idea.status, target, confirmSkip };
+      const result = onMove ? await onMove(input) : await postWorkspaceAction('board-move', input);
       if (result?.requiresConfirmation) {
         setConfirmation({ idea, target, votes: Number(result.votes), minimum: Number(result.minimum) });
       } else if (result?.success && typeof result.status === 'string') {
         const status = result.status;
         setPendiente(current => ({ ...current, [idea.id]: { from: idea.status, to: status } }));
+        setMobileStage(target);
         setFilters(current => ({ ...current, phase: 'all', act: 'all' }));
         setMessage(`«${idea.title}» se movió a ${BOARD_COLUMNS.find(column => column.key === target)?.label ?? target}.`);
-        router.refresh();
+        if (!onMove) router.refresh();
       } else {
         setMessage(typeof result?.error === 'string' ? result.error : 'No se pudo mover la pieza.');
-        router.refresh();
+        if (!onMove) router.refresh();
       }
     } catch {
       setMessage('No se pudo comprobar el movimiento. Recarga el tablero antes de volver a intentar.');
@@ -290,6 +296,9 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
    * columnas, y al filtrar una fase seguía diciendo cuatro.
    */
   const columnas = BOARD_COLUMNS.filter((column) => filters.phase === 'all' || column.key === filters.phase);
+  const mobileColumn = columnas.some(c => c.key === mobileStage)
+    ? mobileStage
+    : columnas.find(c => visible.some(idea => (c.statuses as readonly string[]).includes(idea.status)))?.key ?? columnas[0]?.key;
 
   const waitingClient = ideas.filter((idea) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
   // MEDIDO 2026-10-01: `waitingClient` son las que esperan al CLIENTE, que no es
@@ -342,13 +351,13 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
           conteos viven en UN bloque, la barra de abajo. Antes aquí había un
           botón de cliente y un contador de info faltante que repetían lo que
           la barra y cada tarjeta ya dicen. */}
-      <div className="mb-4">
+      <div className={focused ? "mb-4 hidden md:block" : "mb-4"}>
         <p className="eyebrow">[MAPA DE OPERACIÓN]</p>
         <h2 id="board-title" className="section-heading mt-2">Todo el flujo, en una vista.</h2>
       </div>
 
       {/* Lo primero ya no son 25 tarjetas: es lo que necesita respuesta. */}
-      <StartHere ideas={ideas} projectSlug={projectSlug} />
+      {!onMove && <div className={focused ? "hidden md:block" : undefined}><StartHere ideas={ideas} projectSlug={projectSlug} /></div>}
 
       {/* División orgánico / pauta: tabs limpias con conteo real. */}
       <div className="mb-6">
@@ -358,7 +367,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
         </div>
       </div>
 
-      <FlowGuide ideas={ideas} phase={filters.phase} onPhase={(phase) => onChange({ phase, act: 'all' })} />
+      <div className={focused ? "hidden md:block" : undefined}><FlowGuide ideas={ideas} phase={filters.phase} onPhase={(phase) => onChange({ phase, act: 'all' })} /></div>
 
       {/* La barra va FUERA del desplegable a propósito, y NO es sticky. El
           buscador tiene que estar a la vista antes de que nadie abra nada
@@ -366,7 +375,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
           "O1" tenía que descubrir primero que existía un filtro). Y sin
           `sticky`, escribir no deja un contador flotando sobre un tablero
           cerrado: `dirty` abre el <details> en el mismo gesto. */}
-      <BoardControls filters={filters} onChange={onChange} total={ideas.length} shown={visible.length} waiting={waitingClient} aristas={aristas} />
+      {!onMove && <BoardControls filters={filters} onChange={onChange} total={ideas.length} shown={visible.length} waiting={waitingClient} aristas={aristas} />}
 
       {/* El trabajo completo sigue aquí, a una línea de distancia. Si alguien
           filtra o busca, se abre solo: no hay que hacer dos gestos.
@@ -384,12 +393,12 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
           momento se sigue igual de cerrado, que para el resto del trabajo el
           resumen de arriba es lo que se lee. */}
       <details
-        open={dirty || todasAbiertas}
+        open={focused || dirty || todasAbiertas}
         onToggle={(e) => setTodasAbiertas((e.currentTarget as HTMLDetailsElement).open)}
         className="group/todas border border-blanco-20"
         data-tablero-ideas="si"
       >
-        <summary className="inline-flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 font-mono text-sm text-blanco-60 transition-colors hover:bg-blanco-05 hover:text-blanco">
+        <summary className={focused ? "sr-only" : "inline-flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 font-mono text-sm text-blanco-60 transition-colors hover:bg-blanco-05 hover:text-blanco"} onClick={focused ? event => event.preventDefault() : undefined}>
           <Icon name="chevron" size={13} className="transition-transform group-open/todas:rotate-180" />
           VER TODAS LAS {ideas.length} PIEZAS Y EL MAPA COMPLETO
           {enVotacion > 0 && (
@@ -398,7 +407,29 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
             </span>
           )}
         </summary>
-        <div className="p-4 pt-0">
+        <div className={focused ? "min-w-0 p-2 sm:p-4" : "p-4 pt-0"}>
+        {focused && (
+          <div className="mb-3 space-y-3">
+            <p className="text-sm text-blanco-80">
+              {canMoveBoard(activeRole)
+                ? 'Mantén pulsado Mover y arrastra, o tócalo para elegir la etapa.'
+                : 'Estás en modo lectura. Entra con tu perfil del equipo para mover piezas.'}
+            </p>
+            {filters.view === 'map' && (
+              <div role="group" aria-label="Etapas de Piezas" className="grid min-w-0 grid-cols-2 gap-1.5 md:hidden">
+                {BOARD_COLUMNS.map(column => (
+                  <button key={column.key} type="button"
+                    aria-pressed={column.key === mobileColumn}
+                    onClick={() => { setMobileStage(column.key); setFilters(current => ({ ...current, phase: 'all' })); }}
+                    className={`flex min-h-[44px] min-w-0 items-center justify-between gap-1 border px-2 py-2 text-left text-xs ${column.key === mobileColumn ? 'border-mostaza bg-mostaza text-negro' : 'border-blanco-40 text-blanco'}`}>
+                    <span className="break-words">{column.label}</span>
+                    <span aria-label="piezas">{visible.filter(idea => (column.statuses as readonly string[]).includes(idea.status)).length}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
       <dialog ref={dialog} aria-labelledby="vote-skip-title" onCancel={() => setConfirmation(null)}
         className="m-auto max-w-[calc(100%-2rem)] border border-blanco-40 bg-negro p-5 text-blanco backdrop:bg-black/70">
@@ -411,7 +442,9 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
           </div>
         </>}
       </dialog>
-      <p role="status" aria-live="polite" className="mb-2 text-sm text-blanco-80">{saving ? 'Guardando movimiento…' : message}</p>
+      <p role="status" aria-live="polite" className={saving || message
+        ? 'sticky top-2 z-30 mb-2 border border-blanco-40 bg-negro px-3 py-2 text-sm text-blanco'
+        : 'sr-only'}>{saving ? 'Guardando movimiento…' : message}</p>
       {(dragging || menu) && createPortal(
         <div className="fixed inset-x-2 bottom-4 z-[100] mx-auto max-w-4xl border border-blanco-40 bg-negro p-2 shadow-lg">
           <p className="mb-2 text-sm text-blanco">{dragging ? 'Suelta la pieza en una etapa' : `Mover «${menu?.title}» a:`}</p>
@@ -437,7 +470,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
             const originalIndex = BOARD_COLUMNS.findIndex((item) => item.key === column.key);
             const filtered = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all';
             return (
-              <section key={column.key} aria-label={column.label} data-board-destination={column.key} className={`flex min-h-[22rem] flex-col bg-negro p-4 ${hovered === column.key ? 'ring-2 ring-inset ring-mostaza' : ''}`}>
+              <section key={column.key} aria-label={column.label} data-board-destination={column.key} className={`min-w-0 flex-col bg-negro p-3 md:min-h-[22rem] md:p-4 ${focused && column.key !== mobileColumn ? 'hidden md:flex' : 'flex'} ${hovered === column.key ? 'ring-2 ring-inset ring-mostaza' : ''}`}>
                                 <header className="mb-4 border-b border-blanco-10 pb-3">
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-mono text-[10px] text-blanco-40">{posicionDeColumna(index, columnas.length)}</span>
@@ -516,6 +549,22 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                             con el rótulo puesto. El rótulo, el aviso de miniatura
                             y el pie son los mismos en las dos rutas.
                           */}
+                        <div className="flex min-w-0 items-center justify-between gap-2 border-b border-blanco-10 px-3 py-1">
+                          <StatusBadge status={idea.status} compact />
+                            {canMoveBoard(activeRole) && BOARD_COLUMNS.some(({ key }) => isBoardDestination(key) && boardMove(idea.status, key)) && (
+                              <button type="button" disabled={saving || Boolean(enMovimiento[idea.id])} aria-label={`Mover ${idea.title}`}
+                                className="relative z-20 inline-flex min-h-[44px] shrink-0 cursor-grab select-none items-center border border-blanco-40 px-3 text-sm font-semibold text-blanco active:cursor-grabbing disabled:opacity-50"
+                                style={{ touchAction: 'none' }}
+                                onPointerDown={event => startDrag(event, idea)}
+                                onPointerMove={trackDrag}
+                                onPointerUp={event => endDrag(event)}
+                                onPointerCancel={event => endDrag(event, true)}
+                                onLostPointerCapture={event => endDrag(event, true)}
+                                onClick={() => { if (!suppressClick.current) setMenu(menu?.id === idea.id ? null : idea); }}>
+                                ↕ Mover
+                              </button>
+                            )}
+                        </div>
                         <IdeaCoverFrame
                           code={idea.code}
                           title={idea.title}
@@ -525,7 +574,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                         />
                         <div className="space-y-3 p-3">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <StatusBadge status={idea.status} compact />
                             {idea.priority === 'high' && <Chip icon="bolt" tone="blanco">ALTA</Chip>}
                             {days !== null && <Chip icon="clock" tone="neutro" title={`Última actividad hace ${days} días`}>{days}D</Chip>}
                             {/* MEDIDO 2026-10-01: la fecha de salida ya llegaba
@@ -561,12 +609,14 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                               voto. El pseudo sigue pintando el hover y el foco,
                               pero deja pasar el dedo a lo que hay debajo. */}
                           <h4 className="font-display text-base font-bold leading-tight text-blanco group-hover:text-blanco-90">
-                            <Link
-                              href={`/${projectSlug}/ideas/${idea.id}`}
-                              className="outline-none after:absolute after:inset-0 after:content-[''] hover:underline"
-                            >
-                              {idea.title}
-                            </Link>
+                            {onMove ? idea.title : (
+                              <Link
+                                href={`/${projectSlug}/ideas/${idea.id}`}
+                                className="outline-none after:absolute after:inset-0 after:content-[''] hover:underline"
+                              >
+                                {idea.title}
+                              </Link>
+                            )}
                           </h4>
                           <BriefRail states={briefState(idea)} />
                           {paso && (
@@ -577,19 +627,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                           )}
                           <div className="flex items-center gap-3 border-t border-blanco-10 pt-3">
                             <ActorChip who={meta.who} />
-                            {canMoveBoard(activeRole) && BOARD_COLUMNS.some(({ key }) => isBoardDestination(key) && boardMove(idea.status, key)) && (
-                              <button type="button" disabled={saving || Boolean(enMovimiento[idea.id])} aria-label={`Mover ${idea.title}`}
-                                className="relative z-20 ml-auto min-h-[44px] min-w-[44px] cursor-grab select-none border border-blanco-20 px-2 text-xs text-blanco active:cursor-grabbing disabled:opacity-50"
-                                style={{ touchAction: 'none' }}
-                                onPointerDown={event => startDrag(event, idea)}
-                                onPointerMove={trackDrag}
-                                onPointerUp={event => endDrag(event)}
-                                onPointerCancel={event => endDrag(event, true)}
-                                onLostPointerCapture={event => endDrag(event, true)}
-                                onClick={() => { if (!suppressClick.current) setMenu(menu?.id === idea.id ? null : idea); }}>
-                                ↕ Mover
-                              </button>
-                            )}
                           </div>
 
                           {/* MEDIDO 2026-10-01: 19 ideas carrying `voting` con
@@ -605,7 +642,8 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                               TOCAR. `pointer-events-none` en el pseudo ya deja
                               pasar el dedo; esto pone los botones por encima
                               para que además se vean por encima del hover. */}
-                          {idea.status === 'voting' && (
+                          {idea.status === 'voting' && onMove && <p className="text-xs text-blanco-60">{idea.aFavor ?? 0} de 3 votos a favor</p>}
+                          {!onMove && idea.status === 'voting' && (
                             <VoteQuick
                               ideaId={idea.id}
                               slug={projectSlug}
@@ -622,7 +660,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                       icon={originalIndex === 2 ? 'camera' : originalIndex === 3 ? 'publish' : 'pieces'}
                       title={filtered ? 'Sin piezas con ese filtro.' : 'Todavía no hay piezas aquí.'}
                       hint={filtered ? 'Prueba limpiando los filtros o busca otro código.' : column.plain}
-                      action={filtered ? undefined : { href: `/${projectSlug}/ideas/nueva`, label: 'CREAR LA PRIMERA' }}
+                      action={filtered || onMove ? undefined : { href: `/${projectSlug}/ideas/nueva`, label: 'CREAR LA PRIMERA' }}
                     />
                   )}
                 </div>
