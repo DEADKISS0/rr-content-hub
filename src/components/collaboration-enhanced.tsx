@@ -13,7 +13,7 @@ import {
   type IdeaComment,
   type TimelineEvent,
 } from '@/lib/workspace-client';
-import { statusMeta, type RoleKey } from '@/lib/flow';
+import { PHASES, statusMeta, type RoleKey } from '@/lib/flow';
 import { useRouter } from 'next/navigation';
 import { avisar } from '@/lib/toast';
 import { emailElegido, esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
@@ -60,13 +60,15 @@ interface EnhancedIdeaCollaborationProps {
  * REFERENCIA / BRIEF, también en rodaje, y el crudo quedaba mal etiquetado.
  */
 export function etapaPorEstado(estado?: string): AssetStage {
-  switch (estado) {
-    case 'in_production': return 'raw';
-    case 'raw_uploaded': case 'editing': return 'edit_v1';
-    case 'ready_to_publish': case 'published': case 'closed': return 'publication_evidence';
-    case 'script_in_progress': case 'pending_script_review': case 'script_approved': return 'script';
-    default: return 'reference_brief';
-  }
+  // En rodaje sin crudo todavía, lo que toca es el crudo. El resto sale de la
+  // fase del motor (`PHASES`), no de una lista de estados escrita aquí.
+  if (estado === 'in_production') return 'raw';
+  const fase = PHASES.find((f) => (f.statuses as readonly string[]).includes(estado ?? ''))?.key;
+  if (fase === 'script') return 'script';
+  if (fase === 'shoot') return 'edit_v1';
+  if (fase === 'edit') return estado === 'editing' ? 'edit_v1' : 'publication_evidence';
+  if (fase === 'live' || fase === 'closed') return 'publication_evidence';
+  return 'reference_brief';
 }
 
 /**
