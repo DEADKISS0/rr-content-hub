@@ -16,12 +16,14 @@ S5. Verificación: pruebas RED→GREEN para super-admin sin fila, miembro sin fi
 
 ## Tasks
 
-T1 · S3-S4 · gentle-ai-worker · pending · alinear `cambiar-cliente` con el resolvedor real y pruebas.
-T2 · S5 · inline · pending · gate, commit y preview desde esta rama.
-T3 · S1-S5 · inline · pending · revisión humana; solo con OK merge a `main` y deploy.
+T1 · S3-S4 · gentle-ai-worker · done · resolvedor real, visibilidad por catálogo y refresh al elegir perfil; 73/73 pruebas enfocadas.
+T2 · S5 · inline · done · commits `c34b349`/`dbf29ca`/`9f25911`; preview `rr-content-n9tv46gtj` READY; revisión nativa escalada y detenida.
+T3 · S1-S5 · inline · blocked · espera revisión humana del preview; solo con OK merge a `main` y deploy.
 
 ## Log
 
 L1: "[Image #1] verifica que siempre puedda cambiar entre los clientes sin problema desde cualquier perfil"
 
 L2: Causa medida: `src/app/api/cambiar-cliente/route.ts:149` devuelve 403 si no hay fila de acceso al destino, mientras `src/lib/project-guard.ts` ya trata a `esSuperAdmin(email)` como `owner` y al resto sin fila como `client_viewer`.
+
+L3: Fix en branches: `cambiar-cliente` resuelve fila real/super-admin/viewer; `getClientesDeLaPersona` abre todo el catálogo con rol honesto; `clienteEsVisible` volvió a filtrar por catálogo; `SelectorPerfil` espera la cookie y hace `router.refresh()`. Preview final `rr-content-n9tv46gtj`, con catálogo Preview alineado al de Producción. Verificado en navegador: Wundeer → C2LS → MÁS MARCAS sin cartel de sin acceso; verificación HTTP encadenada wundeer→c2ls→mas-marcas→pesquera todas 200 owner. Revisión nativa `review-43983d3931136f73` escalada por una objeción de active-team en `clienteEsVisible`; no se usó repair sin autorización. Verificador independiente PASS en 6 afirmaciones.
