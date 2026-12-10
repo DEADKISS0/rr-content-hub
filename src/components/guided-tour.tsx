@@ -126,7 +126,7 @@ function pasosDe(ruta: string): Paso[] {
   return PASOS_TABLERO;
 }
 
-export function GuidedTour() {
+export function GuidedTour({autoStart=true}:{autoStart?:boolean}) {
   const ruta = usePathname();
   const pasos = pasosDe(ruta ?? '');
   const [paso, setPaso] = useState<number | null>(null);
@@ -206,14 +206,14 @@ export function GuidedTour() {
   useEffect(() => {
     reducido.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
-      if (window.localStorage.getItem(CLAVE) !== 'visto') {
+      if (autoStart && window.localStorage.getItem(CLAVE) !== 'visto') {
         const t = window.setTimeout(() => setPaso(0), 700);
         return () => window.clearTimeout(t);
       }
     } catch {
       /* sin localStorage, no se abre sola */
     }
-  }, []);
+  }, [autoStart]);
 
   const medir = useCallback((indice: number) => {
     const objetivo = document.querySelector(selectorDe(pasos[indice]));

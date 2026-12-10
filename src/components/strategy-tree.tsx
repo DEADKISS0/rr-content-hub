@@ -10,7 +10,7 @@ const button = 'min-h-11 rounded border border-blanco-40 px-3 text-sm font-semib
 const blank:Data = {segments:[],pains:[],ideas:[]};
 const channels = {detal:'Al detal',mayorista:'Al por mayor'} as const;
 
-export function StrategyTree({projectSlug}:{projectSlug:string}) {
+export function StrategyTree({projectSlug,qaToken,onPendingChange}:{projectSlug:string;qaToken?:string;onPendingChange?:(busy:boolean)=>void}) {
   const url=`/api/strategy-tree/${encodeURIComponent(projectSlug)}`;
   const [data,setData]=useState<Data>(blank);
   const [ready,setReady]=useState(false);
@@ -28,7 +28,7 @@ export function StrategyTree({projectSlug}:{projectSlug:string}) {
 
   useEffect(()=>{
     const ctrl=new AbortController();
-    fetch(url,{cache:'no-store',signal:ctrl.signal}).then(async res=>{
+    fetch(url,{cache:'no-store',signal:ctrl.signal,headers:qaToken?{'x-five-strategy-qa':qaToken}:undefined}).then(async res=>{
       const body=await res.json();
       if(!res.ok)throw Error(body.error);
       const {revision,segments,pains,ideas}=body;
@@ -38,7 +38,7 @@ export function StrategyTree({projectSlug}:{projectSlug:string}) {
       setData(view);setSaved(JSON.stringify(view));setEditing(body.canEdit===true);setReady(true);
     }).catch(err=>{if(!ctrl.signal.aborted)setError(err instanceof Error?err.message:'No se pudo cargar la estrategia.');});
     return ()=>ctrl.abort();
-  },[url,reload]);
+  },[url,reload,qaToken]);
 
   const snapshot=JSON.stringify(data);
   const dirty=ready&&snapshot!==saved;
@@ -49,7 +49,7 @@ export function StrategyTree({projectSlug}:{projectSlug:string}) {
     const timer=setTimeout(async()=>{
       inFlight.current=true;setSending(true);
       try{
-        const res=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},
+        const res=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json',...(qaToken?{'x-five-strategy-qa':qaToken}:{})},
           body:JSON.stringify({revision:version.current,...JSON.parse(snapshot)})});
         const response=await res.json();
         if(!res.ok){if(res.status===409)setConflict(true);throw Error(response.error);}
@@ -58,7 +58,9 @@ export function StrategyTree({projectSlug}:{projectSlug:string}) {
       finally{inFlight.current=false;setSending(false);}
     },450);
     return ()=>clearTimeout(timer);
-  },[dirty,valid,editing,error,conflict,sending,snapshot,url]);
+  },[dirty,valid,editing,error,conflict,sending,snapshot,url,qaToken]);
+
+  useEffect(()=>{onPendingChange?.(dirty||sending);},[dirty,sending,onPendingChange]);
 
   useEffect(()=>{
     if(!dirty&&!sending)return;

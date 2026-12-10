@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getProject, getClientesDeLaPersona } from '@/lib/data';
 import { rolEnProyecto } from '@/lib/project-guard';
+import { strategyQaEnvironment } from '@/lib/strategy/qa-environment';
 import { WorkspaceShell } from '@/components/workspace-shell';
 
 export default async function ProjectLayout({ children, params }: { children: React.ReactNode; params: Promise<{ projectSlug: string }> }) {
@@ -30,6 +31,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
   return (
     <WorkspaceShell
       project={project}
+      strategyQa={strategyQaEnvironment()?.slug === projectSlug}
       role={veredicto.rol}
       email={veredicto.email ?? undefined}
       // Misma regla que la API: sin sesión no hay rol propio (`resolverRol`).

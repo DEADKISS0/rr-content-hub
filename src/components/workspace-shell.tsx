@@ -160,7 +160,7 @@ type ListaDeClientes = {
   actual: string | null;
 };
 
-export function WorkspaceShell({ children, project, role, email, nombre, puedeEscribir = true, clientes }: { children: React.ReactNode; project: { slug: string; name: string; client_name: string }; role: string; email?: string; nombre?: string; puedeEscribir?: boolean; clientes?: ListaDeClientes }) {
+export function WorkspaceShell({ children, project, role, email, nombre, puedeEscribir = true, clientes, strategyQa = false }: { children: React.ReactNode; project: { slug: string; name: string; client_name: string }; role: string; email?: string; nombre?: string; puedeEscribir?: boolean; clientes?: ListaDeClientes; strategyQa?: boolean }) {
   const params = useParams<{ projectSlug: string }>();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -419,7 +419,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         <HubFooter slug={slug} projectName={project.name} />
       </div>
 
-      <GuidedTour />
+      <GuidedTour autoStart={!strategyQa} />
     </div>
   );
 }

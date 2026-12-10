@@ -28,6 +28,8 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
 
+  if (strategyQaEnvironment()?.slug === projectSlug) return <StrategyQaProfile slug={projectSlug} />;
+
   const ideas = await getIdeas(project.id);
   // En una sola consulta por bloque, no una por pieza: el mapa se abre con el
   // banco entero y pedir el conteo pieza por pieza son decenas de viajes.
@@ -39,7 +41,6 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
 
   return (
     <>
-    {strategyQaEnvironment()?.slug === projectSlug && <StrategyQaProfile />}
     {workshopEnabled(process.env, projectSlug) && <StrategyTree key={projectSlug} projectSlug={projectSlug} />}
     <EstrategiaMapa
       proyecto={project.name}

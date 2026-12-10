@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { quienEs } from '@/lib/quien-es';
 import { rolEnProyecto } from '@/lib/project-guard';
+import { strategyQaEnvironment } from '@/lib/strategy/qa-environment';
+import { readStrategyQaSession } from '@/lib/strategy/qa-session';
 import { phaseOneTree } from '@/lib/strategy/tree';
 import { workshopEnabled, workshopPermission } from '@/lib/strategy-workshop';
 
@@ -11,22 +13,26 @@ const response = (data: unknown, status = 200) => NextResponse.json(data, {
 });
 const denied = () => response({ error: 'No tienes acceso a esta estrategia.' }, 403);
 
-async function context({ params }: Context) {
+async function context(request:Request,{ params }: Context) {
   const { projectSlug } = await params;
   if (!workshopEnabled(process.env, projectSlug)) return { error: response({ error: 'El taller aún no está habilitado aquí.' }, 404) };
-  const session = await quienEs();
+  const qa = strategyQaEnvironment();
+  const session = qa ? readStrategyQaSession(request,projectSlug) : await quienEs();
   if (!session || session.proyecto !== projectSlug) return { error: denied() };
   const db = await createServiceClient();
   if (!db) return { error: response({ error: 'El guardado no está disponible.' }, 503) };
   const project = await db.from('rr_hub_projects').select('id').eq('slug', projectSlug).maybeSingle();
   if (project.error || !project.data) return { error: denied() };
-  const permissions = workshopPermission((await rolEnProyecto(project.data.id)).rol);
+  const role = qa
+    ? (await db.rpc('rr_hub_role_for',{p_project_id:project.data.id,p_email:session.email})).data
+    : (await rolEnProyecto(project.data.id)).rol;
+  const permissions = workshopPermission(role ?? 'sin_rol');
   if (!permissions.read) return { error: denied() };
   return { db, id: project.data.id, email: session.email, permissions };
 }
 
-export async function GET(_request: Request, route: Context) {
-  const ctx = await context(route);
+export async function GET(request: Request, route: Context) {
+  const ctx = await context(request,route);
   if (ctx.error) return ctx.error;
   const result = await ctx.db.rpc('rr_hub_read_strategy_tree', {p_project_id:ctx.id});
   if (result.error) return response({ error: 'No se pudo cargar la estrategia.' }, 503);
@@ -39,7 +45,7 @@ export async function PUT(request: Request, route: Context) {
   if (request.headers.get('sec-fetch-site') === 'cross-site') return denied();
   if (!request.headers.get('content-type')?.startsWith('application/json')) return response({ error: 'Envía JSON.' }, 415);
   if (Number(request.headers.get('content-length')) > 200_000) return response({ error: 'El borrador pesa demasiado.' }, 413);
-  const ctx = await context(route);
+  const ctx = await context(request,route);
   if (ctx.error) return ctx.error;
   if (!ctx.permissions.write) return denied();
   const raw = await request.text().catch(() => '');
