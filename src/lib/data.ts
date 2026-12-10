@@ -1,3 +1,4 @@
+import { roleForBrandSwitch } from '@/lib/brand-navigation';
 import type { DecisionVoto } from '@/lib/flow';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -1102,15 +1103,17 @@ export async function getClientesDeLaPersona(): Promise<{
   const sesion = await quienEs();
   let perfilId: string | null = null;
   let globalRole: string | null = null;
+  let teamActive=false;
   if (sesion) {
     const { data: perfil, error: errorPerfil } = await supabase
       .from('rr_hub_profiles')
-      .select('id, global_role')
+      .select('id, global_role, is_team_member, is_active')
       .ilike('email', sesion.email)
       .maybeSingle();
     fallarSiHubo(errorPerfil, 'getClientesDeLaPersona');
     perfilId = perfil?.id ?? null;
     globalRole = perfil?.global_role ?? null;
+    teamActive=perfil?.is_team_member===true&&perfil.is_active===true;
   }
   if (sesion && !globalRole) return vacio;
 
@@ -1197,7 +1200,10 @@ export async function getClientesDeLaPersona(): Promise<{
   // Lo que se conserva: si la persona TIENE fila en `rr_hub_access`, su rol de
   // ahí manda y se muestra. Lo que se quita es el default de solo lectura, que ya
   // no describe lo que pasa.
-  const abiertos = conocidos.map((p) => ({ ...p, rol: rolPorProyecto.get(p.id) ?? 'owner' }));
+  const abiertos = conocidos.flatMap(p=>{
+    const role=roleForBrandSwitch({signedIn:!!sesion,teamActive,assignedRole:rolPorProyecto.get(p.id)});
+    return role?[{...p,rol:role}]:[];
+  });
 
   // Los cerrados salen del catálogo ENTERO, no de `conocidos`. Con la lista
   // corta como fuente, Satiro y Boga no aparecían nunca: un `filter` sobre

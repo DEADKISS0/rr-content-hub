@@ -245,7 +245,8 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         {clientes && (clientes.abiertos.length > 1 || clientes.cerrados.length > 0) && (
           <div className={`mb-4 ${collapsed ? 'md:px-0' : ''}`}>
             <SelectorCliente
-              actual={clientes.actual ?? slug}
+              key={slug}
+              actual={slug}
               abiertos={clientes.abiertos}
               cerrados={clientes.cerrados}
               compacto={collapsed}

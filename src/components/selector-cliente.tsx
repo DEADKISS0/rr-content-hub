@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { brandDestination } from '@/lib/brand-navigation';
 import { Icon } from '@/components/ui/icons';
 
 /**
@@ -64,6 +65,7 @@ export function SelectorCliente({
   compacto?: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [abierto, setAbierto] = useState(false);
   const [cambiando, setCambiando] = useState<string | null>(null);
   const [aviso, setAviso] = useState('');
@@ -98,6 +100,8 @@ export function SelectorCliente({
         setAbierto(false);
         return;
       }
+      const destino=brandDestination(pathname,slug);
+      if(!destino){setAviso('El destino no es válido.');return;}
       setCambiando(slug);
       setAviso('');
 
@@ -122,14 +126,14 @@ export function SelectorCliente({
         // devolvería al cliente anterior con la cookie ya cambiada, y el tablero
         // pediría un cliente al que la sesión ya no tiene acceso.
         setAbierto(false);
-        router.replace(`/${slug}`);
+        router.replace(destino);
         router.refresh();
       } catch {
         setAviso('No se pudo contactar al servidor. Revisa la conexión e inténtalo otra vez.');
         setCambiando(null);
       }
     },
-    [actual, cambiando, router],
+    [actual, cambiando, router, pathname],
   );
 
   const actualData = abiertos.find((c) => c.slug === actual) ?? cerrados.find((c) => c.slug === actual);

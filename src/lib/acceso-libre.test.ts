@@ -244,7 +244,7 @@ describe('la puerta del hub se queda abierta', () => {
     // MEDIDO 2026-10-04: el default paso de `client_viewer` a `owner` con el
     // acceso libre. Lo que filtra ya no es la fila: es `HUB_CATALOGO_VISIBLE`,
     // que se aplica ANTES de armar esta lista.
-    expect(linea).toMatch(/'owner'/);
+    expect(linea).toMatch(/roleForBrandSwitch/);
   });
 
   it('el filtro de clientes es el catalogo, no la fila de acceso', () => {

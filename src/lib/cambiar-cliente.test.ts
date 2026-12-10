@@ -220,7 +220,7 @@ describe('la lista la da el servidor, no el navegador', () => {
     // MEDIDO 2026-10-04: sin fila el default es `owner`, no `client_viewer`.
     // Acceso libre: el servidor da owner a todo el que llega, asi que el default
     // de solo lectura describia una puerta que ya no esta.
-    expect(bloque).toMatch(/\?\? 'owner'/);
+    expect(bloque).not.toMatch(/\?\? 'owner'/);
   });
 
   it('los cerrados salen del catálogo ENTERO, no de la lista corta', () => {
