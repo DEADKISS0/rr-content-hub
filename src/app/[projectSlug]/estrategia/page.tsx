@@ -1,9 +1,10 @@
+import { logoDeCliente } from '@/lib/logo-cliente';
 import { notFound } from 'next/navigation';
 import { getIdeas, getPilaresEstrategia, getProject, getVotosDeCambio, getVotosDeVarias } from '@/lib/data';
 import { mapaEstrategia } from '@/lib/estrategia-map';
 import { StrategyQaProfile } from '@/components/strategy-qa-profile';
 import { strategyQaEnvironment } from '@/lib/strategy/qa-environment';
-import { StrategyTree } from '@/components/strategy-tree';
+import { StrategyCanvas } from '@/components/strategy-canvas';
 import { workshopEnabled } from '@/lib/strategy-workshop';
 import { EstrategiaMapa } from '@/components/estrategia-map';
 
@@ -28,7 +29,8 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
 
-  if (strategyQaEnvironment()?.slug === projectSlug) return <StrategyQaProfile slug={projectSlug} />;
+  if (strategyQaEnvironment()?.slug === projectSlug) return <StrategyQaProfile slug={projectSlug} brandName={project.name} brandLogo={logoDeCliente(projectSlug) ?? logoDeCliente("pesquera") ?? undefined} />;
+  if (workshopEnabled(process.env, projectSlug)) return <StrategyCanvas key={projectSlug} projectSlug={projectSlug} brandName={project.name} brandLogo={logoDeCliente(projectSlug) ?? undefined} />;
 
   const ideas = await getIdeas(project.id);
   // En una sola consulta por bloque, no una por pieza: el mapa se abre con el
@@ -40,13 +42,10 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
   ]);
 
   return (
-    <>
-    {workshopEnabled(process.env, projectSlug) && <StrategyTree key={projectSlug} projectSlug={projectSlug} />}
     <EstrategiaMapa
       proyecto={project.name}
       mapa={mapaEstrategia(ideas, votos, votosDeCambio)}
       pilares={pilares}
     />
-    </>
   );
 }

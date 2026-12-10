@@ -1,0 +1,68 @@
+.sc-workspace {
+  --sc-ink:#f7edf5;--sc-muted:#b7a8b7;--sc-line:#392e3b;--sc-pink:#fa72ca;
+  width:100%;min-width:0;color:var(--sc-ink);padding:clamp(12px,2vw,26px);font-size:14px;
+}
+.sc-heading {display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sc-kicker,.sc-save,.sc-badge,.sc-card-head small,.sc-hint {font-family:var(--font-mono),ui-monospace,monospace;letter-spacing:.07em}
+.sc-kicker {font-size:10px;font-weight:700;color:var(--sc-muted);margin:0}
+.sc-heading h1 {font-size:clamp(28px,4vw,46px);line-height:1.1;font-weight:800;letter-spacing:-.065em;margin:3px 0 0}
+.sc-heading h1 span {color:var(--sc-pink)}
+.sc-toolbar,.sc-actions,.sc-profile {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sc-toolbar {justify-content:space-between;margin-bottom:8px}
+.sc-profile small,.sc-save {font-size:10px;color:var(--sc-muted)}
+.sc-save {letter-spacing:0;margin:1px 0}
+.sc-tool,.sc-icon {background:#211a24;border:1px solid #47394b;border-radius:6px;color:var(--sc-ink,#f7edf5);padding:8px 10px;text-align:left;cursor:pointer;line-height:1.1;font-size:12px;min-height:34px}
+.sc-tool[aria-pressed=true],.sc-tool:hover,.sc-icon:hover {background:#39243a;border-color:#a96194}
+.sc-tool:disabled {opacity:.55;cursor:wait}
+.sc-accent {border-color:#ad528f;color:#ffd7ef}
+.sc-tools {position:relative;z-index:8}
+.sc-tools>div {position:absolute;background:#19121c;border:1px solid var(--sc-line);width:201px;padding:6px;border-radius:8px;display:grid;gap:4px;box-shadow:0 8px 25px #0008}
+.sc-stage {position:relative;height:clamp(440px,calc(100dvh - 198px),1000px);min-width:0;isolation:isolate;border:1px solid #362a39;border-radius:12px;background:radial-gradient(ellipse at 40% 20%,#1b1120,#100c14 72%);overflow:hidden}
+.sc-hint {position:absolute;top:10px;left:10px;margin:0;color:#d1c3d2;background:#19121cea;padding:5px 8px;border-radius:5px;font-size:9px;pointer-events:none;max-width:calc(100% - 20px)}
+.sc-card {box-sizing:border-box;width:246px;height:122px;border:1px solid color-mix(in srgb,var(--sc-accent) 62%,#241c27);border-left:4px solid var(--sc-accent);border-radius:12px;box-shadow:0 12px 24px #0005;background:linear-gradient(125deg,color-mix(in srgb,var(--sc-accent) 12%,#1b151f),#1b151f 66%);padding:11px 12px;display:grid;grid-template-rows:21px minmax(28px,1fr) 34px;animation:sc-bloom .22s ease-out}
+@keyframes sc-bloom {from{transform:translateX(-9px) scale(.97);opacity:.3}}
+.sc-brand {border-radius:17px;background:linear-gradient(120deg,#3c1936,#211626);border-width:2px 1px 2px 4px}
+.sc-channel {border-radius:10px 24px 24px 10px}
+.sc-pain {border-radius:4px 14px 14px 4px}
+.sc-test {border-style:dashed;border-left-style:solid}
+.sc-active,.sc-card:focus-within {outline:2px solid var(--sc-accent);outline-offset:2px}
+.sc-card-head,.sc-card-foot,.sc-panel-head {display:flex;align-items:center;gap:7px;min-width:0}
+.sc-card-head {color:var(--sc-accent);font-size:17px}
+.sc-card-head small {font-size:9px;font-weight:bold;text-transform:uppercase}
+.sc-badge {margin-left:auto;min-width:23px;text-align:center;background:#100b157f;border-radius:12px;padding:2px 4px;font-size:10px}
+.sc-card-title {text-align:left;font-size:15px;font-weight:750;line-height:1.13;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;cursor:pointer}
+.sc-brand .sc-card-title {font-size:19px}
+.sc-card-foot>span {flex:1;min-width:0;color:#ccbccc;font-size:10px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sc-icon {font-size:17px;text-align:center;min-width:34px;padding:3px;border-color:color-mix(in srgb,var(--sc-accent,#c584af) 33%,#2c2330);color:var(--sc-accent,#f7edf5)}
+.sc-stage .react-flow__handle {width:6px;height:6px;background:var(--sc-accent);border:0;pointer-events:none}
+.sc-stage .react-flow__minimap {border:1px solid #4b3b4f;border-radius:6px;overflow:hidden;width:146px;height:93px;background:#1c1322}
+.sc-stage .react-flow__controls {border:1px solid #4b3b4f;border-radius:6px;overflow:hidden}
+.sc-stage .react-flow__controls-button {background:#261d29;border-color:#433548;color:#fff;width:31px;height:31px}
+.sc-stage .react-flow__controls-button:hover {background:#53324f}
+.sc-editor,.sc-menu {position:absolute;top:9px;right:9px;z-index:5;max-width:calc(100% - 18px);padding:15px;border:1px solid #654565;border-top:3px solid var(--sc-accent,var(--sc-pink));border-radius:11px;background:#201721;box-shadow:-8px 14px 35px #000a}
+.sc-editor {width:315px;bottom:9px;overflow:auto;overscroll-behavior:contain}
+.sc-editor h2 {font-weight:800;font-size:20px;line-height:1.15;margin:8px 0 15px;overflow-wrap:anywhere}
+.sc-panel-head {justify-content:space-between}
+.sc-panel-head .sc-kicker {color:var(--sc-accent,var(--sc-pink));text-transform:uppercase}
+.sc-menu {z-index:6;display:grid;gap:6px;left:12px;right:auto;top:43px}
+.sc-fields {display:grid;gap:13px;border:0;margin:0 0 15px;padding:0}
+.sc-fields label {display:grid;gap:4px;color:#dbcbd9;font-size:12px}
+.sc-fields input:not([type=checkbox]),.sc-fields textarea,.sc-fields select {width:100%;min-width:0;min-height:41px;border:1px solid #615064;border-radius:5px;padding:6px 9px;background:#140e19;color:#fff;font-size:16px;color-scheme:dark}
+.sc-fields .sc-check {display:flex;gap:7px;align-items:center}
+.sc-fields :disabled {opacity:.85}
+.sc-danger {color:#ff9b99;margin-block:4px}
+.sc-alert {padding:8px;margin:4px 0;border:1px solid #a37942;border-radius:6px;background:#302213}
+.sc-tree {padding:12px;height:100%;overflow:auto}
+.sc-tree ul {padding-left:12px}
+.sc-tree-item {border-left:2px solid;padding-left:6px;margin:5px 0}
+.sc-tree-item>div {display:flex;gap:5px;flex-wrap:wrap}
+@media(max-width:640px) {
+  .sc-profile .sc-tool,.sc-actions .sc-tool {min-height:40px}
+  .sc-stage {height:max(442px,calc(100dvh - 246px))}
+  .sc-editor {position:fixed;top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;max-height:65dvh;border-radius:15px 15px 0 0;padding-bottom:calc(15px + env(safe-area-inset-bottom))}
+  .sc-stage .react-flow__minimap {width:96px;height:65px}
+  .sc-icon {min-width:39px;min-height:33px}
+  .sc-stage .react-flow__controls-button {width:37px;height:37px}
+}
+@media(prefers-reduced-motion:reduce) {.sc-card{animation:none}}
+.sc-logo {width:25px;height:19px;object-fit:contain}

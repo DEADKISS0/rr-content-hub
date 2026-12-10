@@ -4,6 +4,7 @@ import { quienEs } from '@/lib/quien-es';
 import { rolEnProyecto } from '@/lib/project-guard';
 import { strategyQaEnvironment } from '@/lib/strategy/qa-environment';
 import { readStrategyQaSession } from '@/lib/strategy/qa-session';
+import { canvasTree } from '@/lib/strategy/canvas';
 import { phaseOneTree } from '@/lib/strategy/tree';
 import { workshopEnabled, workshopPermission } from '@/lib/strategy-workshop';
 
@@ -34,9 +35,11 @@ async function context(request:Request,{ params }: Context) {
 export async function GET(request: Request, route: Context) {
   const ctx = await context(request,route);
   if (ctx.error) return ctx.error;
-  const result = await ctx.db.rpc('rr_hub_read_strategy_tree', {p_project_id:ctx.id});
+  const canvas = new URL(request.url).searchParams.get('view') === 'canvas';
+  const result = canvas ? await ctx.db.rpc('rr_hub_read_strategy_canvas', {p_project_id:ctx.id,p_email:ctx.email})
+    : await ctx.db.rpc('rr_hub_read_strategy_tree', {p_project_id:ctx.id});
   if (result.error) return response({ error: 'No se pudo cargar la estrategia.' }, 503);
-  const parsed = phaseOneTree.safeParse(result.data);
+  const parsed = (canvas ? canvasTree : phaseOneTree).safeParse(result.data);
   if (!parsed.success) return response({ error: 'No se pudo cargar la estrategia.' }, 503);
   return response({ ...parsed.data, canEdit: ctx.permissions.write });
 }
@@ -52,9 +55,10 @@ export async function PUT(request: Request, route: Context) {
   if (raw.length > 200_000) return response({ error: 'El borrador pesa demasiado.' }, 413);
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return response({ error: 'El borrador no se pudo leer.' }, 400); }
-  const draft = phaseOneTree.safeParse(json);
+  const canvas = new URL(request.url).searchParams.get('view') === 'canvas';
+  const draft = (canvas ? canvasTree : phaseOneTree).safeParse(json);
   if (!draft.success) return response({ error: draft.error.issues[0]?.message ?? 'Revisa el borrador.' }, 400);
-  const { data, error } = await ctx.db.rpc('rr_hub_save_strategy_tree', {
+  const { data, error } = await ctx.db.rpc(canvas ? 'rr_hub_save_strategy_canvas' : 'rr_hub_save_strategy_tree', {
     p_project_id: ctx.id, p_email: ctx.email,
     p_expected: draft.data.revision, p_tree: draft.data,
   });
