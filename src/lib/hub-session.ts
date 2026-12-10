@@ -1,3 +1,4 @@
+import { strategyQaEnvironment, strategyQaRequested } from './strategy/qa-environment';
 /**
  * La puerta del hub: un código de cuatro dígitos por cliente.
  *
@@ -85,7 +86,8 @@ const COOKIE = 'hub_sesion';
  * app no arranca y se nota en el primer deploy, no cuando alguien entra.
  */
 function claveFirma(): string {
-  const s = process.env.HUB_SECRET;
+  const qa = strategyQaEnvironment();
+  const s = strategyQaRequested() ? qa?.secret : process.env.HUB_SECRET;
   if (!s || s.length < 32) {
     throw new Error(
       'HUB_SECRET no está configurado o es demasiado corto. Sin esta clave no se ' +

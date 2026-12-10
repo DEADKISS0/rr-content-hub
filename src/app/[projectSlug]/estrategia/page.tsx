@@ -1,6 +1,10 @@
 import { notFound } from 'next/navigation';
 import { getIdeas, getPilaresEstrategia, getProject, getVotosDeCambio, getVotosDeVarias } from '@/lib/data';
 import { mapaEstrategia } from '@/lib/estrategia-map';
+import { StrategyQaProfile } from '@/components/strategy-qa-profile';
+import { strategyQaEnvironment } from '@/lib/strategy/qa-environment';
+import { StrategyTree } from '@/components/strategy-tree';
+import { workshopEnabled } from '@/lib/strategy-workshop';
 import { EstrategiaMapa } from '@/components/estrategia-map';
 
 /**
@@ -34,10 +38,14 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
   ]);
 
   return (
+    <>
+    {strategyQaEnvironment()?.slug === projectSlug && <StrategyQaProfile />}
+    {workshopEnabled(process.env, projectSlug) && <StrategyTree key={projectSlug} projectSlug={projectSlug} />}
     <EstrategiaMapa
       proyecto={project.name}
       mapa={mapaEstrategia(ideas, votos, votosDeCambio)}
       pilares={pilares}
     />
+    </>
   );
 }

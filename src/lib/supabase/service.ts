@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { strategyQaEnvironment, strategyQaRequested } from '@/lib/strategy/qa-environment';
 
 /**
  * El cliente que escribe, saltándose el RLS.
@@ -40,8 +41,10 @@ export async function createServiceClient(): Promise<SupabaseClient | null> {
   if (promesaCliente) return promesaCliente;
 
   promesaCliente = (async () => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const qa = strategyQaEnvironment();
+    if (strategyQaRequested() && !qa) return null;
+    const url = qa?.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = qa?.serviceKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !serviceKey) return null;
 
     return createClient(url, serviceKey, {
