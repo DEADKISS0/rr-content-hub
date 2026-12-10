@@ -274,6 +274,92 @@ describe('el override vive hasta que el servidor lo confirma', () => {
   });
 });
 
+/**
+ * Una sola regla de drop para todo el tablero.
+ *
+ * El tablero excluía la columna donde la pieza ya estaba, en DOS sitios
+ * (`destinosValidos` y `onDrop`), aunque `destinoDelDrop` ya devuelve `null`
+ * cuando no hay exactamente un candidato. Esa exclusión no protegía de nada
+ * —el helper no inventa destinos— y sí borraba movimientos reales: una columna
+ * agrupa VARIOS estados, así que pasar de uno a otro SIN cambiar de columna es
+ * un movimiento que el motor permite. La tarjeta quedaba sin agarre y sin
+ * botón táctil, y el resaltado prometía un drop que `onDrop` después
+ * descartaba en silencio (S1, S2).
+ */
+describe('una sola regla de drop para todo el tablero', () => {
+  const mapa = codigo('src/components/project-map.tsx');
+  /** `destinosValidos`: de su declaración a la de `mover`. */
+  const destinos = mapa.slice(mapa.indexOf('const destinosValidos'), mapa.indexOf('const mover'));
+  /** El cuerpo de `onDrop`: del manejador al movimiento que dispara. */
+  const alSoltar = (() => {
+    const desde = mapa.indexOf('onDrop={(event)');
+    const hasta = mapa.indexOf('void mover(idea, destino)', desde);
+    return desde < 0 || hasta < 0 ? '' : mapa.slice(desde, hasta);
+  })();
+
+  it('mover dentro de la MISMA columna con un solo candidato sí da destino', () => {
+    // `draft` e `internal_review` los dos viven en IDEAS y el motor ofrece un
+    // único destino: soltar ahí ES un movimiento. Excluir la columna de origen
+    // dejaba esta tarjeta sin agarre ni botones, que es lo que se reportó como
+    // «no me deja cambiar el estado arrastrando» (S1, S2).
+    const borrador = 'draft';
+    const revision = 'internal_review';
+    expect(destinoDelDrop('owner', borrador, columna('ideas'))).toBe(revision);
+  });
+
+  it('la lista de destinos de la tarjeta no excluye la columna de origen', () => {
+    expect(destinos, 'no se encuentra `destinosValidos`').toContain('destinoDelDrop(activeRole');
+    // Un `.filter` por `statuses.includes(idea.status)` sobre `BOARD_COLUMNS` es
+    // la exclusión redundante: dejaba la tarjeta sin agarre, sin resaltado y
+    // sin botón para los movimientos intra-columna que el motor permite.
+    expect(destinos, '`destinosValidos` sigue descartando la columna donde ya está la pieza')
+      .not.toMatch(/includes\(idea\.status\)/);
+  });
+
+  it('el drop tampoco vuelve a excluir la columna de origen', () => {
+    expect(alSoltar, 'no se encuentra el cuerpo de `onDrop`').toContain('setArrastrando(null)');
+    // Este guard era la segunda copia de la misma exclusión: si la lista de
+    // destinos y el drop no comparten regla, el navegador acepta el drop y el
+    // movimiento se pierde sin decir nada (S2).
+    expect(alSoltar, '`onDrop` repite la exclusión que `destinoDelDrop` ya resuelve')
+      .not.toMatch(/includes\(idea\.status\)/);
+  });
+
+  it('la MISMA regla decide agarre, resaltado, onDragOver, onDrop y botones', () => {
+    // Cuatro sitios, una función: `destinosValidos` (agarre + botones),
+    // resaltado de la columna, `onDragOver` y `onDrop`. Si alguno dejara de
+    // preguntarle al helper, habría otra vez dos reglas para el mismo gesto.
+    const llamadas = mapa.match(/destinoDelDrop\(activeRole/g) ?? [];
+    expect(llamadas.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('la ambigüedad sigue sin destino: dos estados en la columna, ni drop ni botón', () => {
+    // Quitar la exclusión de la columna propia NO puede convertir un ambiguo en
+    // un destino elegido por el tablero: elegir uno sería decidir por la
+    // persona, y no necesariamente el que el motor permite.
+    const enRevision = 'internal_review';
+    const movimientos = allowedTransitions('owner', enRevision).map((m) => m.to);
+    expect(movimientos).toContain('voting');
+    expect(movimientos).toContain('pending_approval');
+    expect(destinoDelDrop('owner', enRevision, columna('ideas'))).toBeNull();
+    // Y el componente no elige por su cuenta entre los candidatos: el único que
+    // decide es el helper.
+    expect(destinos).not.toMatch(/allowedTransitions|\[0\]/);
+  });
+
+  it('el arrastre lleva solo el id y el servidor revalida', () => {
+    // El navegador manda la intención, no la autoridad: un solo `setData`, con
+    // el id de la pieza y nada más (S4).
+    expect(mapa.match(/dataTransfer\.setData\(/g) ?? []).toHaveLength(1);
+    expect(mapa).toContain("dataTransfer.setData('text/plain', idea.id)");
+    // Y la API vuelve a comprobar el rol y el destino con `allowedTransitions`
+    // y relee el estado real de la fila: si cambió, 409 (S4).
+    const api = codigo('src/app/api/workspace/[action]/route.ts');
+    expect(api).toMatch(/allowedTransitions\(role, from\)\.some\(/);
+    expect(api).toMatch(/\.select\('status'\)[\s\S]{0,300}current\.status !== from[\s\S]{0,120}409/);
+  });
+});
+
 describe('el movimiento se cierra pase lo que pase', () => {
   // Los dos estados salen del motor (`allowedTransitions` sobre `STATUS_ORDER`).
   // Escribirlos a mano era una segunda tabla de transiciones, y `verify:states`
