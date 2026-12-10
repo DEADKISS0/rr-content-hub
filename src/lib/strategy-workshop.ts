@@ -1,3 +1,4 @@
+import { isQaBrand } from './strategy/qa-brands';
 import { strategyQaEnvironment, strategyQaRequested } from './strategy/qa-environment';
 import { z } from 'zod';
 import { PUEDE_EDITAR, ROLE_KEYS, type RoleKey } from './flow';
@@ -8,7 +9,7 @@ export function workshopPermission(role: string) {
 }
 
 export function workshopEnabled(env: Record<string, string | undefined>, projectSlug?: string) {
-  if (strategyQaRequested(env)) return strategyQaEnvironment(env)?.slug === projectSlug;
+  if (strategyQaRequested(env)) return !!strategyQaEnvironment(env) && isQaBrand(projectSlug);
   if (env.HUB_STRATEGY_ENABLED !== '1') return false;
   if (env.HUB_STRATEGY_PILOT_SLUG && env.HUB_STRATEGY_PILOT_SLUG !== projectSlug) return false;
   if (env.VERCEL_ENV === 'preview') {

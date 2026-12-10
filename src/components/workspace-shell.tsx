@@ -245,6 +245,8 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         {clientes && (clientes.abiertos.length > 1 || clientes.cerrados.length > 0) && (
           <div className={`mb-4 ${collapsed ? 'md:px-0' : ''}`}>
             <SelectorCliente
+              key={slug}
+              qaPreview={strategyQa}
               actual={clientes.actual ?? slug}
               abiertos={clientes.abiertos}
               cerrados={clientes.cerrados}
@@ -253,6 +255,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
           </div>
         )}
 
+        {strategyQa&&<p className="mb-2 px-3 font-mono text-[10px] text-blanco-70">FIVE · MARCAS DE PRUEBA</p>}
         <nav className="mt-2 space-y-1" aria-label="Menú principal">
           {PRINCIPAL.map(enlace)}
 

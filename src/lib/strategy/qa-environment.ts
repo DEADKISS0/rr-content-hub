@@ -1,5 +1,6 @@
+import { QA_PRIMARY_BRAND } from './qa-brands';
 const QA_REF = 'vltugwbigbgslujiorso';
-const QA_SLUG = 'pesquera-estrategia-qa';
+const QA_SLUG = QA_PRIMARY_BRAND;
 const QA_HOST = `https://${QA_REF}.supabase.co`;
 type Env = Record<string,string|undefined>;
 

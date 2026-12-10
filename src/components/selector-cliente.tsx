@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { qaBrandDestination } from '@/lib/strategy/qa-brands';
 import { Icon } from '@/components/ui/icons';
 
 /**
@@ -47,7 +48,7 @@ export type ClienteParaPintar = {
 };
 
 const ETIQUETA_ROL: Record<string, string> = {
-  owner: 'DIRECCIÓN', creator: 'CREATIVA', editor: 'EDITOR', camera: 'CÁMARA',
+  qa:'MARCA DE PRUEBA', owner: 'DIRECCIÓN', creator: 'CREATIVA', editor: 'EDITOR', camera: 'CÁMARA',
   model: 'MODELO', publisher: 'PUBLICACIÓN', media_buyer: 'PAUTA',
   client_approver: 'CLIENTE', client_viewer: 'CLIENTE · LECTURA', sin_rol: 'SIN ROL',
 };
@@ -57,13 +58,16 @@ export function SelectorCliente({
   abiertos,
   cerrados,
   compacto = false,
+  qaPreview = false,
 }: {
   actual: string;
   abiertos: ClienteParaPintar[];
   cerrados: ClienteParaPintar[];
   compacto?: boolean;
+  qaPreview?: boolean;
 }) {
   const router = useRouter();
+  const pathname=usePathname();
   const [abierto, setAbierto] = useState(false);
   const [cambiando, setCambiando] = useState<string | null>(null);
   const [aviso, setAviso] = useState('');
@@ -98,6 +102,16 @@ export function SelectorCliente({
         setAbierto(false);
         return;
       }
+      if(qaPreview){
+        const to=qaBrandDestination(pathname,slug);
+        if(!to){setAviso('Esa marca no forma parte de esta vista previa.');return;}
+        if(document.querySelector('.sc-workspace [data-strategy-dirty="true"]')){
+          setAviso('Espera a que se guarden los cambios antes de cambiar de marca.');return;
+        }
+        setAbierto(false);
+        router.replace(to);
+        return;
+      }
       setCambiando(slug);
       setAviso('');
 
@@ -129,7 +143,7 @@ export function SelectorCliente({
         setCambiando(null);
       }
     },
-    [actual, cambiando, router],
+    [actual, cambiando, router, qaPreview, pathname],
   );
 
   const actualData = abiertos.find((c) => c.slug === actual) ?? cerrados.find((c) => c.slug === actual);

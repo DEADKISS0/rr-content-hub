@@ -51,7 +51,7 @@ function derive(data:MapData, brandName:string):Item[] {
   ];
 }
 
-export function StrategyCanvas({projectSlug,brandName,brandLogo,qaToken,onPendingChange,profileControls}:{projectSlug:string;brandName:string;brandLogo?:string;qaToken?:string;onPendingChange?:(pending:boolean)=>void;profileControls?:ReactNode}){
+export function StrategyCanvas({projectSlug,brandName,brandLogo,showPesqueraTemplate=true,qaToken,onPendingChange,profileControls}:{projectSlug:string;brandName:string;brandLogo?:string;showPesqueraTemplate?:boolean;qaToken?:string;onPendingChange?:(pending:boolean)=>void;profileControls?:ReactNode}){
   const url=`/api/strategy-tree/${encodeURIComponent(projectSlug)}?view=canvas2`;
   const [data,setData]=useState<MapData>(empty);
   const [ready,setReady]=useState(false),[editable,setEditable]=useState(false),[error,setError]=useState(''),[conflict,setConflict]=useState(false);
@@ -240,7 +240,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,qaToken,onPendin
       <div className="sc-actions">
         <button type="button" className="sc-tool" aria-pressed={!treeMode} onClick={()=>setTreeMode(false)}>Mapa</button>
         <button type="button" className="sc-tool" aria-pressed={treeMode} onClick={()=>setTreeMode(true)}>Árbol</button>
-        {ready&&editable&&<button type="button" className="sc-tool sc-accent" onClick={()=>{setData(d=>pesqueraMapTemplate(d,id));fit();}}>Usar plantilla</button>}
+        {ready&&editable&&showPesqueraTemplate&&<button type="button" className="sc-tool sc-accent" onClick={()=>{setData(d=>pesqueraMapTemplate(d,id));fit();}}>Usar plantilla</button>}
         {ready&&<button type="button" className="sc-tool" aria-pressed={focus} onClick={()=>setFocus(f=>!f)}>Modo foco</button>}
         {ready&&<details className="sc-tools sc-filters"><summary className="sc-tool">Filtros{filterOn?' · activos':''}</summary><div>
           <label>Canal<select aria-label="Canal" value={channelFilter} onChange={e=>{setChannelFilter(e.target.value);setClientFilter('');}}><option value="">Todos</option><option value="detal">Al detal</option><option value="mayorista">Al por mayor</option></select></label>
@@ -256,7 +256,7 @@ export function StrategyCanvas({projectSlug,brandName,brandLogo,qaToken,onPendin
         </div></details>}
       </div>
       {ready&&<input className="sc-search" type="search" aria-label="Buscar en el mapa" placeholder="Buscar en el mapa…" value={search} onChange={e=>setSearch(e.target.value)} />}
-      <p role="status" className="sc-save">{!ready?'Abriendo mapa…':!editable?'Solo lectura':error?'Cambios sin guardar':saving?'Guardando…':dirty?valid?'Cambios pendientes…':'Completa el título para guardar':'● Guardado en esta marca'}</p>
+      <p role="status" className="sc-save" data-strategy-dirty={dirty||saving}>{!ready?'Abriendo mapa…':!editable?'Solo lectura':error?'Cambios sin guardar':saving?'Guardando…':dirty?valid?'Cambios pendientes…':'Completa el título para guardar':'● Guardado en esta marca'}</p>
     </div>
     <div className="sc-stage">
       {filterOn&&!picked.length&&<p className="sc-filter-empty" role="status">No hay resultados con estos filtros.</p>}
