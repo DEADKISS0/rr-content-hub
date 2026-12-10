@@ -74,8 +74,11 @@ export function PanelFaltan({ states, missing }: { states: BriefState[]; missing
             aria-controls="panel-faltan"
             className="w-full border border-mostaza/50 bg-mostaza/5 p-5 text-left transition-colors hover:border-mostaza hover:bg-mostaza/10 min-h-[44px] anim-rise"
           >
-            <span className="flex items-start justify-between gap-3">
-              <span className="min-w-0">
+            {/* `flex-wrap`: en celular la fila de íconos baja a su propia línea.
+                Con `shrink-0` a la derecha, el texto quedaba a una palabra por
+                línea en 375 px. */}
+            <span className="flex flex-wrap items-start justify-between gap-3">
+              <span className="min-w-[12rem] flex-1">
                 <span className="mono-label block text-mostaza">// LO QUE FALTA DE ESTA FICHA</span>
                 <span className="mt-2 block font-mono text-xs leading-5 text-blanco">
                   Faltan {missing.length} de {states.length} datos

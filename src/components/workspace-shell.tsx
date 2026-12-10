@@ -151,6 +151,9 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  // En celular el bloque de acceso (registro, invitado, perfil, votación) se
+  // pliega detrás de un botón: apilado ocupaba 181 px de una barra fija.
+  const [accesoOpen, setAccesoOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileFirstItemRef = useRef<HTMLAnchorElement>(null);
   const collapsed = useSyncExternalStore(subscribeAside, readAside, () => false);
@@ -281,9 +284,9 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 border-b border-blanco-20 bg-negro/95 backdrop-blur">
+        <header className="sticky top-0 z-20 max-md:relative border-b border-blanco-20 bg-negro/95 backdrop-blur">
           <div className="flex items-center justify-between gap-3 px-5 py-3 md:px-10">
-            <button onClick={() => setMenuOpen(true)} className="inline-flex items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-xs text-blanco-70 md:hidden">
+            <button onClick={() => setMenuOpen(true)} className="inline-flex min-h-[44px] items-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 md:hidden">
               <Icon name="list" size={14} /> MENÚ
             </button>
             <div className="hidden items-center gap-4 md:flex">
@@ -384,7 +387,20 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                    Ahora el selector está AQUÍ, en la barra de la pantalla en la que
                    se está. El enlace a la pantalla de votación se queda al lado,
                    porque esa lista de ideas para votar es útil en sí misma. */
-                <div className="flex flex-wrap items-start gap-2">
+                <>
+                <button
+                  type="button"
+                  aria-expanded={accesoOpen}
+                  aria-controls="acceso-movil"
+                  onClick={() => setAccesoOpen((abierto) => !abierto)}
+                  className="inline-flex min-h-[44px] items-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 md:hidden"
+                >
+                  <Icon name="chevron" size={12} className={`transition-transform ${accesoOpen ? '-rotate-90' : 'rotate-90'}`} /> ENTRAR
+                </button>
+                <div
+                  id="acceso-movil"
+                  className={`${accesoOpen ? 'anim-slide-down absolute inset-x-0 top-full z-30 flex border-b border-blanco-20 bg-negro p-4' : 'hidden'} flex-wrap items-start gap-2 md:static md:flex md:border-0 md:bg-transparent md:p-0`}
+                >
                   <EntradaHub proyecto={slug} clientes={[{ slug, nombre: project.name }]} />
                   <SelectorPerfil slug={slug} pedirEquipo />
                   <Link
@@ -394,11 +410,12 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                     VOTACIÓN INTERNA
                   </Link>
                 </div>
+                </>
               ))}
 
               {puedeEscribir ? (
-                <Link href={`/${slug}/ideas/nueva`} className="btn-brutal inline-flex items-center gap-2">
-                  <Icon name="plus" size={14} /> NUEVA PIEZA
+                <Link href={`/${slug}/ideas/nueva`} aria-label="NUEVA PIEZA" className="btn-brutal inline-flex items-center gap-2 max-md:min-h-[44px] max-md:px-3">
+                  <Icon name="plus" size={14} /> <span className="max-md:hidden">NUEVA PIEZA</span><span className="md:hidden">NUEVA</span>
                 </Link>
               ) : (
                 /* MEDIDO 2026-10-03. Este <span> decía SOLO LECTURA y era

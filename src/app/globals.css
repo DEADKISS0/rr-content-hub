@@ -399,3 +399,16 @@
   .cover-art { transition: none !important; }
   .anim-count { animation: none !important; }
 }
+
+/*
+ * Legibilidad (Fase 0, 2026-12-10). MEDIDO a 375 px: 229 textos por debajo de
+ * 12 px en el tablero, en monoespaciada y mayúsculas con espaciado ancho. Nada
+ * que se lea queda por debajo de 12 px. Va fuera de las capas a propósito: así
+ * gana a las utilidades `text-[10px]` sin tocar 300 clases una por una.
+ */
+.text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\],
+.mono-label, .eyebrow, .breadcrumb { font-size: 12px; }
+@media (max-width: 767px) {
+  .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\],
+  .mono-label, .eyebrow, .breadcrumb { letter-spacing: .04em; }
+}
