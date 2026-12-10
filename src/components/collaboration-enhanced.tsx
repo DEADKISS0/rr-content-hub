@@ -6,13 +6,16 @@ import {
   addComment,
   resolveComment,
   signedAssetUrl,
+  transitionIdeaStatus,
   uploadAsset,
   type AssetStage,
   type IdeaAsset,
   type IdeaComment,
   type TimelineEvent,
 } from '@/lib/workspace-client';
-import { statusMeta } from '@/lib/flow';
+import { statusMeta, type RoleKey } from '@/lib/flow';
+import { useRouter } from 'next/navigation';
+import { avisar } from '@/lib/toast';
 import { emailElegido, esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
 import { SelectorPerfil } from '@/components/selector-perfil';
 
@@ -46,6 +49,24 @@ interface EnhancedIdeaCollaborationProps {
    * sesión, y el hilo es justamente lo que el equipo usa sin ser cliente.
    */
   equipo?: { email: string; nombre: string }[];
+  /** Estado de la pieza: elige el tipo de entrega por defecto y permite F2. */
+  estado?: string;
+  /** Rol que resolvió el servidor; el servidor lo vuelve a validar al mover. */
+  rol?: string;
+}
+
+/**
+ * Qué se suele subir en cada estado. Antes el selector arrancaba siempre en
+ * REFERENCIA / BRIEF, también en rodaje, y el crudo quedaba mal etiquetado.
+ */
+export function etapaPorEstado(estado?: string): AssetStage {
+  switch (estado) {
+    case 'in_production': return 'raw';
+    case 'raw_uploaded': case 'editing': return 'edit_v1';
+    case 'ready_to_publish': case 'published': case 'closed': return 'publication_evidence';
+    case 'script_in_progress': case 'pending_script_review': case 'script_approved': return 'script';
+    default: return 'reference_brief';
+  }
 }
 
 /**
@@ -55,7 +76,11 @@ interface EnhancedIdeaCollaborationProps {
  * - Barra de progreso básica
  * - Comentarios con estado en vivo
  */
-export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosIniciales, assetsIniciales, timelineInicial, equipo = [] }: EnhancedIdeaCollaborationProps) {
+export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosIniciales, assetsIniciales, timelineInicial, equipo = [], estado, rol }: EnhancedIdeaCollaborationProps) {
+  const router = useRouter();
+  // F2 (auditoría 2): subir el crudo en rodaje ofrece moverla en el mismo paso.
+  const [ofrecerCrudo, setOfrecerCrudo] = useState<string | null>(null);
+  const [moviendo, setMoviendo] = useState(false);
   // Arrancan con lo que leyó el servidor, para que la ficha se pinte con su
   // contenido en el primer render y no con tres listas vacías.
   const [comments, setComments] = useState<IdeaComment[]>(comentariosIniciales);
@@ -71,7 +96,7 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
   // Igual que el voto: un perfil recién creado no está en la lista del equipo
   // (is_team_member sigue en false) y aun así puede comentar en su cliente.
   const puedeComentar = Boolean(perfilActual?.email) || esDelEquipo(perfilActual?.email ?? '', equipo);
-  const [stage, setStage] = useState<AssetStage>('reference_brief');
+  const [stage, setStage] = useState<AssetStage>(etapaPorEstado(estado));
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
@@ -163,7 +188,25 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
       return; 
     }
     setNotice(`✓ ${file.name} quedó registrado como ${stageLabel(stage)}.`);
+    if (stage === 'raw' && estado === 'in_production') setOfrecerCrudo(file.name);
     refresh();
+  }
+
+  async function marcarCrudo() {
+    if (moviendo || !ofrecerCrudo) return;
+    setMoviendo(true);
+    const { error } = await transitionIdeaStatus({
+      ideaId,
+      fromStatus: 'in_production',
+      toStatus: 'raw_uploaded',
+      note: `Crudo subido: ${ofrecerCrudo}`,
+      role: (rol ?? 'owner') as RoleKey,
+    });
+    setMoviendo(false);
+    if (error) { setNotice(`No se pudo mover la pieza: ${error}`); return; }
+    setOfrecerCrudo(null);
+    avisar('Pieza en CRUDO SUBIDO. Le toca al editor.', 'ok');
+    router.refresh();
   }
 
   async function openAsset(asset: IdeaAsset) {
@@ -336,6 +379,15 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
           >
             {notice}
           </p>
+        )}
+        {ofrecerCrudo && (
+          <div data-testid="ofrecer-crudo" className="mt-2 flex flex-wrap items-center gap-3 border border-orquidea/60 bg-blanco-05 p-3">
+            <p className="min-w-[12rem] flex-1 text-sm leading-6 text-blanco-70">¿Ya está todo el crudo? Pasa la pieza al editor en el mismo paso.</p>
+            <button type="button" onClick={() => void marcarCrudo()} disabled={moviendo} className="btn-brutal min-h-[44px] px-4">
+              {moviendo ? 'MOVIENDO…' : 'MARCAR CRUDO SUBIDO'}
+            </button>
+            <button type="button" onClick={() => setOfrecerCrudo(null)} className="font-mono text-[12px] text-blanco-60 underline hover:text-blanco">Todavía no</button>
+          </div>
         )}
       </div>
       

@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { postWorkspaceAction, transitionIdeaStatus, type TimelineEvent } from '@/lib/workspace-client';
+import { postWorkspaceAction, transitionIdeaStatus, updateIdea, type TimelineEvent } from '@/lib/workspace-client';
 import { STATUS_META, TONE_CLASS, allowedTransitions, statusMeta, waitingOn, ROLE_KEYS, PUEDE_BORRAR, PUEDE_BORRAR_ESTADOS, type RoleKey, type WorkflowStatus } from '@/lib/flow';
 import { PUBLIC_MODE } from '@/lib/mode';
 import { perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
+import { avisar } from '@/lib/toast';
 
 /**
  * Guided hand-off. The person sees where the piece is, who acts now, and at
@@ -20,6 +21,10 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [justChanged, setJustChanged] = useState(false);
+  // F3 (auditoría 2): publicar pide el enlace y la fecha en el mismo paso, en
+  // vez de mandar a «Editar datos» a buscar dos campos sueltos.
+  const [pubUrl, setPubUrl] = useState('');
+  const [pubFecha, setPubFecha] = useState(() => new Date().toISOString().slice(0, 10));
 
   // El historial viene de la misma API que los comentarios y los archivos.
   // Antes lo leía `loadTimeline` con la clave anónima del navegador, que ya no
@@ -131,6 +136,10 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
   async function run(target: WorkflowStatus, label: string, note: string) {
     if (busy) return; // double-click guard: one in-flight transition at a time
     setBusy(true);
+    if (target === 'published' && pubUrl.trim()) {
+      const guardado = await updateIdea(ideaId, { publishedUrl: pubUrl.trim(), dueAt: pubFecha || undefined });
+      if (guardado.error) { setBusy(false); setNotice(`⚠ No se guardó el enlace: ${guardado.error}`); return; }
+    }
     const { error } = await transitionIdeaStatus({ ideaId, fromStatus: status, toStatus: target, note: note.trim() || label, role: activeRole });
     setBusy(false);
     if (error) { setNotice(`⚠ No se pudo registrar: ${error}`); setArmado(null); return; }
@@ -185,8 +194,17 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
                 Vas a mover <strong className="text-blanco">{meta.label}</strong> a <strong className="text-blanco">{armadoMeta.label}</strong>.
                 Esta acción escribe en el historial y no se puede deshacer: si te equivocaste, avisa en el hilo de abajo.
               </p>
+              {move.to === 'published' && <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]" data-testid="datos-publicacion">
+                <label className="block"><span className="mono-label mb-1 block text-blanco-50">// ENLACE DE LA PUBLICACIÓN</span>
+                  <input type="url" inputMode="url" value={pubUrl} onChange={(e) => setPubUrl(e.target.value)} placeholder="https://instagram.com/p/…" className="input-brutal w-full" />
+                </label>
+                <label className="block"><span className="mono-label mb-1 block text-blanco-50">// FECHA</span>
+                  <input type="date" value={pubFecha} onChange={(e) => setPubFecha(e.target.value)} className="input-brutal w-full" />
+                </label>
+                <p className="text-xs leading-5 text-blanco-60 sm:col-span-2">El enlace es lo que después alimenta las métricas. Si aún no lo tienes, puedes publicarla sin él y agregarlo en «Editar datos».</p>
+              </div>}
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => run(move.to, move.label, move.note)} className="btn-brutal">SÍ, MOVER AHORA</button>
+                <button type="button" onClick={() => run(move.to, move.label, move.note)} className="btn-brutal">{move.to === 'published' ? 'SÍ, MARCAR PUBLICADA' : 'SÍ, MOVER AHORA'}</button>
                 <button type="button" onClick={() => { setArmado(null); setNotice(''); }} className="font-mono text-xs text-blanco-60 underline transition-colors hover:text-blanco">CANCELAR (ESC)</button>
               </div>
             </div>}
@@ -197,10 +215,7 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
         <p className="mono-label text-blanco-50">[DESPUÉS DE ESTO]</p>
         <p className="mt-2 text-xs leading-5 text-blanco-60">La pieza queda en <strong className="text-blanco">{nextStep.label}</strong> y el siguiente relevo es <strong className="text-blanco">{nextStep.who}</strong>. {nextStep.blurb}</p>
       </div>}
-    </> : <div className="border border-dashed border-blanco-20 p-4">
-      <p className="mono-label text-blanco-50">[SIN ACCIÓN DISPONIBLE]</p>
-      <p className="mt-2 text-xs leading-5 text-blanco-60">Esta pieza no tiene un movimiento pendiente en este estado. Puedes seguir el hilo y comentar; cuando el estado cambie, aparecerá aquí la acción.</p>
-    </div>}
+    </> : <SinAccion done={done} waiting={waiting} faseLabel={meta.label} readOnly={readOnly} />}
 
     {history.length > 0 && <details className="border-t border-blanco-20 pt-4" open>
       <summary className="cursor-pointer font-mono text-[10px] text-blanco-60">VER TRAZABILIDAD ({history.length})</summary>
@@ -307,5 +322,42 @@ function BorrarIdea({ ideaId, rol, estado, onNotice }: {
           </button>
         </div>
       </div>}
+  </div>;
+}
+
+/**
+ * Auditoría 2, F8: antes salía una caja entera con «SIN ACCIÓN DISPONIBLE» que
+ * no decía nada útil. Ahora dice quién tiene la pelota y deja avisarle en un
+ * toque: comparte (o copia) el enlace de la pieza con un texto listo. No envía
+ * nada por su cuenta; quien pulsa elige por dónde mandarlo.
+ */
+function SinAccion({ done, waiting, faseLabel, readOnly }: { done: boolean; waiting: string; faseLabel: string; readOnly: boolean }) {
+  async function avisarle() {
+    const url = window.location.href;
+    const texto = `Te toca en esta pieza (${faseLabel}): ${url}`;
+    try {
+      if (navigator.share) { await navigator.share({ title: 'RR Content Hub', text: texto, url }); return; }
+      await navigator.clipboard.writeText(texto);
+      avisar('Enlace copiado. Pégalo en el chat de quien le toca.', 'ok');
+    } catch {
+      // Cancelar el menú de compartir no es un error que haya que mostrar.
+    }
+  }
+
+  if (done) {
+    return <div data-testid="sin-accion" className="border border-dashed border-blanco-20 p-4">
+      <p className="text-sm leading-6 text-blanco-70">Pieza cerrada. No quedan pasos pendientes.</p>
+    </div>;
+  }
+
+  return <div data-testid="sin-accion" className="flex flex-wrap items-center justify-between gap-3 border border-dashed border-blanco-20 p-4">
+    <p className="min-w-[14rem] flex-1 text-sm leading-6 text-blanco-70">
+      {readOnly
+        ? 'Con tu perfil no puedes mover esta pieza. Puedes comentar en el hilo o avisar a quien le toca.'
+        : <>Cuando <strong className="text-blanco">{waiting}</strong> haga su parte, aquí aparece tu siguiente paso.</>}
+    </p>
+    <button type="button" onClick={() => void avisarle()} className="min-h-[44px] border border-blanco-40 px-4 font-mono text-[12px] text-blanco transition-colors hover:border-mostaza">
+      AVISARLE
+    </button>
   </div>;
 }

@@ -7,6 +7,7 @@ import { Icon } from './ui/icons';
 import { Chip } from './ui/chips';
 import { voteIdea, type VotoResultado } from '@/lib/workspace-client';
 import { emailElegido } from '@/lib/perfil-votante';
+import { PerfilEnLinea } from './perfil-en-linea';
 import { useVotosEnVivo } from '@/lib/use-votos-vivo';
 import { votosParaDecidir, VOTOS_NECESARIOS, type DecisionVoto } from '@/lib/flow';
 
@@ -90,6 +91,8 @@ export function VoteQuick({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fallo, setFallo] = useState('');
   const [guardado, setGuardado] = useState<DecisionVoto | null>(null);
+  // F6: el voto que espera a que se elija perfil. Al elegir, sale solo.
+  const [pendiente, setPendiente] = useState<DecisionVoto | null>(null);
 
   // `votosParaDecidir` devuelve un NÚMERO, no un objeto: cuántos sí (o no)
   // faltan para que la votación se decida. La cuenta la hace el dominio, no
@@ -99,6 +102,8 @@ export function VoteQuick({
   const votar = useCallback(
     async (decision: DecisionVoto) => {
       if (isSubmitting) return;
+      if (!emailElegido()) { setPendiente(decision); setFallo(''); return; }
+      setPendiente(null);
       setIsSubmitting(true);
       setFallo('');
       // MEDIDO 2026-10-03: este botón NO mandaba perfil, así que el servidor
@@ -162,6 +167,14 @@ export function VoteQuick({
           {guardado === 'no' ? 'GUARDADO' : 'EN CONTRA'}
         </button>
       </div>
+
+      {pendiente && (
+        <PerfilEnLinea
+          slug={slug}
+          onElegido={() => void votar(pendiente)}
+          onCancelar={() => setPendiente(null)}
+        />
+      )}
 
       {fallo && (
         <p className="mt-2 font-mono text-[9px] leading-4 text-fucsia">
