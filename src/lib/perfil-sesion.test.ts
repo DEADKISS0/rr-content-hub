@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { leerSesion } from './hub-session';
 import {
@@ -563,5 +565,53 @@ describe('el equipo de votación se lee sin sesión, los clientes no', () => {
       clientes: [{ email: 'cliente@boga.co', nombre: 'Cliente BOGA' }],
     });
     expect(falso.tablas).toContain('rr_hub_access');
+  });
+});
+
+/**
+ * Elegir perfil tiene que REPINTAR el servidor, no solo guardar una preferencia.
+ *
+ * MEDIDO en el preview: se elige «ANDRÉS SANTIAGO ROSAS RIOS», la cookie se crea
+ * (`/api/perfil-sesion` responde 200), y el desplegable de clientes sigue
+ * mostrando los que el layout renderizó ANTES de que existiera esa cookie
+ * (Candilejas, Pesquera, Wundeer) en vez de los del catálogo que esa sesión ya
+ * abre.
+ *
+ * La causa es de orden: `guardarPerfil` escribe `localStorage` y dispara la
+ * petición de la cookie sin esperarla, y un server component no se vuelve a
+ * resolver solo porque cambie `localStorage`. Faltaba `router.refresh()` DESPUÉS
+ * de que la cookie exista: refrescar antes devuelve la misma lista, y esperar la
+ * red con el menú abierto lo bloquea.
+ */
+describe('elegir un perfil refresca los clientes del servidor', () => {
+  const componente = readFileSync(
+    join(process.cwd(), 'src/components/selector-perfil.tsx'),
+    'utf8',
+  );
+
+  it('usa el router de next/navigation', () => {
+    expect(componente).toMatch(/import \{ useRouter \} from 'next\/navigation'/);
+    expect(componente).toMatch(/const router = useRouter\(\)/);
+  });
+
+  it('guarda el perfil, espera la cookie y entonces refresca', () => {
+    const inicio = componente.indexOf('function elegirPerfil');
+    expect(inicio, 'no existe el manejador que elige perfil').toBeGreaterThan(-1);
+    const fin = componente.indexOf('\n  }', inicio);
+    const cuerpo = componente.slice(inicio, fin > inicio ? fin : undefined);
+
+    // Guardar PRIMERO: `asegurarSesionDePerfil` lee el perfil recién guardado.
+    expect(cuerpo.indexOf('guardarPerfil(p)')).toBeGreaterThan(-1);
+    expect(cuerpo.indexOf('guardarPerfil(p)')).toBeLessThan(
+      cuerpo.indexOf('asegurarSesionDePerfil()'),
+    );
+    // La cookie primero, el refresco después: al revés, el layout vuelve a
+    // resolver con la sesión vieja y la lista no cambia.
+    expect(cuerpo.indexOf('asegurarSesionDePerfil()')).toBeGreaterThan(-1);
+    expect(cuerpo.indexOf('asegurarSesionDePerfil()')).toBeLessThan(
+      cuerpo.indexOf('router.refresh()'),
+    );
+    // Y el menú se cierra sin esperar la red.
+    expect(cuerpo).toMatch(/setAbierto\(false\)/);
   });
 });

@@ -23,8 +23,10 @@
  *   estuviera cerrado.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
 
 import {
+  asegurarSesionDePerfil,
   guardarPerfil, perfilElegido, suscribirPerfil, type PerfilVotante,
 } from '@/lib/perfil-votante';
 import { Icon } from '@/components/ui/icons';
@@ -78,7 +80,7 @@ function marcarAvisoPerfilVisto() {
 function fila(
   p: PerfilVotante,
   elegido: PerfilVotante | null,
-  cerrar: (v: boolean) => void,
+  elegir: (p: PerfilVotante) => void,
 ) {
   const activo = elegido?.email.toLowerCase() === p.email.toLowerCase();
   return (
@@ -87,7 +89,7 @@ function fila(
         type="button"
         role="option"
         aria-selected={activo}
-        onClick={() => { guardarPerfil(p); cerrar(false); }}
+        onClick={() => elegir(p)}
         className={`flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left font-mono text-[12px] transition-colors ${
           activo ? 'bg-orquidea-10 text-orquidea' : 'text-blanco-80 hover:bg-blanco-05'
         }`}
@@ -154,6 +156,7 @@ export function SelectorPerfil({
    * estado intermedio que renderizar de más.
    */
   const elegido = useSyncExternalStore(suscribirPerfil, perfilElegido, () => null);
+  const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
 
@@ -217,6 +220,23 @@ export function SelectorPerfil({
       window.localStorage.setItem(CLAVE_AVISO_PERFIL, '1');
     } catch { /* sin localStorage: se volvera a mostrar, que es aceptable */ }
     marcarAvisoPerfilVisto();
+  }
+
+  /**
+   * Elegir perfil: guardar, abrir la cookie y repintar el servidor.
+   *
+   * MEDIDO en el preview: sin este refresco, al elegir «ANDRÉS SANTIAGO ROSAS
+   * RIOS» la cookie se creaba pero el desplegable de clientes seguía con la
+   * lista que el layout renderizó antes de que existiera la sesión. El perfil
+   * vive en `localStorage` y un server component no se vuelve a resolver por
+   * eso: hay que pedirlo, y solo tiene sentido pedirlo cuando la cookie ya está.
+   *
+   * El menú se cierra sin esperar la red; el refresco llega cuando llega.
+   */
+  function elegirPerfil(p: PerfilVotante) {
+    guardarPerfil(p);
+    setAbierto(false);
+    void asegurarSesionDePerfil().then(() => router.refresh());
   }
 
   // Mientras se pide la lista, no se dice que no hay: se está diciendo lo que no
@@ -325,7 +345,7 @@ export function SelectorPerfil({
               «OLVIDAR ESTE PERFIL» fuera de la pantalla. */}
           <div className="min-h-0 flex-1 overflow-y-auto">
           <ul>
-            {equipo.map((p) => fila(p, elegido, setAbierto))}
+            {equipo.map((p) => fila(p, elegido, elegirPerfil))}
           </ul>
           {clientesTraidos.length > 0 && (
             <>
@@ -336,7 +356,7 @@ export function SelectorPerfil({
                 Del cliente
               </p>
               <ul>
-                {clientesTraidos.map((p) => fila(p, elegido, setAbierto))}
+                {clientesTraidos.map((p) => fila(p, elegido, elegirPerfil))}
               </ul>
             </>
           )}
