@@ -40,6 +40,21 @@ import { EntradaFlujo, type ClienteFlujo, type Etapa, type Modo } from '@/compon
  */
 const ETAPAS_FLUJO: Etapa[] = ['ideas', 'scripts', 'production', 'published'];
 
+/**
+ * Los nombres de cliente llegan en mayúsculas desde la base («PESQUERA ORO DEL
+ * MAR»). En la portada se escriben como nombre propio, con las siglas intactas.
+ */
+function nombrePropio(nombre: string): string {
+  if (/[a-záéíóúñ]/.test(nombre)) return nombre;
+  const menores = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e']);
+  return nombre.split(/\s+/).map((p, i) => {
+    if (p.length <= 2 && /^[A-Z]+$/.test(p) && p !== 'Y' && p !== 'E') return p;
+    if (/\d/.test(p)) return p;
+    const l = p.toLowerCase();
+    return i > 0 && menores.has(l) ? l : l.charAt(0).toUpperCase() + l.slice(1);
+  }).join(' ');
+}
+
 export default async function Home() {
   const catalogoPreview = catalogoActualDePreview();
   const enArchivo = catalogoPreview?.projects.filter((p) => !estaAbiertoEnPreview(p)) ?? [];
@@ -119,7 +134,7 @@ export default async function Home() {
     }
     return {
       slug: cliente.slug,
-      name: cliente.name,
+      name: nombrePropio(cliente.name),
       logo: logoDeCliente(cliente.slug),
       color: cliente.brand_primary_color,
       interno: internos.has(cliente.slug),
