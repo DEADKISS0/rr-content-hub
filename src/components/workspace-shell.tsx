@@ -44,14 +44,6 @@ const PRINCIPAL: readonly Destino[] = [
   { label: 'Herramientas', path: '/herramientas', help: 'RR Imagen, RR Motion e IA', icon: 'spark' },
 ];
 
-const INFERIOR: readonly { label: string; path: string; icon: IconName }[] = [
-  { label: 'HOY', path: '/hoy', icon: 'bolt' },
-  { label: 'TABLERO', path: '', icon: 'map' },
-  { label: 'PIEZAS', path: '/ideas', icon: 'pieces' },
-  { label: 'DECIDIR', path: '/aprobaciones', icon: 'decisions' },
-  { label: 'PUBLICAR', path: '/redes', icon: 'publish' },
-];
-
 const STORAGE_KEY = 'rr-hub-aside';
 const STORAGE_EVENT = 'rr-hub-aside-change';
 
@@ -62,7 +54,7 @@ const STORAGE_EVENT = 'rr-hub-aside-change';
  * expandida, y al hidratar toma lo guardado sin producir un render en cascada.
  */
 function subscribeAside(callback: () => void) {
-    window.addEventListener(STORAGE_EVENT, callback);
+  window.addEventListener(STORAGE_EVENT, callback);
   window.addEventListener('storage', callback);
   return () => {
     window.removeEventListener(STORAGE_EVENT, callback);
@@ -109,7 +101,6 @@ function useSesion(emailServidor?: string, nombreServidor?: string) {
     // vez quién entró, con `no-store` para que no se quede pegado el nombre de
     // la persona anterior.
     let vivo = true;
-    const cargar = () => {
     void fetch('/api/quien-soy', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((cuerpo) => {
@@ -120,13 +111,7 @@ function useSesion(emailServidor?: string, nombreServidor?: string) {
       .catch(() => {
         if (vivo) setCorreo(null);
       });
-    };
-    cargar();
-    window.addEventListener('rr-hub-sesion', cargar);
-    return () => {
-      vivo = false;
-      window.removeEventListener('rr-hub-sesion', cargar);
-    };
+    return () => { vivo = false; };
   }, []);
 
   async function cerrarSesion() {
@@ -154,33 +139,11 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
   const params = useParams<{ projectSlug: string }>();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  // En celular el bloque de acceso (registro, invitado, perfil, votación) se
-  // pliega detrás de un botón: apilado ocupaba 181 px de una barra fija.
-  const [accesoOpen, setAccesoOpen] = useState(false);
-  const profileMenuRef = useRef<HTMLDivElement>(null);
-  const profileFirstItemRef = useRef<HTMLAnchorElement>(null);
   const collapsed = useSyncExternalStore(subscribeAside, readAside, () => false);
   const slug = params.projectSlug;
   const sesion = useSesion(email, nombre);
   /** MEDIDO 2026-10-05: el logo del cliente en la barra. Ver `logo-cliente.ts`. */
   const logoCliente = logoDeCliente(slug);
-
-  useEffect(() => {
-    if (!profileOpen) return;
-    profileFirstItemRef.current?.focus();
-    const cerrar = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
-      if (event instanceof MouseEvent && profileMenuRef.current?.contains(event.target as Node)) return;
-      setProfileOpen(false);
-    };
-    document.addEventListener('mousedown', cerrar);
-    document.addEventListener('keydown', cerrar);
-    return () => {
-      document.removeEventListener('mousedown', cerrar);
-      document.removeEventListener('keydown', cerrar);
-    };
-  }, [profileOpen]);
 
   function toggleCollapsed() {
     try {
@@ -332,32 +295,27 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                   que entrar. El botón se guardó en el código, no se borra —
                   vuelve con `NEXT_PUBLIC_AUTH_ENABLED=true`. */}
               {AUTH_ENABLED && (sesion.correo ? (
-                <div ref={profileMenuRef} className="relative">
-                  <button
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded={profileOpen}
-                    onClick={() => setProfileOpen((open) => !open)}
-                    className="inline-flex items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-[10px] text-blanco-70 hover:border-blanco-40"
-                  >
+                <details className="relative">
+                  <summary className="inline-flex cursor-pointer list-none items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-[10px] text-blanco-70 hover:border-blanco-40">
                     <span className="inline-block h-4 w-4 border border-blanco-40 text-center leading-4 text-blanco-80">
                       {(sesion.nombre ?? sesion.correo).slice(0, 1).toUpperCase()}
                     </span>
+                    {/* El nombre, no el correo. MEDIDO 2026-10-01: el servidor ya
+                        lo mandaba y la pantalla no lo pintaba. El correo queda en
+                        el `title`, que es donde se consulta si hace falta. */}
                     <span title={sesion.correo} className="hidden max-w-32 truncate sm:inline">{sesion.nombre ?? sesion.correo}</span>
-                  </button>
-                  {profileOpen && (
-                    <div role="menu" className="absolute right-0 z-30 mt-1 w-64 border border-blanco-20 bg-negro p-3">
-                      <p className="font-mono text-[10px] leading-5 text-blanco-60">
-                        <span className="block text-blanco-80">{sesion.nombre ?? sesion.correo}</span>
-                        Rol en {project.name}: <span className="text-orquidea">{role.replace('_', ' ')}</span>
-                      </p>
-                      <div className="mt-3 flex flex-col gap-1">
-                        <Link ref={profileFirstItemRef} role="menuitem" href={`/${slug}/perfil`} onClick={() => setProfileOpen(false)} className="btn-ghost">VER PERFIL</Link>
-                        <button role="menuitem" onClick={sesion.cerrarSesion} className="btn-ghost">CERRAR SESIÓN</button>
-                      </div>
+                  </summary>
+                  <div className="absolute right-0 z-30 mt-1 w-64 border border-blanco-20 bg-negro p-3">
+                    <p className="font-mono text-[10px] leading-5 text-blanco-60">
+                      <span className="block text-blanco-80">{sesion.nombre ?? sesion.correo}</span>
+                      Rol en {project.name}: <span className="text-orquidea">{role.replace('_', ' ')}</span>
+                    </p>
+                    <div className="mt-3 flex flex-col gap-1">
+                      <Link href={`/${slug}/perfil`} className="btn-ghost">VER PERFIL</Link>
+                      <button onClick={sesion.cerrarSesion} className="btn-ghost">CERRAR SESIÓN</button>
                     </div>
-                  )}
-                </div>
+                  </div>
+                </details>
               ) : (
                 // SIN PUERTA (2026-10-02): este botón iba a `/login`, que ya no
                 // existe. Un enlace a una pantalla borrada es un 404 con un texto
