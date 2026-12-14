@@ -38,7 +38,7 @@ export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initia
   return (
     <section className="border border-blanco-20 bg-blanco-05 p-5 sm:p-7 anim-rise">
       <div className="flex items-center justify-between">
-        <p className="mono-label text-blanco-50">[GUIÓN EDITABLE]</p>
+        <p className="mono-label text-blanco-50">Guion</p>
         <button
           onClick={() => setEditing(!editing)}
           className="font-mono text-[10px] text-blanco-60 border border-blanco-20 px-2 py-1 hover:border-blanco-40 hover:text-blanco"

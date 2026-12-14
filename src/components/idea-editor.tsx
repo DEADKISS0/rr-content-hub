@@ -117,7 +117,7 @@ export function IdeaEditor({
   if (soloLectura) {
     return (
       <div className="border border-blanco-20 p-5">
-        <p className="mono-label text-blanco-50">[EDITAR PIEZA]</p>
+        <p className="mono-label text-blanco-50">Editar pieza</p>
         <p className="mt-3 text-sm leading-6 text-blanco-60">
           Tu rol es de lectura: puedes consultar la pieza pero no corregir sus datos.
         </p>
@@ -128,7 +128,7 @@ export function IdeaEditor({
   if (!abierto) {
     return (
       <div className="border border-blanco-20 p-5 anim-rise">
-        <p className="mono-label text-blanco-50">[EDITAR PIEZA]</p>
+        <p className="mono-label text-blanco-50">Editar pieza</p>
         <p className="mt-3 text-sm leading-6 text-blanco-60">
           {sinReferencia
             ? 'A esta pieza le falta la referencia visual. El brief da por hecho que el equipo la tiene.'
@@ -150,7 +150,7 @@ export function IdeaEditor({
     <section className="border border-blanco-30 bg-blanco-05 p-5 sm:p-7 anim-rise">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="mono-label text-blanco-50">[EDITAR PIEZA]</p>
+          <p className="mono-label text-blanco-50">Editar pieza</p>
           <h2 className="mt-2 font-display text-xl font-bold text-blanco sm:text-2xl">
             Corregir los datos.
           </h2>

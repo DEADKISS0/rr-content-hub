@@ -8,6 +8,7 @@ import { getIdeas, getClientesDeLaPersona } from '@/lib/data';
 import { statusMeta, type WorkflowStatus } from '@/lib/flow';
 import { BOARD_COLUMNS } from '@/lib/queues';
 import { Icon } from '@/components/ui/icons';
+import { logoDeCliente } from '@/lib/logo-cliente';
 import { resumenProyecto, seccionesProyecto } from '@/lib/resumen-proyecto';
 
 /**
@@ -163,8 +164,8 @@ export default async function Home() {
           <h2 className="font-display text-3xl font-bold text-blanco md:text-4xl">
             {abiertos.length === 1 ? 'Tu cliente' : 'Elige por dónde empezar'}
           </h2>
-          <p className="font-mono text-[10px] text-blanco-50">
-            {abiertos.length === 1 ? 'SOLO TIENES UNO ABIERTO' : `${abiertos.length} PARA ABRIR`}
+          <p className="rr-pill-suave">
+            {abiertos.length === 1 ? 'Uno abierto' : `${abiertos.length} clientes`}
           </p>
         </div>
 
@@ -194,8 +195,15 @@ export default async function Home() {
                 </span>
               )}
               <div className="flex items-center gap-4">
-                <span aria-hidden="true" className="h-9 w-9 shrink-0 border border-blanco-40"
-                  style={cliente.brand_primary_color ? { backgroundColor: cliente.brand_primary_color } : undefined} />
+                {logoDeCliente(cliente.slug) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={logoDeCliente(cliente.slug)!} alt="" className="rr-logo-cliente" loading="lazy" />
+                ) : (
+                  <span aria-hidden="true" className="rr-logo-cliente rr-logo-inicial"
+                    style={cliente.brand_primary_color ? { backgroundColor: cliente.brand_primary_color } : undefined}>
+                    {cliente.name.slice(0, 1)}
+                  </span>
+                )}
                 <div className="min-w-0">
                   {/* El rol crudo en pantalla era `CLIENT_VIEWER`, que es un nombre
                       de tabla y no una palabra. Para quien entra sin sesión, que es

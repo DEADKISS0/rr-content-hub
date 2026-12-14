@@ -7,6 +7,8 @@ import { IdeaActions } from '@/components/idea-actions';
 import { EnhancedIdeaCollaboration } from '@/components/collaboration-enhanced';
 import { AssignOwner } from '@/components/assign-owner';
 import { IdeaEditor } from '@/components/idea-editor';
+import { FichaProduccion } from '@/components/ficha-ia';
+import type { FichaIa } from '@/lib/data';
 import { IdeaVoting } from '@/components/idea-voting';
 import { PanelPresencia } from '@/components/presencia-equipo';
 import { SelectorPerfil } from '@/components/selector-perfil';
@@ -183,7 +185,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
         corresponde a la pregunta que trae a alguien aquí: "¿qué hago?".
       */}
       <div data-guia="accion" className="brutal-panel anim-rise mb-7">
-        <p className="eyebrow">[TU SIGUIENTE ACCIÓN]</p>
+        <p className="eyebrow">Tu siguiente paso</p>
         <h2 className="mt-3 font-display text-2xl font-bold text-blanco">Qué hacer ahora.</h2>
         <div className="mt-5"><IdeaActions projectSlug={projectSlug} ideaId={ideaId} currentStatus={idea.status} role={rol} /></div>
         {/* La votación va pegada a la acción porque en `voting` ES la acción:
@@ -270,7 +272,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
              portada sube aquí, pero con su etiqueta para que nadie la tome por
              la previsualización de la pieza. Es el hueco que se confundía antes. */
           <figure data-guia="brief" className="max-w-md border border-blanco-20 p-4">
-            <figcaption className="mono-label mb-3 text-mostaza">[SIN REFERENCIA] · FOTO DE APOYO</figcaption>
+            <figcaption className="mono-label mb-3 text-mostaza">Foto de apoyo</figcaption>
             <IdeaCoverFrame code={idea.code} title={idea.title} asset={idea.cover_asset} size="lg" format={format.icon} />
             <p className="mt-3 text-xs leading-5 text-blanco-60">
               Esta pieza todavía no tiene un video de referencia. La foto es de
@@ -280,7 +282,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
         ) : (
           /* Sin ninguna de las dos: se dice, en vez de dejar un espacio mudo. */
           <div data-guia="brief" className="border border-dashed border-blanco-20 px-5 py-6">
-            <p className="mono-label text-mostaza">[FALTA LA REFERENCIA]</p>
+            <p className="mono-label text-mostaza">Falta la referencia</p>
             <p className="mt-2 text-sm leading-6 text-blanco-60">
               Sin el video de referencia no se puede grabar ni editar. Es el dato
               que mas bloquea esta ficha.
@@ -291,6 +293,12 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
 
       {/* El editor va pegado a la referencia, no escondido en un menú. Si lo que
           falta es el link, el botón tiene que estar donde se ve que falta. */}
+      <FichaProduccion
+        modo={(idea as unknown as { production_mode?: string }).production_mode === 'ia' ? 'ia' : 'grabado'}
+        ficha={(idea as unknown as { ai_brief?: FichaIa }).ai_brief}
+        referencias={((r) => (Array.isArray(r) ? (r as string[]) : []))((idea as unknown as { reference_urls?: unknown }).reference_urls)}
+      />
+
       <div className="mb-8">
         <IdeaEditor
           ideaId={ideaId}
@@ -308,7 +316,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
       </div>
 
       {inProduction && <section className="mb-8 anim-rise">
-        <p className="eyebrow mb-3">[PIPELINE DE PRODUCCIÓN]</p>
+        <p className="eyebrow mb-3">Producción</p>
         <ProductionPipeline status={idea.status} />
       </section>}
 
@@ -374,7 +382,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
           {idea.cover_asset && (
             <figure className="border border-blanco-20 p-4 anim-rise">
               <figcaption className="mono-label mb-3 text-blanco-50">
-                [FOTO DE APOYO] · NO ES LA PIEZA
+                Foto de apoyo · no es la pieza
               </figcaption>
               <IdeaCoverFrame
                 code={idea.code}

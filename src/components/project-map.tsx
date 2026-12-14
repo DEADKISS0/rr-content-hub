@@ -19,7 +19,7 @@ import { StatusBadge } from './status-badge';
 import { ActorChip, Chip } from './ui/chips';
 import { EmptyState } from './ui/empty-state';
 import { Icon } from './ui/icons';
-import { BriefRail, briefState, SegMeter } from './ui/meter';
+import { briefState } from './ui/meter';
 import { formatOf } from './ui/cover';
 import { PublicationPreview } from './ui/preview';
 import { KIND_ICON, referenceSource } from '@/lib/reference';
@@ -260,7 +260,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     router.refresh();
     setAviso(`✓ ${STATUS_LABEL[toStatus]}.`);
   }, [activeRole, olvidar, router]);
-  const maxColumn = Math.max(1, ...BOARD_COLUMNS.map((column) => visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status)).length));
 
   const waitingClient = ideas.filter((idea) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
   // MEDIDO 2026-10-01: `waitingClient` son las que esperan al CLIENTE, que no es
@@ -286,9 +285,10 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
   // pero despues React deja de respetarlo (el <details> ya quedo "tocado" por el
   // usuario o por el navegador). Con estado propio el desplegable se puede
   // abrir solo de verdad y ademas el usuario lo puede cerrar a voluntad.
-  const [todasAbiertas, setTodasAbiertas] = useState<boolean | undefined>(
-    ideas.some((idea) => idea.status === 'voting') ? true : undefined
-  );
+  // 2026-12-14, Santiago: el tablero escondido detrás de una línea de texto
+  // hacía la pantalla «súper difícil de navegar». Ahora llega abierto siempre y
+  // se puede plegar a mano.
+  const [todasAbiertas, setTodasAbiertas] = useState<boolean | undefined>(true);
   const dirty = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all' || contentType !== 'all' || origen !== 'all';
 
   const counts = {
@@ -313,10 +313,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
           conteos viven en UN bloque, la barra de abajo. Antes aquí había un
           botón de cliente y un contador de info faltante que repetían lo que
           la barra y cada tarjeta ya dicen. */}
-      <div className="mb-4">
-        <p className="eyebrow">[MAPA DE OPERACIÓN]</p>
-        <h2 id="board-title" className="section-heading mt-2">Todo el flujo, en una vista.</h2>
-      </div>
+      <h2 id="board-title" className="sr-only">Tablero de piezas</h2>
 
       {/* El resultado de un movimiento, en una región viva: es el mensaje del
           servidor el que dice qué pasó (o por qué no), no un texto inventado. */}
@@ -365,22 +362,22 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
       <details
         open={dirty || todasAbiertas}
         onToggle={(e) => setTodasAbiertas((e.currentTarget as HTMLDetailsElement).open)}
-        className="group/todas border border-blanco-20"
+        className="group/todas rr-tablero"
         data-tablero-ideas="si"
       >
-        <summary className="inline-flex w-full cursor-pointer list-none items-center gap-2 px-4 py-3 font-mono text-sm text-blanco-60 transition-colors hover:bg-blanco-05 hover:text-blanco">
+        <summary className="rr-tablero-toggle">
           <Icon name="chevron" size={13} className="transition-transform group-open/todas:rotate-180" />
-          VER TODAS LAS {ideas.length} PIEZAS Y EL MAPA COMPLETO
+          Tablero · {ideas.length} piezas
           {enVotacion > 0 && (
-            <span className="ml-auto bg-mostaza px-2 py-0.5 font-mono text-[11px] font-bold text-negro">
-              ABRILO: {enVotacion} PARA VOTAR
+            <span className="rr-pill-mostaza ml-auto">
+              {enVotacion} para votar
             </span>
           )}
         </summary>
-        <div className="p-4 pt-0">
+        <div className="pt-1">
 
       {filters.view === 'map' ? (
-        <div key={`map-${filters.phase}`} className={`view-in grid gap-px border border-blanco-20 bg-blanco-10 ${filters.phase === 'all' ? 'lg:grid-cols-2 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
+        <div key={`map-${filters.phase}`} className={`view-in rr-kanban grid gap-3 ${filters.phase === 'all' ? 'lg:grid-cols-2 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
           {BOARD_COLUMNS.filter((column) => filters.phase === 'all' || column.key === filters.phase).map((column, index) => {
             const items = visible.filter((idea) => (column.statuses as readonly string[]).includes(idea.status));
             const originalIndex = BOARD_COLUMNS.findIndex((item) => item.key === column.key);
@@ -389,7 +386,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
               <section
                 key={column.key}
                 aria-label={column.label}
-                className={`flex min-h-[22rem] flex-col bg-negro p-4 ${
+                className={`rr-columna flex min-h-[22rem] flex-col p-3 ${
                   arrastrando && destinoDelDrop(activeRole, arrastrando.status, column.statuses)
                     ? 'outline outline-2 -outline-offset-2 outline-mostaza'
                     : ''
@@ -419,14 +416,9 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                   void mover(idea, destino);
                 }}
               >
-                <header className="mb-4 border-b border-blanco-10 pb-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-[10px] text-blanco-40">0{originalIndex + 1} / 04</span>
-                    <b key={items.length} className="anim-count font-display text-xl font-bold leading-none text-blanco">{items.length}</b>
-                  </div>
-                  <h3 className="mt-1 font-display text-lg font-bold text-blanco">{column.label}</h3>
-                  <p className="mt-1 text-[11px] leading-4 text-blanco-50">{column.plain}</p>
-                  <div className="mt-2"><SegMeter filled={items.length} total={maxColumn} tone="blanco" label="CARGA" /></div>
+                <header className="rr-columna-head mb-3" title={column.plain} data-col={originalIndex + 1}>
+                  <h3 className="font-display text-base font-bold text-blanco">{column.label}</h3>
+                  <b key={items.length} className="anim-count rr-contador">{items.length}</b>
                 </header>
 
                 <div className="space-y-3">
@@ -468,7 +460,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                       <article
                         key={idea.id}
                         style={{ ['--delay' as string]: `${cardIndex * 45}ms` }}
-                        className={`idea-card cascade sheen group relative block border border-l-[3px] bg-negro transition-all duration-200 hover:border-blanco-40 ${tono.borderLeft}`}
+                        className={`idea-card rr-card cascade group relative block border-l-[3px] ${tono.borderLeft}`}
                       >
                         {/* La portada real mandada sobre la referencia: si la idea
                             tiene un brief que es imagen, se ve; si no, el marco
@@ -511,11 +503,6 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                             {fecha && <Chip icon="calendar" tone={vencido ? 'mostaza' : 'neutro'} title={`Salida ${fecha}`}>SALIDA {fecha}</Chip>}
                             <Chip icon={format.icon} tone="neutro">{format.label}</Chip>
                             {idea.origen === 'asistente' && <IdeaOrigenTag origen={idea.origen} />}
-                            {idea.category && (
-                              <span className="font-mono text-[10px] uppercase tracking-wider text-blanco-40">
-                                {idea.category}
-                              </span>
-                            )}
                           </div>
                           {/* MOVER: el agarre para arrastrar y, para el dedo,
                               los botones con los MISMOS destinos válidos.
@@ -538,9 +525,9 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                                   setArrastrando({ id: idea.id, status: idea.status });
                                 }}
                                 onDragEnd={() => setArrastrando(null)}
-                                className="inline-flex min-h-[28px] cursor-grab select-none items-center gap-1 border border-blanco-20 bg-blanco-05 px-2 font-mono text-[10px] uppercase tracking-wider text-blanco-50 transition-colors hover:border-blanco-40 hover:text-blanco active:cursor-grabbing"
+                                className="rr-agarre hidden md:inline-flex"
                               >
-                                <span aria-hidden>⋮⋮</span> ARRASTRAR
+                                <span aria-hidden>⋮⋮</span>
                               </span>
                               {destinos.map(({ column, to }) => (
                                 <button
@@ -552,7 +539,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                                   // 44 px de alto: es la alternativa TÁCTIL del
                                   // arrastre, y por debajo de eso el dedo la roza
                                   // (la misma medida que se aplicó a las pestañas).
-                                  className="inline-flex min-h-[44px] items-center border border-blanco-20 px-3 font-mono text-[10px] uppercase tracking-wider text-blanco-60 transition-colors hover:border-blanco-40 hover:text-blanco disabled:opacity-50"
+                                  className="rr-mover md:hidden"
                                 >
                                   → {column.label}
                                 </button>
@@ -585,8 +572,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
                               {idea.title}
                             </Link>
                           </h4>
-                          <BriefRail states={briefState(idea)} />
-                          <div className="flex items-center gap-3 border-t border-blanco-10 pt-3">
+                          <div className="flex items-center gap-3 pt-1">
                             <ActorChip who={meta.who} />
                           </div>
 

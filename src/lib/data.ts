@@ -157,6 +157,35 @@ function mapIdea(row: RawIdea) {
     talent: (row.talent_brief as string) ?? '',
     edit: (row.edit_brief as string) ?? '',
     script_content: (row.script_content as string) ?? '',
+    /**
+     * 2026-12-14, Santiago: desde el inicio se separa lo que se GRABA de lo que
+     * se GENERA con IA. Las columnas llegan con la migración
+     * `20261214_hub_produccion_ia.sql`; mientras no se aplique, la fila no las
+     * trae y la pieza se lee como grabada, que es lo que es hoy todo el banco.
+     */
+    production_mode: (row.production_mode as string) === 'ia' ? ('ia' as const) : ('grabado' as const),
+    ai_brief: fichaIa(row.ai_brief),
+  };
+}
+
+/** Ficha de IA de una pieza: análisis de la referencia, guion y prompts. */
+export type FichaIa = {
+  analisis: string;
+  guion: string;
+  prompt_fondo: string;
+  prompt_personaje: string;
+  prompt_texto: string;
+};
+
+function fichaIa(valor: unknown): FichaIa {
+  const v = (valor && typeof valor === 'object' ? valor : {}) as Record<string, unknown>;
+  const t = (k: string) => (typeof v[k] === 'string' ? (v[k] as string) : '');
+  return {
+    analisis: t('analisis'),
+    guion: t('guion'),
+    prompt_fondo: t('prompt_fondo'),
+    prompt_personaje: t('prompt_personaje'),
+    prompt_texto: t('prompt_texto'),
   };
 }
 

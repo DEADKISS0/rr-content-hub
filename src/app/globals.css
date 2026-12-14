@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./rr-studio.css";
 @import "./rr-theme.css";
+@import "./rr-pulido.css";
 
 @theme {
   --color-fucsia: #be076d;

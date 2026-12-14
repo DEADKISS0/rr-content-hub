@@ -76,7 +76,7 @@ export function QueueSection({ title, eyebrow, description, guide, ideas, projec
       <section className="anim-rise mb-8 flex items-start gap-3 border border-blanco-20 bg-blanco-05 p-5">
         <span className="mt-[2px] text-blanco-50"><Icon name="eye" size={16} /></span>
         <div>
-          <p className="mono-label text-blanco-50">[QUÉ PASA AQUÍ]</p>
+          <p className="mono-label text-blanco-50">Qué pasa aquí</p>
           <p className="mt-2 text-sm leading-6 text-blanco-70">{guide}</p>
         </div>
       </section>
@@ -90,7 +90,7 @@ export function QueueSection({ title, eyebrow, description, guide, ideas, projec
       </section>}
 
       <div className="mb-5 flex items-end justify-between border-b border-blanco-10 pb-3">
-        <p className="eyebrow">[PIEZAS EN ESTA FASE]</p>
+        <p className="eyebrow">Piezas en esta fase</p>
         <span className="font-mono text-[10px] text-blanco-50">PRIMERO LO QUE MÁS LLEVA PARADO</span>
       </div>
 
@@ -138,7 +138,7 @@ export function QueueSection({ title, eyebrow, description, guide, ideas, projec
           </Link>;
         })}
       </div> : <section className="border border-dashed border-blanco-20 p-6">
-        <p className="eyebrow mb-4">[COLA VACÍA]</p>
+        <p className="eyebrow mb-4">Nada en cola</p>
         <EmptyState icon="decisions" title={empty} hint="Cuando una pieza llegue a esta fase aparecerá aquí, con su responsable y su brief." action={{ href: `/${projectSlug}/ideas`, label: 'IR AL BANCO DE IDEAS' }} />
       </section>}
     </div>

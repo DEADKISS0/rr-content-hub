@@ -195,7 +195,7 @@ export function ReferenceWithBrief({ url, refs, title, brief, coverUrl }: { url?
   const todas = (refs?.length ? refs : url ? [url] : []).filter(Boolean);
   if (!todas.length) {
     return <section className="border border-dashed border-blanco-20 p-8 text-center">
-      <p className="mono-label text-blanco-50">[REFERENCIA PENDIENTE]</p>
+      <p className="mono-label text-blanco-50">Falta la referencia</p>
       <p className="mt-3 text-sm leading-6 text-blanco-60">Esta idea no tiene un referente visual todavía. El owner debe agregarlo antes de enviarla al cliente.</p>
     </section>;
   }

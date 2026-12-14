@@ -45,7 +45,7 @@ export function StartHere({ ideas, projectSlug }: { ideas: Pieza[]; projectSlug:
   return (
     <section aria-labelledby="empezar-aqui" className="anim-rise mb-8 border border-blanco-20 bg-negro">
       <div className="border-b border-blanco-20 px-5 py-4">
-        <p className="mono-label text-blanco-40">[EMPIEZA POR AQUÍ]</p>
+        <p className="mono-label text-blanco-40">Empieza por aquí</p>
         <h2 id="empezar-aqui" className="mt-2 font-display text-2xl font-bold leading-tight text-blanco sm:text-3xl">
           {esperando.length === 0
             ? 'Hoy no hay nada parado.'

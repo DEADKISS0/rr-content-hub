@@ -10,6 +10,7 @@ import { RRBrand } from './rr-brand';
 import { SelectorTema } from './selector-tema';
 import { Icon, type IconName } from './ui/icons';
 import { SelectorPerfil } from '@/components/selector-perfil';
+import { EntrarEquipo } from '@/components/entrar-equipo';
 import { AUTH_ENABLED } from '@/lib/mode';
 import { HubFooter } from '@/components/hub-footer';
 import { SelectorCliente, type ClienteParaPintar } from '@/components/selector-cliente';
@@ -41,6 +42,7 @@ const PRINCIPAL: readonly Destino[] = [
   { label: 'Piezas', path: '/ideas', help: 'Ideas, guiones y entregas', icon: 'pieces' },
   { label: 'Estudio', path: '/material', help: 'Archivos y edición', icon: 'folder' },
   { label: 'Operación', path: '/operacion', help: 'Plan, producción y publicación', icon: 'map' },
+  { label: 'Herramientas', path: '/herramientas', help: 'Skills y herramientas de IA', icon: 'spark' },
 ];
 
 const STORAGE_KEY = 'rr-hub-aside';
@@ -342,6 +344,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                    se está. El enlace a la pantalla de votación se queda al lado,
                    porque esa lista de ideas para votar es útil en sí misma. */
                 <div className="flex items-start gap-2">
+                  <EntrarEquipo />
                   <SelectorPerfil slug={slug} pedirEquipo />
 
                 </div>
@@ -349,7 +352,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
 
               {puedeEscribir ? (
                 <Link href={`/${slug}/ideas/nueva`} className="btn-brutal inline-flex items-center gap-2">
-                  <Icon name="plus" size={14} /> NUEVA PIEZA
+                  <Icon name="plus" size={14} /> Nueva pieza
                 </Link>
               ) : (
                 /* MEDIDO 2026-10-03. Este <span> decía SOLO LECTURA y era
@@ -369,6 +372,12 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
             HTML invalido, y `getByRole('contentinfo')` del pie quedaba en un
             árbol raro. Aquí solo se entrega el contenido y el pie, sin `main`:
             cada página conserva el suyo. */}
+        {!puedeEscribir && !sesion.correo && (
+          <div className="rr-aviso-lectura">
+            <p><b>Estás viendo en modo lectura.</b> Entra con el código del cliente para subir ideas, guiones y crudo.</p>
+            <EntrarEquipo destacado />
+          </div>
+        )}
         {children}
         <HubFooter slug={slug} projectName={project.name} />
       </div>

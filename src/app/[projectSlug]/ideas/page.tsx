@@ -31,24 +31,18 @@ export default async function IdeasList({ params }: { params: Promise<{ projectS
 
   return (
     <main className="rr-ideas min-h-screen bg-negro">
-      <header className="px-4 pt-5 md:px-10">
-        <div className="rr-studio-route mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <div className="min-w-0 flex-1 basis-60">
-            <nav aria-label="Ruta del proyecto" className="text-sm text-blanco-70"><Link href={`/${projectSlug}`} className="underline decoration-blanco-40 underline-offset-4 hover:text-blanco">{project.name}</Link><span aria-hidden="true"> / </span><span aria-current="page">Piezas</span></nav>
-            <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-blanco md:text-6xl">Banco de ideas</h1>
-            <p className="mt-3 max-w-xl text-base leading-7 text-blanco-80">Elige una pieza para ver su brief, etapa y siguiente paso.</p>
+      <header className="rr-page-head px-4 pt-6 md:px-10">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <nav aria-label="Ruta del proyecto" className="text-xs text-blanco-60"><Link href={`/${projectSlug}`} className="hover:text-blanco">{project.name}</Link><span aria-hidden="true"> / </span><span aria-current="page">Piezas</span></nav>
+            <h1 className="rr-titulo mt-1">Piezas <span className="rr-titulo-cuenta">{ideas.length}</span></h1>
           </div>
-          <Link href={`/${projectSlug}/ideas/nueva`} className="rr-work-primary btn-brutal min-h-[44px]">+ Nueva idea</Link>
+          {veredicto.puedeEscribir && (
+            <Link href={`/${projectSlug}/ideas/nueva`} className="rr-btn-primario min-h-[44px]">+ Nueva pieza</Link>
+          )}
         </div>
       </header>
-      <div className="mx-auto max-w-7xl px-5 py-8 md:px-10">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <h2 className="font-display text-2xl font-semibold text-blanco">Piezas del proyecto</h2>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="font-mono text-xs text-blanco-70">{ideas.length} registros · orgánico + pauta</p>
-            <Link className="btn-ghost min-h-[44px]" href={`/${projectSlug}/material`}>Ir a Estudio <span aria-hidden="true">↗</span></Link>
-          </div>
-        </div>
+      <div className="mx-auto max-w-7xl px-4 py-6 md:px-10">
         <div className="rr-ideas-board"><IdeasBoard ideas={ideas} projectSlug={projectSlug} role={veredicto.rol} /></div>
       </div>
     </main>

@@ -28,8 +28,8 @@ describe('las ideas en votacion tienen que verse sin descubrir nada', () => {
     expect(mapa).toMatch(/ideas\.filter\(\(idea\) => idea\.status === 'voting'\)/);
   });
 
-  it('abre el desplegable solo cuando hay ideas en votacion', () => {
-    expect(mapa).toMatch(/useState<boolean \| undefined>\(\s*ideas\.some\(\(idea\) => idea\.status === 'voting'\) \? true : undefined\s*\)/);
+  it('el tablero llega abierto siempre (2026-12-14) y se puede plegar a mano', () => {
+    expect(mapa).toMatch(/useState<boolean \| undefined>\(true\)/);
   });
 
   it('el estado es real, no la prop suelta: con `open` a secas React deja de respetarlo', () => {
@@ -37,8 +37,8 @@ describe('las ideas en votacion tienen que verse sin descubrir nada', () => {
     expect(mapa).toMatch(/onToggle=/);
   });
 
-  it('el resumen dice cuantas hay para votar y que hay que abrirlo', () => {
-    expect(mapa).toMatch(/ABRILO: \{enVotacion\} PARA VOTAR/);
+  it('el resumen dice cuantas hay para votar', () => {
+    expect(mapa).toMatch(/\{enVotacion\} para votar/);
   });
 
   it('el boton de voto rapido sigue montado en las tarjetas', () => {

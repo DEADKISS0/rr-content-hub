@@ -149,7 +149,7 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
 
   return <div className="space-y-4" aria-live="polite">
     <div className={`border-l-4 ${tone.border} ${tone.bg} p-5 ${justChanged ? 'anim-highlight' : ''}`}>
-      <p className="mono-label text-blanco-50">[DÓNDE ESTÁ ESTA PIEZA]</p>
+      <p className="mono-label text-blanco-50">Dónde está esta pieza</p>
       <div className="mt-3 flex items-center gap-3">
         <span className={`text-2xl ${tone.text}`} aria-hidden>{meta.icon}</span>
         <h3 className={`font-display text-2xl font-bold ${tone.text}`}>{meta.label}</h3>
@@ -177,7 +177,7 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
               <span className="mt-1 block font-mono text-[10px] font-normal opacity-80">→ deja la pieza en {moveMeta.label} · le tocará a {moveMeta.who}</span>
             </button>
             {armadoEste && armadoMeta && <div className="anim-slide-down mt-2 border border-blanco-40 bg-blanco-10 p-4">
-              <p className="mono-label text-blanco-60">[CONFIRMA ANTES]</p>
+              <p className="mono-label text-blanco-60">Confirma antes</p>
               <p className="mt-2 text-sm leading-6 text-blanco-70">
                 Vas a mover <strong className="text-blanco">{meta.label}</strong> a <strong className="text-blanco">{armadoMeta.label}</strong>.
                 Esta acción escribe en el historial y no se puede deshacer: si te equivocaste, avisa en el hilo de abajo.
@@ -191,11 +191,11 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
         })}
       </div>
       {nextStep && <div className="border border-blanco-20 p-4">
-        <p className="mono-label text-blanco-50">[DESPUÉS DE ESTO]</p>
+        <p className="mono-label text-blanco-50">Después de esto</p>
         <p className="mt-2 text-xs leading-5 text-blanco-60">La pieza queda en <strong className="text-blanco">{nextStep.label}</strong> y el siguiente relevo es <strong className="text-blanco">{nextStep.who}</strong>. {nextStep.blurb}</p>
       </div>}
     </> : <div className="border border-dashed border-blanco-20 p-4">
-      <p className="mono-label text-blanco-50">[SIN ACCIÓN DISPONIBLE]</p>
+      <p className="mono-label text-blanco-50">Nada pendiente para ti</p>
       <p className="mt-2 text-xs leading-5 text-blanco-60">Esta pieza no tiene un movimiento pendiente en este estado. Puedes seguir el hilo y comentar; cuando el estado cambie, aparecerá aquí la acción.</p>
     </div>}
 
@@ -205,7 +205,7 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
         /**
          * Un evento con `from_status === to_status` NO es una transición: es un
          * cambio de metadata (asignar un responsable, por ejemplo). Mostrarlo
-         * como un movimiento de fase mentiría: se vería "[BORRADOR] → [BORRADOR]"
+         * como un movimiento de fase mentiría: se vería "Borrador → Borrador"
          * y alguien leería que la pieza retrocedió y volvió. Por eso se marca
          * aparte, y con orquídea: es información, no un cambio de turno.
          */
@@ -288,9 +288,9 @@ function BorrarIdea({ ideaId, rol, estado, onNotice }: {
         type="button"
         onClick={() => setArmado(true)}
         className="font-mono text-[10px] text-blanco-40 uppercase transition-colors hover:text-mostaza"
-      >[ BORRAR ESTA IDEA ]</button>
+      >Borrar esta pieza</button>
       : <div className="anim-slide-down border border-mostaza-60 bg-mostaza-05 p-4">
-        <p className="mono-label text-mostaza">[ESTO QUITA LA IDEA DEL TABLERO]</p>
+        <p className="mono-label text-mostaza">Esto quita la pieza del tablero</p>
         <p className="mt-2 text-xs leading-5 text-blanco-70">
           La idea desaparece del tablero. <strong className="text-blanco">No se borra de verdad</strong>:
           queda guardada con su historial, sus votos y sus comentarios, por si hay que recuperarla.
