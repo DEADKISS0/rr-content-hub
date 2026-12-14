@@ -31,11 +31,13 @@ function oracion(texto: string): string {
     primera = false;
     return nueva;
   });
-  return limpio;
+  // Después de un punto, la oración vuelve a empezar con mayúscula.
+  return limpio.replace(/([.!?]\s+)([a-záéíóúñü])/g, (_m, p: string, l: string) => p + l.toUpperCase());
 }
 
 /** Solo cambia textos que gritan: sin minúsculas y con al menos cuatro letras seguidas. */
 function grita(texto: string): boolean {
+  if (/^\s*NO\s*$/.test(texto)) return true;
   return MAYUS.test(texto) && !MINUS.test(texto) && /[A-ZÁÉÍÓÚÑÜ]{4,}/.test(texto);
 }
 
