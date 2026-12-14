@@ -52,6 +52,7 @@ type Props = {
   sharedDriveId: string | null;
   /** Lo que ya está en el registro de auditoría. */
   eventosIniciales: EventoMaterialFila[];
+  carpetasDePrueba: readonly { id: string; nombre: string }[];
 };
 
 /**
@@ -128,15 +129,16 @@ export function MaterialPanel({
   driveFolderId,
   sharedDriveId,
   eventosIniciales,
+  carpetasDePrueba,
 }: Props) {
   const [token, setToken] = useState<string | null>(null);
   const [cuenta, setCuenta] = useState<CuentaGoogle | null>(null);
   const [carpeta, setCarpeta] = useState<CarpetaEnUso | null>(null);
-  const [carpetasDemo, setCarpetasDemo] = useState<{ id: string; nombre: string }[]>([]);
-  const [verCarpetasDemo, setVerCarpetasDemo] = useState(false);
   const [archivos, setArchivos] = useState<ArchivoDrive[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [subiendo, setSubiendo] = useState<string | null>(null);
+  const [descargando, setDescargando] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [demo, setDemo] = useState(false);
@@ -180,7 +182,7 @@ export function MaterialPanel({
         setArchivos(Array.isArray(datos.archivos) ? datos.archivos : []);
         setDemo(Boolean(datos.demo));
         if (datos.demo) {
-          setAviso('Material de ejemplo: falta conectar Google. Las acciones siguen funcionando para probar el módulo.');
+          setAviso('Material de ejemplo: las acciones de prueba no escriben en tu Drive.');
         }
       } catch {
         setError('No se pudo hablar con el servidor.');
@@ -191,24 +193,11 @@ export function MaterialPanel({
     [cabecera],
   );
 
-  useEffect(() => {
-    if (credenciales === 'listo') return;
-    void fetch('/api/drive/carpetas')
-      .then((r) => r.json())
-      .then((datos) => {
-        if (Array.isArray(datos?.carpetas)) setCarpetasDemo(datos.carpetas);
-      })
-      .catch(() => undefined);
-  }, [credenciales]);
-
   /** Pedir el token de Google y abrir el Picker. */
   async function elegirCarpeta() {
     setError('');
     setAviso('');
-    if (credenciales !== 'listo') {
-      setVerCarpetasDemo((v) => !v);
-      return;
-    }
+    if (credenciales !== 'listo') return;
     try {
       const tokenNuevo = token ?? (await pedirTokenDrive(clientId));
       setToken(tokenNuevo);
@@ -226,7 +215,6 @@ export function MaterialPanel({
   /** Elige una de las carpetas de ejemplo (modo sin credenciales). */
   async function elegirCarpetaDemo(elegida: { id: string; nombre: string }) {
     setCarpeta({ ...elegida, demo: true });
-    setVerCarpetasDemo(false);
     await listar(elegida.id, '');
   }
 
@@ -243,6 +231,47 @@ export function MaterialPanel({
    * Drive bytes only after the editor proves it is the expected same-origin
    * child. The Hub tab stays open and keeps the Drive token in memory.
    */
+  async function leerArchivoDrive(archivo: ArchivoDrive) {
+    const respuesta = await fetch('/api/drive/bajar', {
+      method: 'POST',
+      headers: cabecera(),
+      body: JSON.stringify({ archivoId: archivo.id }),
+    });
+    const datos = await respuesta.json();
+    if (!respuesta.ok || typeof datos.bytes !== 'string' || !datos.bytes) {
+      throw new Error(datos?.error ?? 'Drive no entregó los bytes del archivo.');
+    }
+    return {
+      nombre: archivo.nombre,
+      mimeType: typeof datos.mimeType === 'string' && datos.mimeType ? datos.mimeType : archivo.mimeType,
+      bytes: base64AArrayBuffer(datos.bytes),
+    };
+  }
+
+  async function descargarArchivo(archivo: ArchivoDrive) {
+    if (descargando) return;
+    setDescargando(archivo.id);
+    setError('');
+    setAviso(`Preparando «${archivo.nombre}» para descargar…`);
+    try {
+      const f = await leerArchivoDrive(archivo);
+      const url = URL.createObjectURL(new Blob([f.bytes], { type: f.mimeType || 'application/octet-stream' }));
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = f.nombre;
+      document.body.append(enlace);
+      enlace.click();
+      enlace.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      setAviso(`Descarga de «${f.nombre}» iniciada en el navegador.`);
+    } catch (fallo) {
+      setAviso('');
+      setError(fallo instanceof Error ? fallo.message : 'No se pudo descargar el archivo.');
+    } finally {
+      setDescargando(null);
+    }
+  }
+
   function abrirEditor(archivo: ArchivoDrive) {
     setError('');
     const tipo = archivo.esVideo ? 'video' : 'foto';
@@ -254,22 +283,7 @@ export function MaterialPanel({
       return;
     }
 
-    const bytes = (async () => {
-      const respuesta = await fetch('/api/drive/bajar', {
-        method: 'POST',
-        headers: cabecera(),
-        body: JSON.stringify({ archivoId: archivo.id }),
-      });
-      const datos = await respuesta.json();
-      if (!respuesta.ok || typeof datos.bytes !== 'string' || !datos.bytes) {
-        throw new Error(datos?.error ?? 'Drive no entregó los bytes del archivo.');
-      }
-      return {
-        nombre: archivo.nombre,
-        mimeType: typeof datos.mimeType === 'string' && datos.mimeType ? datos.mimeType : archivo.mimeType,
-        bytes: base64AArrayBuffer(datos.bytes),
-      };
-    })();
+    const bytes = leerArchivoDrive(archivo);
 
     ventanasEditor.current.set(ventana, { ventana, editor, protocolo: null, nonce, archivo, carpetaId: carpeta?.id ?? '', bytes });
     void bytes.catch((fallo) => {
@@ -308,12 +322,14 @@ export function MaterialPanel({
 
   /** Sube un archivo del equipo a la carpeta elegida de Drive. */
   async function subirArchivo(archivo: File) {
+    if (subiendo) return;
     if (!carpeta) {
       setError('Primero elige una carpeta de Drive.');
       return;
     }
-    setCargando(true);
+    setSubiendo(archivo.name);
     setError('');
+    setAviso('');
     try {
       const respuesta = await fetch('/api/drive/subir', {
         method: 'POST',
@@ -356,7 +372,7 @@ export function MaterialPanel({
     } catch {
       setError('No se pudo subir el archivo.');
     } finally {
-      setCargando(false);
+      setSubiendo(null);
     }
   }
 
@@ -491,23 +507,22 @@ export function MaterialPanel({
 
   return (
     <div data-modulo="material" className="mx-auto grid max-w-6xl gap-8 px-5 py-8 md:px-10 md:py-12">
-      <header className="max-w-3xl">
-        <p className="eyebrow text-blanco-70">Material · Drive · edición · entrega</p>
+      <header className="rr-studio-route rr-material-hero">
+        <p className="eyebrow text-fucsia">{nombreCliente} · Estudio RR</p>
         <h1 className="mt-3 font-display text-4xl font-bold leading-none tracking-tight text-blanco md:text-6xl">
           Material
         </h1>
-        <p className="mt-5 max-w-2xl text-base leading-7 text-blanco-80 md:text-lg md:leading-8">
-          La carpeta de Drive que elijas, los editores profesionales completos del hub y
-          la entrega de la versión final con un enlace que vence. Sin credenciales, con la
-          cuenta personal de Google de cada persona.
+        <p className="mt-4 max-w-2xl text-base leading-7 text-blanco-80">
+          Abre una carpeta de Drive, elige un archivo y pásalo a RR Imagen o RR Motion. La versión editada vuelve a tu carpeta; el original se conserva.
         </p>
-        <p
-          role="note"
-          data-testid="material-aviso-todos"
-          className="mt-4 border-l-4 border-orquidea bg-blanco-05 px-4 py-4 text-sm leading-6 text-blanco-80"
-        >
-          {AVISO_TODOS_VEN_TODO}
-        </p>
+        <div className="rr-studio-jump">
+          <nav aria-label="Ir a una sección de Estudio">
+            <a href="#material-drive">Origen</a>
+            <a href="#material-archivos">Archivos</a>
+            <a href="#material-entrega">Entrega</a>
+          </nav>
+          <a href="https://flow.google.com/" target="_blank" rel="noopener noreferrer">Abrir Google Flow<span className="sr-only"> en otra pestaña</span></a>
+        </div>
       </header>
 
       {error && (
@@ -536,20 +551,15 @@ export function MaterialPanel({
               Carpeta de Drive
             </h2>
             <p className="mt-2 max-w-xl text-sm leading-6 text-blanco-70">
-              Google Picker con el alcance <span className="font-mono text-blanco">drive.file</span>:
-              el hub solo ve los archivos de la carpeta que elijas. Nunca borra archivos ni
-              cambia permisos.
+              El Hub solo ve los archivos de la carpeta que elijas. No borra archivos ni cambia permisos.
             </p>
           </div>
-          <button
-            type="button"
-            data-testid="material-elegir-carpeta"
-            onClick={elegirCarpeta}
-            className="btn-brutal inline-flex min-h-[44px] items-center justify-center gap-2"
-          >
-            <Icon name="folder" size={16} />
-            Elegir carpeta en Drive
-          </button>
+          {credenciales === 'listo' && (
+            <button type="button" data-testid="material-elegir-carpeta" onClick={elegirCarpeta}
+              className="rr-work-primary btn-brutal inline-flex min-h-[44px] items-center justify-center gap-2">
+              <Icon name="folder" size={16} /> Elegir carpeta en Drive
+            </button>
+          )}
         </div>
 
         {/* El vínculo del cliente, separado de la carpeta que se elija en esta
@@ -596,26 +606,22 @@ export function MaterialPanel({
           </p>
         )}
 
-        {verCarpetasDemo && carpetasDemo.length > 0 && (
-          <div data-testid="material-carpetas-demo" className="mt-4 border border-blanco-20 p-4">
-            <p className="font-display text-sm font-bold uppercase tracking-tight text-blanco">
-              Carpetas de ejemplo
-            </p>
-            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-              {carpetasDemo.map((c) => (
+        {credenciales === 'pendiente' && carpetasDePrueba.length > 0 && (
+          <details className="rr-fixture-picker mt-4">
+            <summary data-testid="material-elegir-carpeta">Usar archivos de prueba</summary>
+            <ul data-testid="material-carpetas-demo" className="mt-3 grid gap-2 sm:grid-cols-2">
+              {carpetasDePrueba.map((c) => (
                 <li key={c.id}>
-                  <button
-                    type="button"
-                    data-testid={`material-carpeta-demo-${c.id}`}
+                  <button type="button" data-testid={`material-carpeta-demo-${c.id}`}
+                    aria-pressed={carpeta?.id === c.id}
                     onClick={() => void elegirCarpetaDemo(c)}
-                    className="min-h-[44px] w-full border border-blanco-30 px-3 text-left text-sm text-blanco-80 hover:border-blanco"
-                  >
+                    className="min-h-[44px] w-full rounded-md border px-3 text-left text-sm">
                     {c.nombre}
                   </button>
                 </li>
               ))}
             </ul>
-          </div>
+          </details>
         )}
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -670,10 +676,11 @@ export function MaterialPanel({
           </button>
           <label className="btn-ghost inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2">
             <Icon name="upload" size={16} />
-            Subir a la carpeta
+            {subiendo ? "Subiendo archivo…" : "Subir a la carpeta"}
             <input
               type="file"
               data-testid="material-subir"
+              disabled={Boolean(subiendo)}
               className="sr-only"
               onChange={(evento) => {
                 const archivo = evento.target.files?.[0];
@@ -697,17 +704,20 @@ export function MaterialPanel({
         )}
       </section>
 
-      <section aria-labelledby="material-archivos" className="border border-blanco-20 p-5 md:p-6">
+      {subiendo && <p className="rr-progress" role="status">Guardando «{subiendo}» en Drive…</p>}
+      <section aria-labelledby="material-archivos" aria-busy={cargando} className="rr-material-surface border border-blanco-20 p-5 md:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 id="material-archivos" className="font-display text-2xl font-bold text-blanco">
             Archivos
           </h2>
-          <span className="font-mono text-[10px] text-blanco-60">
-            {archivos.length} ARCHIVOS {cargando ? '· BUSCANDO…' : ''}
+          <span role="status" className="text-sm text-blanco-70">
+            {cargando ? 'Buscando archivos…' : `${archivos.length} ${archivos.length === 1 ? 'archivo' : 'archivos'}`}
           </span>
         </div>
 
-        {archivos.length === 0 ? (
+        {cargando && archivos.length === 0 ? (
+          <div className="rr-skeleton mt-5" aria-hidden="true" />
+        ) : archivos.length === 0 ? (
           <p className="mt-5 text-sm leading-6 text-blanco-70">
             {carpeta
               ? 'No hay archivos que coincidan con la búsqueda.'
@@ -719,10 +729,10 @@ export function MaterialPanel({
               const clienteArchivo = clienteDeNombre(archivo.nombre, slugs);
               const ajeno = esDeOtroCliente({ cliente: clienteArchivo }, cliente);
               return (
-                <li key={archivo.id} className="flex flex-col gap-3 border border-blanco-20 bg-negro p-4">
+                <li key={archivo.id} className="rr-material-card flex min-w-0 flex-col gap-3 border border-blanco-20 bg-negro p-4">
                   <div className="flex items-start gap-2">
                     <Icon name={archivo.esVideo ? 'video' : 'image'} size={16} className="mt-1 shrink-0 text-mostaza" />
-                    <p className="min-w-0 break-words text-sm font-bold leading-5 text-blanco">{archivo.nombre}</p>
+                    <p className="min-w-0 [overflow-wrap:anywhere] text-sm font-bold leading-5 text-blanco">{archivo.nombre}</p>
                   </div>
                   <p className="font-mono text-[11px] text-blanco-60">
                     {tamanoLegible(archivo.tamano)} · {archivo.mimeType || 'sin tipo'}
@@ -752,9 +762,18 @@ export function MaterialPanel({
                         onClick={() => void abrirEditor(archivo)}
                         className="btn-ghost min-h-[44px] justify-center"
                       >
-                        Editar
+                        Editar foto
                       </button>
                     )}
+                    <button
+                      type="button"
+                      data-testid={`material-descargar-${archivo.id}`}
+                      onClick={() => void descargarArchivo(archivo)}
+                      disabled={descargando !== null}
+                      className="btn-ghost min-h-[44px] justify-center"
+                    >
+                      {descargando === archivo.id ? 'Descargando…' : 'Descargar'}
+                    </button>
                   </div>
                 </li>
               );

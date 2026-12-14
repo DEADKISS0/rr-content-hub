@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
 import { Icon } from '@/components/ui/icons';
 
 /**
@@ -111,6 +112,7 @@ export function reabrirAvisoDeInstalar() {
 }
 
 export function InstalarApp() {
+  const ruta = usePathname();
   const [invitacion, setInvitacion] = useState<Instalar | null>(null);
   const [instaladaAhora, setInstaladaAhora] = useState(false);
   const [actualizada, setActualizada] = useState(false);
@@ -138,10 +140,15 @@ export function InstalarApp() {
 
     // El service worker. Solo si el navegador lo soporta: en iOS, registrarlo es
     // un no-op y Safari 16+ ni lo expone en muchos casos.
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
         // Sin SW la app sigue funcionando, solo pierde el arranque sin conexion.
       });
+    } else if ('serviceWorker' in navigator && ['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+      void navigator.serviceWorker.getRegistration('/').then(registro => {
+        const script = registro?.active?.scriptURL ?? registro?.waiting?.scriptURL;
+        if (script === new URL('/sw.js', location.origin).href) return registro?.update();
+      }).catch(() => undefined);
     }
 
     return () => {
@@ -168,6 +175,7 @@ export function InstalarApp() {
     return () => { vivo = false; };
   }, []);
 
+  if (ruta !== '/ayuda') return null;
   if (yaInstalada && !actualizada) return null;
 
   if (actualizada) {
@@ -175,7 +183,7 @@ export function InstalarApp() {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="fixed bottom-16 right-4 z-40 border border-mostaza bg-negro px-4 py-2.5 font-mono text-[11px] tracking-wider text-mostaza sm:bottom-20 sm:right-6"
+        className="mx-5 my-4 inline-flex border border-mostaza bg-negro px-4 py-2.5 font-mono text-[11px] tracking-wider text-mostaza"
       >
         HAY VERSIÓN NUEVA · TOCA PARA ACTUALIZAR
       </button>
@@ -198,7 +206,7 @@ export function InstalarApp() {
       //
       // Se sube a `bottom-28` y se le angosta el ancho para que el botón de la
       // guía quede libre abajo a la izquierda.
-      <div className="fixed bottom-28 right-4 z-40 w-[min(80vw,22rem)] border border-blanco-20 bg-negro px-4 py-3 sm:bottom-32 sm:right-6">
+      <div className="mx-5 my-4 w-[min(80vw,22rem)] border border-blanco-20 bg-negro px-4 py-3">
         <p className="font-mono text-[10px] tracking-widest text-mostaza">// INSTALAR EN EL IPHONE</p>
         <p className="mt-1.5 text-xs leading-5 text-blanco-70">
           Toca <Icon name="link" size={12} className="inline align-[-2px]" /> <strong className="text-blanco">Compartir</strong> y luego{' '}
@@ -232,7 +240,7 @@ export function InstalarApp() {
       // boton ENTRAR vivia en y=533 y este en y=515, ambos de 46px de alto, uno
       // encima del otro. El texto «ENTRAR» quedaba tapado y la persona no podia
       // pulsar el centro del boton. Ahora va a una esquina y no tapa nada.
-      className="btn-brutal fixed bottom-4 right-4 z-40 sm:right-6"
+      className="btn-brutal mx-5 my-4 inline-flex"
     >
       <Icon name="upload" size={13} className="inline align-[-2px]" /> INSTALAR EL HUB
     </button>

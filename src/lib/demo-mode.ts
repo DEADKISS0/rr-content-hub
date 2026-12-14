@@ -11,7 +11,7 @@
  * `NEXT_PUBLIC_HUB_DEMO=true` is the only way to get the fixtures, and it is
  * for working on the UI without credentials.
  */
-export const DEMO_MODE = process.env.NEXT_PUBLIC_HUB_DEMO === 'true';
+export const DEMO_MODE = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_HUB_DEMO === 'true';
 
 export class SupabaseNotConfiguredError extends Error {
   constructor() {

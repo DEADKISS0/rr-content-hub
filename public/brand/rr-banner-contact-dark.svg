@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 440" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#070001"/><stop offset=".57" stop-color="#130512"/><stop offset="1" stop-color="#280d24"/></linearGradient>
+    <linearGradient id="shade"><stop offset=".34" stop-color="#070001"/><stop offset=".52" stop-color="#070001" stop-opacity=".9"/><stop offset=".69" stop-color="#070001" stop-opacity=".12"/><stop offset=".84" stop-color="#070001" stop-opacity="0"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#973d8f" stop-opacity=".48"/><stop offset="1" stop-color="#973d8f" stop-opacity="0"/></radialGradient>
+    <linearGradient id="plate" x2="0" y2="1"><stop stop-color="#be076d"/><stop offset="1" stop-color="#3a092d"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32V0h32" fill="none" stroke="#fffff3" stroke-width="1" opacity=".11"/></pattern>
+    <pattern id="holes" width="28" height="13" patternUnits="userSpaceOnUse"><rect x="5" y="4" width="15" height="5" rx="1" fill="#fffff3" opacity=".22"/></pattern>
+    <pattern id="scan" width="4" height="6" patternUnits="userSpaceOnUse"><path d="M0 5.5h4" stroke="#070001" opacity=".21"/></pattern>
+    <clipPath id="sheet"><rect x="0" y="0" width="480" height="268" rx="3"/></clipPath>
+  </defs>
+  <path fill="url(#base)" d="M0 0h1440v440H0z"/>
+  <ellipse cx="1169" cy="243" rx="520" ry="296" fill="url(#light)"/>
+  <path fill="url(#grid)" d="M736 0h704v440H736z"/>
+  <g fill="none" stroke="#fffff3" opacity=".2">
+    <circle cx="1158" cy="226" r="177"/><circle cx="1158" cy="226" r="204" stroke-dasharray="1 9"/>
+    <path d="M1158 6v434M933 226h450"/>
+  </g>
+  <g transform="translate(966 44) rotate(13 220 128)" fill="none">
+    <rect width="460" height="278" rx="3" fill="#070001" stroke="#973d8f" stroke-width="2"/>
+    <path d="M17 21h426v235H17z" stroke="#973d8f" opacity=".62"/>
+    <path d="M159 21v235m142-235v235" stroke="#973d8f" opacity=".62"/>
+  </g>
+  <g transform="translate(861 110) rotate(-13 240 134)" clip-path="url(#sheet)">
+    <rect width="480" height="268" fill="#070001"/>
+    <rect x="1" y="1" width="478" height="266" rx="3" fill="none" stroke="#fffff3" opacity=".6" stroke-width="2"/>
+    <path d="M16 29h111v210H16zm124 0h200v210H140zm213 0h111v210H353z" fill="url(#plate)"/>
+    <path d="M16 166l66-77 45 56v94H16zm124 42 101-141 99 148v24H140zm213-59 82-81 29 35v136H353z" fill="#070001" opacity=".72"/>
+    <circle cx="241" cy="126" r="66" fill="none" stroke="#fffff3" stroke-width="2" opacity=".6"/>
+    <circle cx="241" cy="126" r="47" fill="none" stroke="#fffff3" opacity=".34"/>
+    <path d="M130 138h223M241 31v206" stroke="#fffff3" opacity=".35"/>
+    <path d="M140 67V29h38m124 0h38v38m0 134v38h-38m-124 0h-38v-38" fill="none" stroke="#ded116" stroke-width="2"/>
+    <path d="M219 126h44m-22-22v44" stroke="#ded116" stroke-width="2"/>
+    <path fill="url(#scan)" d="M16 29h448v210H16z"/>
+    <path fill="url(#holes)" d="M16 4h448v20H16zm0 241h448v20H16z"/>
+  </g>
+  <g fill="none" stroke="#ded116" stroke-width="2">
+    <path d="M1346 31h55v39m0 296v42h-55M792 31h-42v39m0 296v42h42" opacity=".7"/>
+    <path d="M1320 383h19m-9.5-9.5v19m-509-330h15m-7.5-7.5v15"/>
+  </g>
+  <path fill="url(#shade)" d="M0 0h1440v440H0z"/>
+</svg>

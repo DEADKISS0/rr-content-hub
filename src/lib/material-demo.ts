@@ -18,7 +18,13 @@ import type { ArchivoDrive } from '@/lib/drive';
  * guion bajo) para que el código que los valida se ejercite de verdad.
  */
 
+const PROYECTOS_PRUEBA = [
+  { slug: 'c2ls', nombre: 'C2LS' },
+  { slug: 'mas-marcas', nombre: 'Más Marcas' },
+  { slug: 'rr-interno', nombre: 'RR Aliados' },
+];
 export const CARPETAS_DEMO: readonly { id: string; nombre: string }[] = [
+  ...PROYECTOS_PRUEBA.map((p) => ({ id: `demo-carpeta-${p.slug}`, nombre: `${p.nombre} · Material de prueba` })),
   { id: 'demo-carpeta-wundeer', nombre: 'Wundeer · Material 2026' },
   { id: 'demo-carpeta-candilejas', nombre: 'Candilejas · Material 2026' },
   { id: 'demo-carpeta-pesquera-oro-del-mar', nombre: 'Pesquera Oro del Mar · Material 2026' },
@@ -26,6 +32,11 @@ export const CARPETAS_DEMO: readonly { id: string; nombre: string }[] = [
 ];
 
 export const ARCHIVOS_DEMO: readonly ArchivoDrive[] = [
+  ...PROYECTOS_PRUEBA.map(({ slug }): ArchivoDrive => ({
+    id: `demo-archivo-${slug}-01`, carpetaId: `demo-carpeta-${slug}`,
+    nombre: `${slug}_imagen-de-prueba.png`, mimeType: 'image/png',
+    esImagen: true, esVideo: false, tamano: 827430, modificado: null, miniatura: null,
+  })),
   {
     id: 'demo-archivo-wundeer-01',
     nombre: 'wundeer_reel-lanzamiento_2026-11-09.jpg',

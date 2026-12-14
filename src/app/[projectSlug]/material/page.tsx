@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { MaterialPanel } from '@/components/material-panel';
 import { driveDelProyecto, getProject, getProjects } from '@/lib/data';
 import { leerEventosMaterial } from '@/lib/material-server';
+import { CARPETAS_DEMO } from '@/lib/material-demo';
 import { credencialesDriveListas } from '@/lib/drive';
 
 export const dynamic = 'force-dynamic';
@@ -74,6 +75,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ proje
         driveFolderId={drive.drive_folder_id}
         sharedDriveId={drive.drive_shared_drive_id}
         eventosIniciales={eventos}
+        carpetasDePrueba={credenciales === 'pendiente' ? CARPETAS_DEMO.filter((c) => c.id === `demo-carpeta-${projectSlug}` || c.id === 'demo-carpeta-compartido') : []}
       />
     </main>
   );

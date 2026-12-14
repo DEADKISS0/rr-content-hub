@@ -1,11 +1,13 @@
 'use client';
 
-import Image from 'next/image';
 import { salir } from '@/lib/hub-client';
+import { DEMO_MODE } from '@/lib/demo-mode';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { GuidedTour } from './guided-tour';
+import { AyudaContextual } from './ayuda-contextual';
+import { RRBrand } from './rr-brand';
+import { SelectorTema } from './selector-tema';
 import { Icon, type IconName } from './ui/icons';
 import { SelectorPerfil } from '@/components/selector-perfil';
 import { AUTH_ENABLED } from '@/lib/mode';
@@ -34,39 +36,11 @@ import { logoDeCliente } from '@/lib/logo-cliente';
  * El rol no se dibuja a propósito: cualquiera con el link ve el tablero
  * completo, así que la navegación no finge permisos.
  */
-const PRINCIPAL: readonly { label: string; path: string; help: string; icon: IconName }[] = [
-  { label: 'EL TABLERO', path: '', help: 'Todo el trabajo, de un vistazo', icon: 'map' },
-  { label: 'LAS PIEZAS', path: '/ideas', help: 'La lista completa', icon: 'pieces' },
-  { label: 'ESPERA RESPUESTA', path: '/aprobaciones', help: 'Lo que hay que decidir', icon: 'decisions' },
-  { label: 'EL PLAN', path: '/roadmap', help: 'Cuánto falta para el final', icon: 'roadmap' },
-  // El mapa estratégico del cliente (2026-11-17). No es una fase del trabajo:
-  // es la vista que dice en qué tramo está el banco de ESTE cliente, cómo se
-  // reparte y qué le falta. Va con las principales porque es lo primero que se
-  // mira al planear, y porque esconderlo en «ver más» lo dejaba sin camino.
-  { label: 'ESTRATEGIA', path: '/estrategia', help: 'El proceso del cliente, en un mapa', icon: 'chart' },
-];
-
-const SECUNDARIO: readonly { label: string; path: string; help: string; icon: IconName }[] = [
-  { label: 'EN MARCHA', path: '/produccion', help: 'Rodaje y edición', icon: 'camera' },
-  { label: 'LO PUBLICADO', path: '/publicaciones', help: 'Lo que ya salió y la pauta', icon: 'publish' },
-];
-
-/**
- * El apartado de edición, aparte de las cuatro secciones.
- *
- * Pedido literal de Santiago: «necesito que regreses el apartado de poder
- * editar fotos y videos al content hub, el rr image y rr motion». No es una
- * fase del trabajo como «las piezas» o «el plan»: son dos herramientas que se
- * abren sobre una pieza concreta, y por eso van en su propio grupo y no dentro
- * de «ver más», que es donde se esconden las de uso interno.
- *
- * El `path` es relativo al cliente a propósito: el prefijo lo pone `enlace()`,
- * igual que en las demás entradas. Escrito a mano, el enlace funcionaría solo
- * en el cliente con el que se probó y daría 404 en los otros.
- */
-const EDICION: readonly { label: string; path: string; help: string; icon: IconName }[] = [
-  { label: 'EDITAR FOTO', path: '/editar/foto', help: 'Retocar, sin salir del hub', icon: 'image' },
-  { label: 'EDITAR VIDEO', path: '/editar/video', help: 'Montar y exportar', icon: 'video' },
+type Destino = { label: string; path: string; help: string; icon: IconName };
+const PRINCIPAL: readonly Destino[] = [
+  { label: 'Piezas', path: '/ideas', help: 'Ideas, guiones y entregas', icon: 'pieces' },
+  { label: 'Estudio', path: '/material', help: 'Archivos y edición', icon: 'folder' },
+  { label: 'Operación', path: '/operacion', help: 'Plan, producción y publicación', icon: 'map' },
 ];
 
 const STORAGE_KEY = 'rr-hub-aside';
@@ -181,7 +155,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
 
   function enlace(item: { label: string; path: string; help: string; icon: IconName }) {
     const href = `/${slug}${item.path}`;
-    const active = item.path ? pathname.startsWith(href) : pathname === `/${slug}`;
+    const active = pathname === href || (Boolean(item.path) && pathname.startsWith(href + '/') && !(item.path === '/ideas' && pathname === `/${slug}/ideas/en-votacion`));
     return (
       <Link
         key={item.label}
@@ -193,32 +167,44 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         rel={item.path.startsWith('/editar/') ? 'noopener noreferrer' : undefined}
         onClick={() => setMenuOpen(false)}
         aria-current={active ? 'page' : undefined}
-        className={`group flex items-center gap-3 border-l-2 py-3 transition-colors ${collapsed ? 'md:justify-center md:px-0' : 'items-start px-3'} ${active ? 'border-blanco bg-blanco-10 text-blanco' : 'border-transparent text-blanco-60 hover:border-blanco-40 hover:bg-blanco-05 hover:text-blanco'}`}
+        className={`rr-workspace-link group flex items-center gap-3 border-l-2 py-3 transition-colors ${collapsed ? 'md:justify-center md:px-0' : 'items-start px-3'} ${active ? 'border-blanco bg-blanco-10 text-blanco' : 'border-transparent text-blanco-60 hover:border-blanco-40 hover:bg-blanco-05 hover:text-blanco'}`}
       >
         <span className={`shrink-0 ${collapsed ? '' : 'mt-[3px]'} ${active ? 'text-blanco' : 'text-blanco-40 group-hover:text-blanco'}`}>
           <Icon name={item.icon} size={18} />
         </span>
         <span className={`collapse-label min-w-0 ${collapsed ? 'md:hidden' : ''}`}>
           <strong className="block font-mono text-sm tracking-[0.05em]">{item.label}</strong>
-          <small className="mt-1 block text-xs leading-4 text-blanco-50">{item.help}</small>
+
         </span>
       </Link>
     );
   }
 
+  function cerrarMenu() {
+    setMenuOpen(false);
+    document.getElementById('rr-menu-trigger')?.focus();
+  }
+
+  function abrirMenu() {
+    setMenuOpen(true);
+    window.requestAnimationFrame(() => document.getElementById('rr-menu-close')?.focus());
+  }
+
   return (
-    <div className="min-h-screen bg-negro md:flex">
+    <div className="rr-workspace min-h-screen bg-negro md:flex" onKeyDown={(e) => { if (menuOpen && e.key === 'Escape') { cerrarMenu(); } }}>
       {menuOpen && (
-        <button aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} className="mobile-nav-backdrop fixed inset-0 z-30 bg-negro/80 md:hidden" />
+        <button type="button" aria-label="Cerrar menú" tabIndex={-1} onClick={cerrarMenu} className="mobile-nav-backdrop fixed inset-0 z-30 bg-negro/80 md:hidden" />
       )}
 
       <aside
+        id="rr-workspace-nav"
+        data-mobile-open={menuOpen}
         className={`shell-aside fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto border-r border-blanco-20 bg-negro transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'md:w-[4.5rem] p-3' : 'w-72 p-6'}`}
       >
         <div className={`mb-6 flex items-center gap-3 ${collapsed ? 'md:flex-col md:gap-2' : 'justify-between'}`}>
           <Link href={`/${slug}`} title={project.name} className="flex items-center gap-3">
-            <Image src="/brand/rr-symbol-fucsia-on-negro.png" alt="RR Aliados" width={52} height={40} className="h-10 w-auto object-contain" />
-            <span className={`collapse-label font-display text-xl font-bold text-blanco ${collapsed ? 'md:hidden' : ''}`}>RR / {project.name.toUpperCase()}</span>
+            <RRBrand size="small" />
+            <span className={`collapse-label font-display text-xl font-bold text-blanco ${collapsed ? 'md:hidden' : ''}`}>{project.name}</span>
           </Link>
           <button
             type="button"
@@ -232,6 +218,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
               <Icon name="chevron" size={14} />
             </span>
           </button>
+          <button id="rr-menu-close" type="button" onClick={cerrarMenu} className="rr-menu-trigger md:hidden" aria-label="Cerrar menú lateral">Cerrar</button>
         </div>
 
         {/* Selector de cliente, justo debajo de la marca. Va en la barra y no en
@@ -255,41 +242,23 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
 
         <nav className="mt-2 space-y-1" aria-label="Menú principal">
           {PRINCIPAL.map(enlace)}
-
-          {/* Editar fotos y videos, siempre a la vista: es lo que se viene a
-              hacer cuando la pieza ya está rodada. */}
-          {EDICION.map(enlace)}
-
-          {/* Rodaje y publicación son de uso interno: quedan a un toque, sin
-              ocupar los cuatro lugares principales. */}
-          {!collapsed && (
-            <details className="group/mas pt-2">
-              <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 px-3 font-mono text-xs text-blanco-50 transition-colors hover:text-blanco">
-                <Icon name="chevron" size={11} className="transition-transform group-open/mas:rotate-180" />
-                VER MÁS
-              </summary>
-              <div className="mt-1">{SECUNDARIO.map(enlace)}</div>
-            </details>
-          )}
         </nav>
 
-        <div className="mt-auto space-y-3 border-t border-blanco-10 pt-5">
-          {/* Crear vive en UN solo lugar: el botón del banner, siempre visible.
-              Tenerlo también aquí y en la cabecera del tablero daba tres botones
-              idénticos en la misma pantalla. */}
-          <p className={`collapse-label font-mono text-[11px] leading-5 text-blanco-50 ${collapsed ? 'md:hidden' : ''}`}>
-            RR CONTENT HUB · {project.name.toUpperCase()}<br />Datos vivos de Supabase
-          </p>
+        <div className="mt-auto space-y-3 border-t border-blanco-10 pt-3">
+          <AyudaContextual slug={slug} />
         </div>
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 border-b border-blanco-20 bg-negro/95 backdrop-blur">
+        <header className="rr-workspace-header sticky top-0 z-20 border-b border-blanco-20 bg-negro/95 backdrop-blur">
           <div className="flex items-center justify-between gap-3 px-5 py-3 md:px-10">
-            <button onClick={() => setMenuOpen(true)} className="inline-flex items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-xs text-blanco-70 md:hidden">
-              <Icon name="list" size={14} /> MENÚ
-            </button>
-            <div className="hidden items-center gap-4 md:flex">
+            <div className="flex min-w-0 items-center gap-2 md:hidden">
+              <button id="rr-menu-trigger" type="button" aria-controls="rr-workspace-nav" aria-expanded={menuOpen} onClick={menuOpen ? cerrarMenu : abrirMenu} className="rr-menu-trigger shrink-0">
+                <Icon name="list" size={16} /> Menú
+              </button>
+              <span className="truncate text-sm font-semibold">{project.name}</span>
+            </div>
+            <div className="hidden min-w-0 items-center gap-4 md:flex">
               {/* MEDIDO 2026-10-05 (feedback de Santiago: «aquí quiero el logo
                   de wundeer»). Antes era el nombre en monoespaciada: «WUNDEER ·
                   TODO EL CONTENIDO EN UN LUGAR». Un nombre en una barra es lo que
@@ -313,23 +282,13 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                   />
                 </Link>
               ) : (
-                <Link href={`/${slug}`} className="font-mono text-xs text-blanco-60 transition-colors hover:text-blanco">
-                  {project.name.toUpperCase()} · TODO EL CONTENIDO EN UN LUGAR
+                <Link href={`/${slug}`} className="truncate text-sm font-semibold text-blanco-80 transition-colors hover:text-blanco">
+                  {project.name} · Content Hub
                 </Link>
               )}
-              {/* MEDIDO 2026-10-03: la votación interna solo se llegaba a través
-                  de la ficha de cada idea. Con 18 piezas en `voting`, eso es
-                  recorrer el tablero buscando cuál abrir. Este enlace va en la
-                  barra, no dentro de un menú, porque la reunión empieza buscando
-                  "qué hay que decidir hoy". */}
-              <Link
-                href={`/${slug}/ideas/en-votacion`}
-                className="border border-mostaza-40 px-2 py-1 font-mono text-[10px] text-mostaza transition-colors hover:border-mostaza"
-              >
-                VOTACIÓN INTERNA
-              </Link>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+              <SelectorTema compacto />
               {/* El hub está en modo abierto mientras el login de Google se
                   resuelve: el acceso no se pide, así que aquí ya no hay nada
                   que entrar. El botón se guardó en el código, no se borra —
@@ -384,12 +343,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                    porque esa lista de ideas para votar es útil en sí misma. */
                 <div className="flex items-start gap-2">
                   <SelectorPerfil slug={slug} pedirEquipo />
-                  <Link
-                    href={`/${slug}/ideas/en-votacion`}
-                    className="inline-flex items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-[10px] text-blanco-70 hover:border-blanco-50"
-                  >
-                    VOTACIÓN INTERNA
-                  </Link>
+
                 </div>
               ))}
 
@@ -419,7 +373,6 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         <HubFooter slug={slug} projectName={project.name} />
       </div>
 
-      <GuidedTour />
     </div>
   );
 }

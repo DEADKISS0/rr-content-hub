@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Icon } from './ui/icons';
-import { reabrirAvisoDeInstalar } from './instalar-app';
 
 /**
  * Modo guía.
@@ -294,58 +293,8 @@ export function GuidedTour() {
 
   return (
     <>
-      {/* Siempre disponible: la guía no se esconde después de la primera vez.
-
-          En móvil el botón baja a la esquina y NO tapa el texto. Ser `fixed`
-          encima del contenido se midió en 20 posiciones de scroll: con el texto
-          completo tapaba entre 9 y 14 elementos en todas, y aun reducido al
-          ícono seguía pisando el brief (`// INTENCIÓN` y su párrafo) porque
-          ese bloque ocupa todo el ancho de la columna.
-
-          Un botón flotante encima de texto de ancho completo no tiene arreglo
-          por tamaño. Así que en móvil se le deja su propia franja: es un botón
-          de ancho completo pegado abajo, fuera del flujo del texto, y la
-          página reserva ese alto con `padding-bottom`. Se sigue viendo, se
-          sigue tocando, y no pisa el brief.
-
-          En escritorio sigue siendo el botón flotante de la esquina: ahí hay
-          sitio de sobra y nunca estorba. */}
-      {/* MEDIDO 2026-10-02 (auditoria del frontend): este boton y el
-          `INSTALAR EL HUB` comparten `sm:bottom-4 sm:right-4` con el mismo
-          `z-40`. Sin z distinto gana el ultimo en el DOM, y `InstalarApp` se
-          monta DESPUES de los hijos en `layout.tsx`: el instalador tapaba la
-          guia. Aqui la guia sube a `sm:bottom-20` y quedan apilados sin
-          solaparse. */}
-      <button
-        type="button"
-        onClick={() => setPaso(0)}
-        /* MEDIDO 2026-10-03: esto era `bottom-0 left-0 right-0 w-full h-12`, una
-           barra que cruzaba la pantalla entera en el móvil y tapaba el borde
-           inferior de la lista. En un teléfono un botón de ayuda va en su
-           esquina, como en escritorio, y ocupa lo que ocupa. */
-        className="fixed bottom-20 left-3 z-40 inline-flex min-h-[44px] items-center justify-center gap-2 border border-blanco-20 bg-negro px-3 font-mono text-xs text-blanco-70 transition-colors hover:bg-blanco-10 hover:text-blanco sm:left-auto sm:right-4 sm:px-3 sm:py-2"
-        aria-label="Abrir la guía: te explica cada botón"
-        title="¿Cómo se usa?"
-      >
-        <Icon name="eye" size={16} />
-        <span>¿CÓMO SE USA?</span>
-      </button>
-
-      {/*
-        MEDIDO 2026-10-05 (informe del tester): el aviso de instalar se guardaba
-        en `sessionStorage` y voltaba en cada recarga, y la guia se leia como «un
-        cuadro que bloquea la pagina». Con el aviso ahora respetado para siempre,
-        hacia falta una vuelta atras sin obligar a nadie a limpiar el navegador.
-        Este boton es esa vuelta atras, y vive junto al de la guia para no
-        inventar una pantalla nueva.
-      */}
-      <button
-        type="button"
-        onClick={reabrirAvisoDeInstalar}
-        className="fixed bottom-14 right-3 z-40 hidden h-9 items-center border border-blanco-20 bg-negro px-2.5 font-mono text-[10px] text-blanco-60 transition-colors hover:border-blanco-40 hover:text-blanco sm:flex"
-        aria-label="Volver a mostrar el aviso de instalar en el iPhone"
-      >
-        <Icon name="upload" size={12} /> AVISO INSTALAR
+      <button type="button" onClick={() => setPaso(0)} className="rr-inline-tour">
+        Guía de esta pantalla
       </button>
 
       {abierto && (

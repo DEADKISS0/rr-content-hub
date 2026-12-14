@@ -245,21 +245,16 @@ describe('la pantalla de estrategia existe y se llama por el cliente', () => {
   });
 });
 
-describe('la navegación del workspace ofrece la estrategia sin perder nada', () => {
-  const shell = () => readFileSync(join(process.cwd(), 'src/components/workspace-shell.tsx'), 'utf8');
-
-  it('agrega ESTRATEGIA con el prefijo del slug que arma enlace()', () => {
-    const fuente = shell();
-    expect(fuente).toMatch(/label: 'ESTRATEGIA', path: '\/estrategia'/);
-    // El href lo pone `enlace()`: escrito a mano, solo abriría en el cliente con
-    // el que se probó.
-    expect(fuente).toMatch(/const href = `\/\$\{slug\}\$\{item\.path\}`/);
-  });
-
-  it('no quita las entradas que ya estaban, incluidos los editores', () => {
-    const fuente = shell();
-    for (const etiqueta of ['EL TABLERO', 'LAS PIEZAS', 'ESPERA RESPUESTA', 'EL PLAN', 'EDITAR FOTO', 'EDITAR VIDEO']) {
-      expect(fuente, etiqueta).toContain(etiqueta);
+describe('las herramientas internas siguen disponibles sin alargar el menú principal', () => {
+  const leer = (ruta: string) => readFileSync(join(process.cwd(), ruta), 'utf8');
+  it('agrupa planificación, trabajo y editores en la página Operación', () => {
+    const fuente = leer('src/components/workspace-shell.tsx');
+    const operacion = leer('src/app/[projectSlug]/operacion/page.tsx');
+    expect(fuente).toContain("path: '/operacion'");
+    expect(fuente).not.toContain("path: '/estrategia'");
+    for (const ruta of ['estrategia','roadmap','ideas/en-votacion','produccion','publicaciones','editar/foto','editar/video']) {
+      expect(operacion).toContain(`'${ruta}'`);
     }
+    expect(operacion).toMatch(/href=\{`\/\$\{projectSlug\}\/\$\{ruta\}`\}/);
   });
 });

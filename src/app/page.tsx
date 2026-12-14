@@ -1,4 +1,8 @@
+import { RRBrand } from "@/components/rr-brand";
+import { SelectorTema } from "@/components/selector-tema";
 import Link from 'next/link';
+import { DEMO_MODE } from '@/lib/demo-mode';
+import { catalogoActualDePreview, estaAbiertoEnPreview } from '@/lib/preview-catalog';
 import { quienEs } from '@/lib/quien-es';
 import { getIdeas, getClientesDeLaPersona } from '@/lib/data';
 import { statusMeta, type WorkflowStatus } from '@/lib/flow';
@@ -33,6 +37,8 @@ const FASES = [
 ];
 
 export default async function Home() {
+  const catalogoPreview = catalogoActualDePreview();
+  const enArchivo = catalogoPreview?.projects.filter((p) => !estaAbiertoEnPreview(p)) ?? [];
   const sesion = await quienEs();
 
   // MEDIDO 2026-10-03. Sin sesión esta página NO inventa nada ni culpa a la base.
@@ -93,58 +99,66 @@ export default async function Home() {
   // para que no tenga que buscarlo. La decisión sigue siendo suya.
   conConteo.sort((a, b) => Number(b.cliente.slug === sesionActual) - Number(a.cliente.slug === sesionActual));
 
+  const internos = new Set(catalogoPreview?.projects.filter((p) => p.operativo === 'interno').map((p) => p.slug) ?? []);
   const totalPiezas = conConteo.reduce((a, x) => a + x.ideas.length, 0);
   const esperando = conConteo.reduce(
     (a, x) => a + x.ideas.filter((i) => statusMeta(i.status as WorkflowStatus).who.toUpperCase().includes('CLIENTE')).length,
     0,
   );
 
-  return <main className="min-h-screen bg-negro">
+  return <main className="min-h-screen bg-negro rr-studio">
     {/* MEDIDO 2026-10-03. Los botones flotantes (`INSTALAR EL HUB` y la guía)
         ocupan la esquina inferior derecha, unos 5rem. Con una portada larga, el
         contenido bajaba hasta underneath y el flotante tapaba texto: MEDIDO en el
         navegador, "04 · LA SALIDA" estaba en y=511 y el botón en y=515.
         Este `pb` deja aire para que el final de la página nunca quede debajo de
         la esquina. No es decoración: es lo que hace legible la última fila. */}
-    <div className="mx-auto max-w-6xl px-5 py-14 pb-32 md:px-10 md:pt-20 md:pb-36">
+    <div className="mx-auto max-w-6xl px-5 pt-5 pb-32 md:px-10 md:pt-8 md:pb-36">
 
       {/* Qué es esto. Primero, antes de cualquier cifra: quien abre el link no
           sabe si está mirando un tablero, un CRM o un calendario. */}
-      <header className="anim-rise">
-        <p className="eyebrow">[RR ALIADOS · CONTENIDO]</p>
-        <h1 className="display-title anim-rise mt-4" style={{ animationDelay: '80ms' }}>
-          Aquí vive cada pieza de contenido.
-        </h1>
-        <p className="mt-6 max-w-3xl text-base leading-8 text-blanco-70 anim-rise" style={{ animationDelay: '160ms' }}>
-          Un solo lugar donde una idea de Wundeer o de Candilejas deja de ser un mensaje suelto
-          y se vuelve un trabajo con dueño, fecha y estado. Se entra directo, sin código y sin
-          contraseñas: quien llega sin acceso abre en modo lectura.
-        </p>
-        <p className="mt-5 font-mono text-[11px] leading-6 text-blanco-50 anim-rise" style={{ animationDelay: '200ms' }}>
-          {abiertos.length === 1
-            ? `1 cliente abierto · ${totalPiezas} piezas en total`
-            : `${abiertos.length} clientes abiertos · ${totalPiezas} piezas en total${esperando ? ` · ${esperando} esperando al cliente` : ''}`}
-        </p>
+      <div className="rr-brandbar" aria-label="RR Aliados">
+        <RRBrand />
+        <div className="rr-brandname"><strong>Content Hub</strong></div>
+        <span className="rr-brandtag">ESTUDIO CREATIVO</span><SelectorTema compacto />
+      </div>
+      <header className="rr-hero" aria-labelledby="rr-inicio-title">
+        <div className="rr-hero-copy rr-fade">
+          <p className="rr-eyebrow">Mesa de producción</p>
+          <h1 id="rr-inicio-title">De idea <em>a publicación.</em></h1>
+          <p>El espacio de RR para ordenar el contenido, decidir qué sigue y llevar cada pieza hasta su entrega.</p>
+          <a className="rr-hero-cta" href="#clientes">Elegir un cliente <span aria-hidden="true">↘</span></a>
+        </div>
+        <figure className="rr-hero-image rr-hero-motion" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/rr-banner-contact-dark.svg" alt="" width={1440} height={440} fetchPriority="high" />
+        </figure>
       </header>
+      {DEMO_MODE && <p role="status" className="rr-preview-note">{catalogoPreview ? 'Vista de prueba · catálogo cotejado con Atlas y Drive. Los archivos de Estudio son de prueba.' : 'Vista de prueba del Hub real · datos de ejemplo, sin conexión a tu Drive.'}</p>}
+      <section className="rr-metrics" aria-label="Resumen de actividad">
+        <div className="rr-metric"><strong>{abiertos.length}</strong><span>Espacios abiertos</span></div>
+        <div className="rr-metric"><strong>{totalPiezas}</strong><span>Piezas en total</span></div>
+        <div className="rr-metric"><strong>{esperando}</strong><span>Esperando al cliente</span></div>
+      </section>
 
       {/* El flujo. Cuatro pasos, en una línea: esto es lo que hace el hub y no
           hace falta entrar para entenderlo. */}
-      <ol className="mt-10 grid gap-px border border-blanco-20 bg-blanco-10 sm:grid-cols-2 lg:grid-cols-4 anim-rise"
+      <ol className="rr-workflow mt-8 grid gap-px sm:grid-cols-2 lg:grid-cols-4 anim-rise"
         style={{ animationDelay: '260ms' }}>
-        {FASES.map((fase, i) => <li key={fase.nombre} className="bg-negro p-5">
+        {FASES.map((fase, i) => <li key={fase.nombre} className="rr-workflow-step">
           <div className="flex items-center gap-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-blanco-20 text-blanco-60">
               <Icon name={fase.icono} size={14} />
             </span>
             <p className="mono-label text-blanco-70">{String(i + 1).padStart(2, '0')} · {fase.nombre}</p>
           </div>
-          <p className="mt-3 font-mono text-[10px] leading-5 text-blanco-60">{fase.texto}</p>
+          <p className="mt-3 text-sm leading-5 text-blanco-70">{fase.texto}</p>
         </li>)}
       </ol>
 
       {/* Elegir cliente. El corazón de la portada. Cada tarjeta trae su conteo
           real, para que se sepa qué hay antes de abrir. */}
-      <section aria-label="Elige un cliente" className="mt-12 anim-rise" style={{ animationDelay: '320ms' }}>
+      <section id="clientes" aria-label="Elige un cliente" className="rr-clients-section mt-12 anim-rise" style={{ animationDelay: '320ms' }}>
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-blanco-20 pb-4">
           <h2 className="font-display text-3xl font-bold text-blanco md:text-4xl">
             {abiertos.length === 1 ? 'Tu cliente' : 'Elige por dónde empezar'}
@@ -168,14 +182,14 @@ export default async function Home() {
             const resumenCliente = resumenProyecto(cliente.description);
             const tieneFichaLarga = seccionesProyecto(cliente.description) > 1;
 
-            return <Link
+            return <article
               key={cliente.slug}
-              href={`/${cliente.slug}`}
-              className="group relative flex flex-col border border-blanco-20 bg-blanco-05 p-6 transition-colors duration-300 hover:border-fucsia hover:bg-blanco-10 md:p-8"
+              data-rr-cliente={indice % 3}
+              className="rr-client-card group relative flex flex-col p-5 sm:p-6"
               style={{ animationDelay: `${indice * 100}ms` }}
             >
               {esActual && (
-                <span className="absolute right-5 top-5 border border-fucsia px-2 py-0.5 font-mono text-[9px] text-blanco-80">
+                <span className="rr-current mb-3 self-start">
                   AQUÍ ESTÁS
                 </span>
               )}
@@ -188,7 +202,7 @@ export default async function Home() {
                       casi todo el mundo desde el 2026-10-02, poner el rol en
                       mayúsculas lo hace parecer un error. */}
                   <p className="mono-label text-blanco-50">
-                    [{cliente.rol === 'client_viewer' ? 'LECTURA' : cliente.rol.toUpperCase()}]
+                    {internos.has(cliente.slug) ? 'RR · ESPACIO INTERNO' : catalogoPreview ? 'CLIENTE · EN OPERACIÓN' : cliente.rol === 'client_viewer' ? 'SOLO LECTURA' : 'EQUIPO'}
                   </p>
                   <h3 className="mt-1 font-display text-3xl font-bold text-blanco md:text-4xl">{cliente.name}</h3>
                 </div>
@@ -207,15 +221,15 @@ export default async function Home() {
                 */}
               {resumenCliente && (
                 <div className="mt-4">
-                  <p className="line-clamp-4 font-mono text-[10px] leading-5 text-blanco-60">
+                  <p className="line-clamp-3 text-sm leading-6 text-blanco-70">
                     {resumenCliente}
                   </p>
                   {tieneFichaLarga && (
                     <Link
                       href={`/${cliente.slug}/ideas`}
-                      className="mt-2 inline-flex min-h-[44px] items-center font-mono text-[10px] text-blanco-40 underline underline-offset-4 hover:text-blanco-70"
+                      className="rr-client-link mt-2 inline-flex min-h-[44px] items-center text-sm text-blanco-80 underline underline-offset-4 hover:text-blanco"
                     >
-                      VER LA FICHA COMPLETA
+                      Ver las piezas
                     </Link>
                   )}
                 </div>
@@ -237,7 +251,7 @@ export default async function Home() {
               <ol className="mt-5 space-y-1.5">
                 {counts.filter((c) => c.n > 0).map((c) => (
                   <li key={c.key} className="grid grid-cols-[minmax(0,8rem)_1fr_2rem] items-center gap-3">
-                    <span className="truncate font-mono text-[10px] text-blanco-60">{c.label}</span>
+                    <span className="text-xs text-blanco-70">{c.label}</span>
                     <span aria-hidden="true" className="block h-1.5 bg-blanco-10">
                       <span className="block h-1.5 bg-blanco-70 transition-[width] duration-700"
                         style={{ width: `${Math.max(4, Math.round((c.n / masGrande) * 100))}%` }} />
@@ -247,12 +261,21 @@ export default async function Home() {
                 ))}
               </ol>
 
-              <span className="mt-6 inline-flex items-center gap-2 font-mono text-[11px] text-blanco-70 transition-colors group-hover:text-blanco">
-                ABRIR EL TABLERO <Icon name="arrow" size={14} />
-              </span>
-            </Link>;
+              <Link href={`/${cliente.slug}`} className="rr-client-main mt-5 inline-flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-3 text-sm font-bold">
+                Abrir tablero <span className="sr-only"> de {cliente.name}</span><Icon name="arrow" size={16} />
+              </Link>
+            </article>;
           })}
         </div>
+
+        {enArchivo.length > 0 && (
+          <details className="rr-empty">
+            <summary>Fuera de operación activa · {enArchivo.length}</summary>
+            <ul className="mt-3 space-y-2">
+              {enArchivo.map((p) => <li key={p.slug}><strong>{p.name}</strong> · {p.operativo === 'pausado' ? 'En pausa' : 'Histórico, sin reactivación confirmada'} · {p.bankCount} piezas conservadas</li>)}
+            </ul>
+          </details>
+        )}
 
         {cerrados.length > 0 && (
           <div className="mt-6 border border-blanco-10 p-5">
@@ -287,8 +310,7 @@ export default async function Home() {
           className="inline-flex min-h-[44px] items-center text-blanco-70 underline underline-offset-4 hover:text-blanco">
           MIRA LAS MÉTRICAS
         </Link>
-        {' '}También puedes ir directo: cada cliente vive en <span className="text-blanco-60">/wundeer</span>,{' '}
-        <span className="text-blanco-60">/candilejas</span>.
+        {'.'}
       </p>
     </div>
   </main>;

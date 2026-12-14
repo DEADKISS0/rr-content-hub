@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { quienEs } from '@/lib/quien-es';
 import { DEMO_MODE, SupabaseNotConfiguredError } from './demo-mode';
 import { demoIdeas, demoProjects, getDemoIdea, getDemoProject } from './demo-data';
+import { catalogoActualDePreview, estaAbiertoEnPreview } from './preview-catalog';
 import { clienteEsVisible, clienteExiste } from './projects';
 import { catalogoIncluye } from './config';
 import { pilarDeFila, type PilarEstrategia } from './pilares-estrategia';
@@ -189,6 +190,11 @@ export async function getProject(slug: string) {
   // en cada render de cada página de proyecto. Sin el guard el resultado es
   // idéntico: sin service key cae al anon y el RLS devuelve cero filas.
   if (!slug) return { project: null, access: null, supabase: null };
+  if (DEMO_MODE) {
+    const corte = catalogoActualDePreview();
+    const project = corte ? corte.projects.find((p) => p.slug === slug && estaAbiertoEnPreview(p)) : getDemoProject(slug);
+    return { project: project ?? null, access: null, supabase: null };
+  }
 
   // SIN PUERTA (2026-10-02). Antes estas cuatro líneas exigían que el slug fuera
   // el del código con el que se entró, y sin cookie devolvían null. Con la puerta
@@ -354,6 +360,10 @@ export async function getProfileName(userId: string): Promise<{ full_name: strin
 }
 
 export async function getProjects() {
+  if (DEMO_MODE) {
+    const corte = catalogoActualDePreview();
+    return { projects: corte ? corte.projects.filter(estaAbiertoEnPreview) : demoProjects, supabase: null };
+  }
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) {
     // No `admin` role for a missing database. See requireSupabase().
@@ -496,6 +506,7 @@ export async function getPilaresEstrategia(projectId: string): Promise<PilarEstr
 }
 
 export async function getIdeas(projectId: string) {
+  if (DEMO_MODE) return ideasDeProyectoDemo(projectId);
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return demoIdeas; }
 
@@ -613,7 +624,16 @@ async function conPortadas(
   }));
 }
 
+function ideasDeProyectoDemo(projectId: string) {
+  const corte = catalogoActualDePreview();
+  if (corte) return corte.projects.find((p) => p.id === projectId && estaAbiertoEnPreview(p))?.ideas ?? [];
+  if (projectId === 'wundeer') return demoIdeas.filter((idea) => !idea.id.startsWith('rri-'));
+  if (projectId === 'rr-interno') return demoIdeas.filter((idea) => idea.id.startsWith('rri-'));
+  return [];
+}
+
 export async function getIdea(projectId: string, id: string) {
+  if (DEMO_MODE) return ideasDeProyectoDemo(projectId).find((idea) => idea.id === id);
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return getDemoIdea(id); }
 
@@ -1084,6 +1104,11 @@ export async function getClientesDeLaPersona(): Promise<{
   actual: string | null;
 }> {
   const vacio = { abiertos: [], cerrados: [], actual: null as string | null };
+  if (DEMO_MODE) {
+    const corte = catalogoActualDePreview();
+    const proyectos = corte ? corte.projects.filter(estaAbiertoEnPreview) : demoProjects;
+    return { ...vacio, abiertos: proyectos.map((proyecto) => ({ ...proyecto, rol: 'client_viewer' })) };
+  }
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return vacio;
 

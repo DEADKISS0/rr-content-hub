@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Latido } from '@/components/presencia-equipo';
 import { InstalarApp } from '@/components/instalar-app';
 import './globals.css';
+import { RR_THEME_BOOTSTRAP } from '@/lib/rr-theme';
 
 /**
  * Layout raíz del hub.
@@ -72,7 +73,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: RR_THEME_BOOTSTRAP }} /></head>
       <body>
         {/*
           El latido va en el layout raíz, y no en cada página, para que el

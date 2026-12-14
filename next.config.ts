@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
  * Security headers. The hub is a public read-only surface today, so it is also
  * the easiest thing on the internet to try to frame, embed or fingerprint.
  */
+// Only the loopback playground uses the development compiler with fake data.
+const localPlayground = process.env.NODE_ENV === "development" && process.env.RR_FIVE_LOCAL_DEV === "1" && process.env.NEXT_PUBLIC_HUB_DEMO === "true";
 const securityHeaders = [
   // The hub must not be embeddable by others (clickjacking). This is about
   // OTHER sites framing US. It does not stop us framing Instagram in an
@@ -20,7 +22,7 @@ const securityHeaders = [
       "default-src 'self'",
       // Rust/WASM editors need WebAssembly compilation in the browser. This is
       // narrower than `unsafe-eval`: it does not enable arbitrary string eval.
-      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://platform.instagram.com https://apis.google.com https://accounts.google.com",
+      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'" + (localPlayground ? " 'unsafe-eval'" : "") + " https://platform.instagram.com https://apis.google.com https://accounts.google.com",
       // The embed injects inline styles into our document.
       "style-src 'self' 'unsafe-inline' https://platform.instagram.com",
       // Reference embeds and delivered media come from Supabase and Drive.
@@ -41,6 +43,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  devIndicators: localPlayground ? false : undefined,
   poweredByHeader: false,
   images: {
     formats: ['image/avif', 'image/webp'],
@@ -53,7 +56,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:path*", headers: securityHeaders },
+      { source: "/:path*", headers: localPlayground ? [...securityHeaders, { key: "Cache-Control", value: "no-store" }] : securityHeaders },
       // El service worker vive en el ambito raiz para poder cachear el armazon
       // de Next (`/_next/static/...`). Con el ambito por defecto (`/sw.js`)
       // notendria acceso a esas rutas y la app no arrancaria sin conexion.

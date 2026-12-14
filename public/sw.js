@@ -23,7 +23,8 @@
  * PURGAR a mano.
  */
 
-const VERSION = 'rr-hub-v1';
+const VERSION = 'rr-hub-v2';
+const LOCAL_PREVIEW = ['localhost', '127.0.0.1'].includes(self.location.hostname);
 const CACHE = `${VERSION}`;
 
 /** El armazón estático que si se puede guardar. */
@@ -36,6 +37,7 @@ const PRECARGA = [
 ];
 
 self.addEventListener('install', (evento) => {
+  if (LOCAL_PREVIEW) { evento.waitUntil(self.skipWaiting()); return; }
   evento.waitUntil(
     caches
       .open(CACHE)
@@ -52,7 +54,7 @@ self.addEventListener('activate', (evento) => {
       .keys()
       // Fuera todo lo que no sea de ESTA version: si no, la cache crece sin
       // limite en cada despliegue.
-      .then((claves) => Promise.all(claves.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k))))
+      .then((claves) => Promise.all(claves.filter((k) => k.startsWith('rr-hub-') && (LOCAL_PREVIEW || k !== VERSION)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -68,6 +70,7 @@ function esArmazon(url) {
 }
 
 self.addEventListener('fetch', (evento) => {
+  if (LOCAL_PREVIEW) return;
   const peticion = evento.request;
   // Solo GET: un POST a la API de escritura nunca pasa por aqui.
   if (peticion.method !== 'GET') return;
@@ -78,14 +81,6 @@ self.addEventListener('fetch', (evento) => {
   if (peticion.mode === 'navigate') {
     evento.respondWith(
       fetch(peticion)
-        .then((respuesta) => {
-          // Se guarda una copia de la pagina sin conexion por si luego hace falta.
-          if (respuesta.ok) {
-            const copia = respuesta.clone();
-            caches.open(CACHE).then((cache) => cache.put('/offline', copia));
-          }
-          return respuesta;
-        })
         .catch(async () => {
           const guardada = await caches.match('/offline');
           return (

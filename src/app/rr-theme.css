@@ -1,0 +1,49 @@
+/* Tema semántico. Las fotos, las marcas y el arte del banner no se invierten. */
+html[data-rr-theme="dark"]{color-scheme:dark;--rr-bg:#100910;--rr-pane:#1c1120;--rr-raised:#27182a;--rr-ink:#fff8ef;--rr-quiet:#c7b6c6;--rr-edge:#513b51;--rr-accent:#ffa8d7;--rr-highlight:#f2df68}
+html[data-rr-theme="light"]{color-scheme:light;--rr-bg:#fcf6ef;--rr-pane:#fffdfa;--rr-raised:#f4e9ea;--rr-ink:#210e1a;--rr-quiet:#624858;--rr-edge:#d9c8d1;--rr-accent:#82184d;--rr-highlight:#746300}
+.rr-theme-select{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap;font-size:.81rem;color:var(--rr-ink,#fffff3);flex-shrink:0;min-height:40px}
+.rr-theme-select>select{font:inherit;color:var(--rr-ink,#fffff3);background:var(--rr-pane,#1c1120);border:1px solid var(--rr-edge,#533c54);min-height:38px;border-radius:8px;padding:.25rem .4rem;max-width:100%}
+.rr-theme-select>select:focus-visible{outline:2px solid var(--rr-accent,#ded116);outline-offset:3px}
+.rr-review-top-tools{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.rr-review-top-tools>a{font-size:.9rem;color:var(--rr-accent,#721445);text-underline-offset:.2em;text-decoration:underline}
+@media(max-width:465px){.rr-theme-select--compact>span,.rr-brandtag{display:none}.rr-brandbar>.rr-theme-select{margin-left:auto}}
+/* Las pantallas anteriores reutilizan estos tokens de Tailwind y las alias históricas. */
+html[data-rr-theme="light"]{
+  --color-negro:#fcf6ef;--negro:#fcf6ef;--color-blanco:#210e1a;--blanco:#210e1a;
+  --negro-60:#fcf6efb8;--negro-80:#fcf6efe8;
+  --color-fucsia:#991552;--fucsia:#991552;--color-orquidea:#6e286e;--orquidea:#6e286e;
+  --color-mostaza:#6f5900;--mostaza:#6f5900;--status-production:#210e1a;
+  --color-blanco-05:#36132908;--color-blanco-10:#36132913;--color-blanco-15:#3613291e;
+  --color-blanco-20:#36132930;--color-blanco-25:#3613293c;--color-blanco-30:#36132948;--color-blanco-40:#36132967;
+  --color-blanco-50:#735868;--color-blanco-60:#634858;--color-blanco-70:#513749;--color-blanco-80:#40293a;--color-blanco-90:#321c2d;
+  --blanco-05:var(--color-blanco-05);--blanco-10:var(--color-blanco-10);--blanco-20:var(--color-blanco-20);--blanco-30:var(--color-blanco-30);--blanco-40:var(--color-blanco-40);--blanco-50:var(--color-blanco-50);--blanco-60:var(--color-blanco-60);--blanco-70:var(--color-blanco-70);--blanco-80:var(--color-blanco-80);
+}
+html[data-rr-theme="light"] :is(.rr-desk-map,.rr-ideas-board){color:var(--rr-ink);background:var(--rr-pane);border:1px solid var(--rr-edge)}
+html[data-rr-theme="light"] .rr-desk-map>summary small{color:var(--rr-quiet)}
+html[data-rr-theme="light"] .rr-desk-map :is(a,button,summary,input):focus-visible{outline-color:var(--rr-accent)}
+html[data-rr-theme="light"] .rr-studio{--rr-ink:#070001;--rr-cream:#210e1a;--rr-surface:#fffdfa;--rr-muted:#614755;--rr-line:#d9c8d1;background:var(--rr-bg);color:var(--rr-ink)}
+html[data-rr-theme="light"] .rr-studio .rr-hero h1{color:#fffff3}
+html[data-rr-theme="light"] :is(.rr-brandbar,.rr-metrics,.rr-client-card,.rr-workflow,.rr-workspace-header,.rr-workspace .shell-aside){border-color:var(--rr-edge)}
+html[data-rr-theme="light"] .rr-brandtag{color:#6f5900}
+html[data-rr-theme="light"] :is(.rr-client-card,.rr-workflow-step,.rr-workspace .shell-aside){background:var(--rr-pane);color:var(--rr-ink)}
+html[data-rr-theme="light"] :is(.rr-workflow-step .mono-label,.rr-help-inline summary,.rr-help-copy,.rr-menu-trigger){color:var(--rr-ink)}
+html[data-rr-theme="light"] .rr-help-inline .rr-help-copy>a{color:var(--rr-accent)}
+html[data-rr-theme="light"] .rr-workspace-link[aria-current="page"]{color:#6f5900;background:#f8efc3;border-left-color:#8e7300}
+html[data-rr-theme="light"] .rr-workspace-link[aria-current="page"]>span:first-child{color:#6f5900}
+html[data-rr-theme="light"] .rr-studio .rr-client-main{background:#f5ecc6;color:#674b00}
+html[data-rr-theme="light"] :is(.rr-studio-route h1,.rr-studio-route .text-blanco,.rr-studio-route .text-blanco-80,.rr-studio-route .text-blanco-70){color:#fff5fa}
+html[data-rr-theme="dark"] :is(.rr-desk,.rr-ideas,.rr-review-room,.rr-workspace main:has(>[data-modulo="material"]),.rr-workspace [data-modulo="material"]){--paper:var(--rr-bg);--ink:var(--rr-ink);--fine:var(--rr-quiet);--hair:var(--rr-edge);background:var(--rr-bg);color:var(--rr-ink)}
+html[data-rr-theme="dark"] :is(.rr-desk-tile,.rr-desk-inbox,.rr-ops-card,.rr-review-sidebar,.rr-review-sheet,.rr-review-decision,.rr-workspace [data-modulo="material"]>section){background:var(--rr-pane);color:var(--rr-ink);border-color:var(--rr-edge)}
+html[data-rr-theme="dark"] :is(.rr-ops-card p,.rr-review-intro p:last-child,.rr-review-identity small,.rr-review-sheet-head p:last-child,.rr-review-list-status,.rr-review-decision p:not(.rr-inbox-kicker),.rr-review-help,.rr-story-tabs button,.rr-review-decision .rr-review-label,.rr-workspace [data-modulo="material"]>section :is(.text-blanco,.text-blanco-50,.text-blanco-60,.text-blanco-70,.text-blanco-80)){color:var(--rr-quiet)}
+html[data-rr-theme="dark"] :is(.rr-inbox-kicker,.rr-inbox-link,.rr-ops-card li>a,.rr-review-sheet-head p:first-child,.rr-review-list-kicker,.rr-story-tabs button span,.rr-back-link,.rr-review-help summary,.rr-review-more,.rr-reset-link,.rr-workspace [data-modulo="material"]>section :is(.text-mostaza,.text-orquidea)){color:var(--rr-accent)}
+html[data-rr-theme="dark"] :is(.rr-review-intro,.rr-review-top,.rr-preview-band,.rr-story-tabs button,.rr-review-sidebar>button,.rr-review-help,.rr-ops-card li+li){border-color:var(--rr-edge)}
+html[data-rr-theme="dark"] :is(.rr-preview-band,.rr-desk-number,.rr-review-sidebar>button,.rr-story-tabs button,.rr-review-decision textarea,.rr-workspace [data-modulo="material"] :is(.rr-material-card,.input-brutal,.rr-fixture-picker)){background:var(--rr-raised);color:var(--rr-ink);border-color:var(--rr-edge)}
+html[data-rr-theme="dark"] :is(.rr-review-sidebar>button[aria-pressed=true],.rr-story-tabs button[aria-pressed=true],.rr-desk-tile:hover){background:#3a1a36;border-color:#e578ae}
+html[data-rr-theme="dark"] .rr-desk-tile-icon{color:#2a1021}
+html[data-rr-theme="dark"] :is(.rr-review-actions button:not([data-primary=true]),.rr-review-more button,.rr-reset-demo,.rr-workspace [data-modulo="material"] .btn-ghost,.rr-fixture-picker button){background:var(--rr-raised);color:var(--rr-accent);border-color:var(--rr-edge)}
+html[data-rr-theme="dark"] :is(.rr-workspace [data-modulo="material"] .btn-ghost:hover,.rr-fixture-picker button:hover,.rr-fixture-picker button[aria-pressed=true]){background:#44203c}
+html[data-rr-theme="dark"] .rr-reviewed{background:#252717;color:#fff5bc}
+html[data-rr-theme="dark"] :is(.rr-ideas>.mx-auto>.mb-8 h2,.rr-ideas>.mx-auto>.mb-8 .text-blanco-70,.rr-workspace [data-modulo="material"]>section h2){color:var(--rr-ink)}
+html[data-rr-theme="dark"] :is(.rr-ideas>.mx-auto>.mb-8 a,.rr-view-paths>a,.rr-fixture-picker summary){color:var(--rr-accent)}
+html[data-rr-theme="dark"] .rr-ideas>.mx-auto>.mb-8 a{background:var(--rr-raised);border-color:var(--rr-edge)}
+html[data-rr-theme="dark"] .rr-view-paths>span{background:#27182a;border-color:var(--rr-edge)}
+html[data-rr-theme="dark"] :is(.rr-review-room,.rr-desk) :is(a,button,summary,textarea):focus-visible{outline-color:#f2df68}

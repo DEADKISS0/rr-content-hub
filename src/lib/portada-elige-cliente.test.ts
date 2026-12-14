@@ -26,7 +26,8 @@ describe('la portada explica de que trata antes de dar cifras', () => {
   });
 
   it('dice que es esto y para que sirve, en la propia pagina', () => {
-    expect(portada).toMatch(/Aquí vive cada pieza de contenido/);
+    expect(portada).toMatch(/De idea .*a publicación/);
+    expect(portada).toMatch(/ordenar el contenido.*hasta su entrega/);
     expect(portada).toMatch(/idea|Idea/);
     expect(portada).toMatch(/guion|Guion|GUION/);
   });

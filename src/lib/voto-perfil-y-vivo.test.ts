@@ -171,7 +171,7 @@ describe('el botón que estaba muerto ahora lleva a donde se resuelve', () => {
     const shell = leer('src/components/workspace-shell.tsx');
     expect(shell).toContain('<SelectorPerfil slug={slug} pedirEquipo />');
     // El enlace a la pantalla de votación sobrevive, con su propio nombre.
-    expect(shell).toMatch(/VOTACIÓN INTERNA/);
+    expect(leer('src/app/[projectSlug]/operacion/page.tsx')).toContain("['Votación interna', 'ideas/en-votacion']");
   });
 
   it('el enlace apunta a una pantalla que existe', () => {
@@ -350,8 +350,8 @@ describe('cambiar de perfil es cambiar un perfil, no irse a otra pantalla', () =
 
   it('el enlace a la pantalla de votación sigue ahí, pero con su propio nombre', () => {
     const shell = leer('src/components/workspace-shell.tsx');
-    expect(shell).toContain('/ideas/en-votacion');
-    expect(shell).toMatch(/VOTACIÓN INTERNA/);
+    expect(shell).toContain("path: '/operacion'");
+    expect(leer('src/app/[projectSlug]/operacion/page.tsx')).toContain("['Votación interna', 'ideas/en-votacion']");
   });
 
   it('guardar un perfil avisa a esta misma pestaña', () => {

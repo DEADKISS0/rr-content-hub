@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import { RRBrand } from './rr-brand';
 import Link from 'next/link';
 
 /**
@@ -10,7 +10,7 @@ import Link from 'next/link';
  * repite en cada scroll largo.
  *
  * Responsive:
- * - El texto largo ("Deployed by RR Aliados") se apila en móvil y va en línea
+ * - El texto largo ("RR Aliados") se apila en móvil y va en línea
  *   desde `sm`; nunca se corta con puntos suspensivos ni se sale de la caja.
  * - **No hay botón de crear aquí a propósito.** Existe en la cabecera, y la
  *   regla de "una sola acción primaria por superficie" lo prohíbe duplicar: en
@@ -47,22 +47,16 @@ export function HubFooter({ slug, projectName }: { slug: string; projectName: st
 
        En escritorio los dos flotantes se separan (`sm:bottom-4` el instalar y
        `sm:bottom-20` la guia) y el margen vuelve a `md:mb-8`. */
-    <footer className="mt-16 border-t border-blanco-20 bg-negro px-4 pb-36 pt-8 sm:px-5 md:px-10 md:pb-8">
+    <footer className="mt-16 border-t border-blanco-20 bg-negro px-4 pb-12 pt-8 sm:px-5 md:px-10 md:pb-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <Image
-            src="/brand/rr-symbol-fucsia-on-negro.png"
-            alt="RR Aliados"
-            width={40}
-            height={31}
-            className="h-8 w-auto shrink-0 object-contain"
-          />
+          <RRBrand size="small" />
           <div className="min-w-0">
             <p className="font-display text-sm font-bold leading-tight text-blanco">
-              Deployed by RR Aliados
+              RR Aliados
             </p>
             <p className="mt-0.5 font-mono text-[10px] leading-4 text-blanco-50">
-              Content Hub · {projectName.toUpperCase()}
+              Content Hub · {projectName}
             </p>
           </div>
         </div>
