@@ -294,6 +294,8 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
       {/* El editor va pegado a la referencia, no escondido en un menú. Si lo que
           falta es el link, el botón tiene que estar donde se ve que falta. */}
       <FichaProduccion
+        ideaId={ideaId}
+        puedeEditar={rol !== 'client_viewer'}
         modo={(idea as unknown as { production_mode?: string }).production_mode === 'ia' ? 'ia' : 'grabado'}
         ficha={(idea as unknown as { ai_brief?: FichaIa }).ai_brief}
         referencias={((r) => (Array.isArray(r) ? (r as string[]) : []))((idea as unknown as { reference_urls?: unknown }).reference_urls)}

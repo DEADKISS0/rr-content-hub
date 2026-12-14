@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { entrarConCodigo, type PersonaHub } from '@/lib/hub-client';
+import { guardarPerfil } from '@/lib/perfil-votante';
 
 /**
  * 2026-12-14. MEDIDO: `/api/entrar` y `entrarConCodigo` existían, pero desde que
@@ -47,6 +48,10 @@ export function EntrarEquipo({ destacado = false }: { destacado?: boolean }) {
       setCargando(false);
       return setError(r.error);
     }
+    // Entrar ya dice quién eres: ese mismo nombre vota. Así no hay un segundo
+    // paso de «elegir quién vota» (Santiago, 2026-12-14: «no entiendo eso del
+    // código, el nombre, simplifica todo eso»).
+    guardarPerfil({ email: persona.correo, nombre: persona.nombre });
     window.location.reload();
   }
 
@@ -58,13 +63,13 @@ export function EntrarEquipo({ destacado = false }: { destacado?: boolean }) {
         className={destacado ? 'rr-btn-entrar rr-btn-entrar--grande' : 'rr-btn-entrar'}
         aria-expanded={abierto}
       >
-        Entrar como equipo
+        Entrar
       </button>
       {abierto && (
-        <div className="rr-popover absolute right-0 z-40 mt-2 w-72 p-4" role="dialog" aria-label="Entrar como equipo">
+        <div className="rr-popover absolute right-0 z-40 mt-2 w-72 p-4" role="dialog" aria-label="Entrar">
           {!personas ? (
             <form onSubmit={buscar} className="space-y-3">
-              <label className="block text-sm text-blanco-80" htmlFor="rr-codigo">Código del cliente</label>
+              <label className="block text-sm text-blanco-80" htmlFor="rr-codigo">Código de 4 números</label>
               <input
                 id="rr-codigo"
                 inputMode="numeric"
@@ -76,13 +81,14 @@ export function EntrarEquipo({ destacado = false }: { destacado?: boolean }) {
                 placeholder="••••"
                 autoFocus
               />
+              <p className="text-xs text-blanco-50">Te lo da RR Aliados. Es el mismo para todo el equipo del cliente.</p>
               <button type="submit" disabled={cargando || codigo.length !== 4} className="rr-btn-primario w-full">
                 {cargando ? 'Comprobando…' : 'Seguir'}
               </button>
             </form>
           ) : (
             <div className="space-y-2">
-              <p className="text-sm text-blanco-80">¿Quién eres?</p>
+              <p className="text-sm text-blanco-80">¿Quién eres? Toca tu nombre.</p>
               <ul className="max-h-64 space-y-1 overflow-auto">
                 {personas.map((p) => (
                   <li key={p.correo}>

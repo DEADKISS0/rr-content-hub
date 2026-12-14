@@ -34,7 +34,7 @@ function suscribir(cambiar: () => void) {
 }
 
 export function SelectorTema({ compacto = false }: { compacto?: boolean }) {
-  const tema = useSyncExternalStore(suscribir, leerTema, () => 'system' as TemaRR);
+  const tema = useSyncExternalStore(suscribir, leerTema, () => 'dark' as TemaRR);
   useEffect(() => {
     const media = window.matchMedia(RR_THEME_QUERY);
     const sincronizar = () => aplicarTema(leerTema(), false);
@@ -44,9 +44,9 @@ export function SelectorTema({ compacto = false }: { compacto?: boolean }) {
   return <label className={`rr-theme-select${compacto ? ' rr-theme-select--compact' : ''}`}>
     <span>Tema</span>
     <select aria-label="Tema de color" value={tema} onChange={e => aplicarTema(normalizarTema(e.target.value), true)}>
-      <option value="system">Sistema</option>
-      <option value="light">Claro</option>
       <option value="dark">Oscuro</option>
+      <option value="light">Claro</option>
+      <option value="system">Como el equipo</option>
     </select>
   </label>;
 }

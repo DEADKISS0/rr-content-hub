@@ -8,9 +8,10 @@ describe('tema del Content Hub', () => {
     expect(resolverTema('light', true)).toBe('light');
     expect(resolverTema('dark', false)).toBe('dark');
   });
-  it('trata una preferencia inválida o ausente como Sistema', () => {
-    expect(normalizarTema(null)).toBe('system');
-    expect(normalizarTema('fucsia')).toBe('system');
+  it('sin elección guardada usa oscuro', () => {
+    expect(normalizarTema(null)).toBe('dark');
+    expect(normalizarTema('fucsia')).toBe('dark');
+    expect(normalizarTema('system')).toBe('system');
     expect(normalizarTema('dark')).toBe('dark');
   });
   it('aplica la selección antes de pintar y funciona si no hay almacenamiento', () => {
@@ -18,6 +19,6 @@ describe('tema del Content Hub', () => {
     new Function('localStorage','matchMedia','document', RR_THEME_BOOTSTRAP)(
       { getItem: () => { throw new Error('bloqueado'); } }, () => ({ matches: true }), { documentElement: { dataset } },
     );
-    expect(dataset).toEqual({ rrThemePreference: 'system', rrTheme: 'dark' });
+    expect(dataset).toEqual({ rrThemePreference: 'dark', rrTheme: 'dark' });
   });
 });

@@ -3,56 +3,69 @@ import { notFound } from 'next/navigation';
 import { getProject } from '@/lib/data';
 import { ETAPAS, HERRAMIENTAS } from '@/lib/herramientas';
 
+/** El recorrido de una pieza, para ubicar cada herramienta en su paso. */
+const RECORRIDO = ['Idea', 'Guion', 'Se graba o con IA', 'Edición', 'Publicación'];
+
 export default async function Herramientas({ params }: { params: Promise<{ projectSlug: string }> }) {
   const { projectSlug } = await params;
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
   return (
-    <main className="rr-ideas min-h-screen bg-negro">
-      <header className="rr-page-head px-4 pt-6 md:px-10">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-xs text-blanco-60">{project.name} / Herramientas</p>
-          <h1 className="rr-titulo mt-1">Herramientas <span className="rr-titulo-cuenta">{HERRAMIENTAS.length}</span></h1>
-          <p className="mt-2 max-w-xl text-sm text-blanco-70">Las skills y herramientas de IA del equipo, cada una con su acceso.</p>
-        </div>
+    <main className="rr-pagina min-h-screen bg-negro">
+      <header className="rr-page-head">
+        <p className="rr-miga">{project.name} / Herramientas</p>
+        <h1 className="rr-titulo">Herramientas</h1>
+        <p className="rr-bajada">Las herramientas con las que el equipo produce cada pieza, y cómo se usan.</p>
+        <ol className="rr-recorrido" aria-label="Recorrido de una pieza">
+          {RECORRIDO.map((paso, i) => (
+            <li key={paso}><span>{i + 1}</span>{paso}</li>
+          ))}
+        </ol>
       </header>
-      <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 md:px-10">
-        {ETAPAS.map((etapa) => {
-          const lista = HERRAMIENTAS.filter((h) => h.etapa === etapa.key);
-          if (lista.length === 0) return null;
-          return (
-            <section key={etapa.key} aria-label={etapa.label}>
-              <h2 className="mb-3 font-display text-lg font-bold text-blanco">{etapa.label}</h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {lista.map((h) => {
-                  const interna = h.url && !h.url.startsWith('http');
-                  const href = interna ? `/${projectSlug}/${h.url}` : h.url;
-                  return (
-                    <article key={h.nombre} className="rr-card cascade p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-display text-base font-bold text-blanco">{h.nombre}</h3>
-                        <span className="rr-pill-suave">{h.donde === 'local' ? 'En el computador' : 'Web'}</span>
+      {ETAPAS.map((etapa) => {
+        const lista = HERRAMIENTAS.filter((h) => h.etapa === etapa.key);
+        if (lista.length === 0) return null;
+        return (
+          <section key={etapa.key} aria-labelledby={`etapa-${etapa.key}`} className="rr-bloque">
+            <div className="rr-bloque-head">
+              <h2 id={`etapa-${etapa.key}`}>{etapa.label}</h2>
+              <p>{etapa.ayuda}</p>
+            </div>
+            <div className="rr-grid-herramientas">
+              {lista.map((h) => {
+                const interna = !!h.url && !h.url.startsWith('http');
+                const href = h.url ? (interna ? `/${projectSlug}/${h.url}` : h.url) : '';
+                return (
+                  <article key={h.nombre} className="rr-herramienta">
+                    <div className="rr-herramienta-top">
+                      <span className="rr-herramienta-icono" aria-hidden>{h.icono}</span>
+                      <div className="min-w-0">
+                        <h3>{h.nombre}</h3>
+                        <p className="rr-herramienta-que">{h.que}</p>
                       </div>
-                      <p className="mt-2 text-sm leading-6 text-blanco-70">{h.para}</p>
-                      <div className="mt-4">
-                        {href ? (
-                          interna ? (
-                            <Link href={href} className="rr-btn-primario">Abrir</Link>
-                          ) : (
-                            <a href={href} target="_blank" rel="noopener noreferrer" className="rr-btn-primario">Abrir dashboard ↗</a>
-                          )
+                    </div>
+                    <p className="rr-herramienta-para">{h.para}</p>
+                    <ol className="rr-pasos">
+                      {h.pasos.map((p) => <li key={p}>{p}</li>)}
+                    </ol>
+                    <div className="rr-herramienta-pie">
+                      {href ? (
+                        interna ? (
+                          <Link href={href} className="rr-btn-primario">Abrir {h.nombre}</Link>
                         ) : (
-                          <span className="rr-pill-suave">Por conectar</span>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+                          <a href={href} target="_blank" rel="noopener noreferrer" className="rr-btn-primario">Abrir {h.nombre} ↗</a>
+                        )
+                      ) : (
+                        <span className="rr-pill-suave">En preparación</span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </main>
   );
 }

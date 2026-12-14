@@ -9,7 +9,6 @@ import { AyudaContextual } from './ayuda-contextual';
 import { RRBrand } from './rr-brand';
 import { SelectorTema } from './selector-tema';
 import { Icon, type IconName } from './ui/icons';
-import { SelectorPerfil } from '@/components/selector-perfil';
 import { EntrarEquipo } from '@/components/entrar-equipo';
 import { AUTH_ENABLED } from '@/lib/mode';
 import { HubFooter } from '@/components/hub-footer';
@@ -42,7 +41,7 @@ const PRINCIPAL: readonly Destino[] = [
   { label: 'Piezas', path: '/ideas', help: 'Ideas, guiones y entregas', icon: 'pieces' },
   { label: 'Estudio', path: '/material', help: 'Archivos y edición', icon: 'folder' },
   { label: 'Operación', path: '/operacion', help: 'Plan, producción y publicación', icon: 'map' },
-  { label: 'Herramientas', path: '/herramientas', help: 'Skills y herramientas de IA', icon: 'spark' },
+  { label: 'Herramientas', path: '/herramientas', help: 'RR Imagen, RR Motion e IA', icon: 'spark' },
 ];
 
 const STORAGE_KEY = 'rr-hub-aside';
@@ -343,11 +342,10 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                    Ahora el selector está AQUÍ, en la barra de la pantalla en la que
                    se está. El enlace a la pantalla de votación se queda al lado,
                    porque esa lista de ideas para votar es útil en sí misma. */
-                <div className="flex items-start gap-2">
-                  <EntrarEquipo />
-                  <SelectorPerfil slug={slug} pedirEquipo />
-
-                </div>
+                /* 2026-12-14: sin sesión la barra queda limpia. Entrar (código +
+                   nombre) vive en el aviso de modo lectura y ese mismo nombre vota,
+                   así que ya no hay un segundo «elegir quién vota». */
+                null
               ))}
 
               {puedeEscribir ? (
@@ -374,7 +372,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
             cada página conserva el suyo. */}
         {!puedeEscribir && !sesion.correo && (
           <div className="rr-aviso-lectura">
-            <p><b>Estás viendo en modo lectura.</b> Entra con el código del cliente para subir ideas, guiones y crudo.</p>
+            <p><b>Estás viendo sin entrar.</b> Entra para crear piezas, escribir guiones, subir crudo y votar.</p>
             <EntrarEquipo destacado />
           </div>
         )}

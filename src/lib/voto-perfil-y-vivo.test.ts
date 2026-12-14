@@ -169,7 +169,9 @@ describe('el botón que estaba muerto ahora lleva a donde se resuelve', () => {
     // mantener el bug. Este ya no exige el enlace: exige que el rótulo con esa
     // promesa tenga debajo un selector, que es lo que hace.
     const shell = leer('src/components/workspace-shell.tsx');
-    expect(shell).toContain('<SelectorPerfil slug={slug} pedirEquipo />');
+    // 2026-12-14: el nombre que se elige al ENTRAR es el que vota; la barra ya
+    // no tiene un segundo selector.
+    expect(leer('src/components/entrar-equipo.tsx')).toContain('guardarPerfil(');
     // El enlace a la pantalla de votación sobrevive, con su propio nombre.
     expect(leer('src/app/[projectSlug]/operacion/page.tsx')).toContain("['Votación interna', 'ideas/en-votacion']");
   });
@@ -344,7 +346,7 @@ describe('cambiar de perfil es cambiar un perfil, no irse a otra pantalla', () =
     // era salirse del tablero.
     const shell = leer('src/components/workspace-shell.tsx');
     const barra = shell.slice(shell.indexOf('SIN PUERTA'));
-    expect(barra).toContain('<SelectorPerfil');
+    expect(shell).toContain('<EntrarEquipo destacado />');
     expect(barra).not.toMatch(/ELEGIR QUIÉN VOTA<\/Link>/);
   });
 

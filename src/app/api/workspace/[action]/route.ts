@@ -371,7 +371,7 @@ export async function POST(request: NextRequest) {
 
     // `null` vale: es como se BORRA un campo (quitar una fecha, quitar un
     // enlace). Sin él en el tipo, no se puede limpiar nada.
-    const cambios: Record<string, string | string[] | null> = {};
+    const cambios: Record<string, string | string[] | Record<string, string> | null> = {};
 
     const titulo = str(body.title, 200);
     if (titulo) cambios.title = titulo;
@@ -463,6 +463,23 @@ export async function POST(request: NextRequest) {
         if (!parseada.host) return error(`"${crudo}" no tiene dominio.`, 400);
         cambios.published_url = parseada.toString();
       }
+    }
+
+    // 2026-12-14: grabado o con IA, y la ficha de IA (análisis, guion y tres
+    // prompts para Google Flow). Lista blanca de claves y largo máximo.
+    if ('productionMode' in body) {
+      const modo = body.productionMode;
+      if (modo !== 'grabado' && modo !== 'ia') return error('El modo debe ser grabado o ia.', 400);
+      cambios.production_mode = modo;
+    }
+    if ('aiBrief' in body) {
+      const crudo = body.aiBrief && typeof body.aiBrief === 'object' ? (body.aiBrief as Record<string, unknown>) : {};
+      const ficha: Record<string, string> = {};
+      for (const k of ['analisis', 'guion', 'prompt_fondo', 'prompt_personaje', 'prompt_texto']) {
+        const v = str(crudo[k], 8000);
+        if (v) ficha[k] = v;
+      }
+      cambios.ai_brief = ficha;
     }
 
     if (!Object.keys(cambios).length) {

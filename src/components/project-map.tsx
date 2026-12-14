@@ -10,7 +10,6 @@ import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { VoteQuick } from './vote-quick';
 import { BOARD_COLUMNS } from '@/lib/queues';
 import { BoardControls, type BoardFilters } from './board-controls';
-import { FlowGuide } from './flow-guide';
 import { StartHere } from './start-here';
 import { ContentTypeTabs } from './content-type-tabs';
 import { OrigenTabs, type OrigenTab } from './origen-tabs';
@@ -327,14 +326,13 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
       <StartHere ideas={ideas} projectSlug={projectSlug} />
 
       {/* División orgánico / pauta: tabs limpias con conteo real. */}
-      <div className="mb-6">
+      {/* 2026-12-14: una sola fila de filtros. La guía de cinco pasos se quitó
+          del tablero: las columnas YA son los pasos, con su nombre y su conteo,
+          y repetirlas arriba empujaba el tablero fuera de la pantalla. */}
+      <div className="rr-filtros mb-4 flex flex-wrap items-center gap-2">
         <ContentTypeTabs value={contentType} onChange={setContentType} counts={counts} />
-        <div className="mt-2">
-          <OrigenTabs value={origen} onChange={setOrigen} counts={origenCounts} />
-        </div>
+        <OrigenTabs value={origen} onChange={setOrigen} counts={origenCounts} />
       </div>
-
-      <FlowGuide ideas={ideas} phase={filters.phase} onPhase={(phase) => onChange({ phase, act: 'all' })} />
 
       {/* La barra va FUERA del desplegable a propósito, y NO es sticky. El
           buscador tiene que estar a la vista antes de que nadie abra nada

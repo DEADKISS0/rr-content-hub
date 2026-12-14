@@ -193,6 +193,9 @@ export type EditableIdea = {
    */
   dueAt?: string | null;
   publishedUrl?: string | null;
+  /** 2026-12-14: grabado o con IA, y la ficha de IA. */
+  productionMode?: 'grabado' | 'ia';
+  aiBrief?: Record<string, string>;
 };
 
 /**
@@ -222,6 +225,8 @@ export async function updateIdea(
   // `undefined` = no tocar. `null` = borrar. Se distinguen a propósito.
   if (cambios.dueAt !== undefined) cuerpo.dueAt = cambios.dueAt;
   if (cambios.publishedUrl !== undefined) cuerpo.publishedUrl = cambios.publishedUrl;
+  if (cambios.productionMode !== undefined) cuerpo.productionMode = cambios.productionMode;
+  if (cambios.aiBrief !== undefined) cuerpo.aiBrief = cambios.aiBrief;
 
   const response = await postWorkspaceAction('update', cuerpo);
   if (!response) return { error: 'No se pudo contactar al servidor.' };
