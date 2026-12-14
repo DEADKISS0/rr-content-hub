@@ -62,7 +62,7 @@
 .rr-persona { display: flex; width: 100%; align-items: center; gap: .6rem; padding: .5rem .6rem; border-radius: var(--rr-r-sm); text-align: left; color: var(--blanco, #fff); transition: background .15s; }
 .rr-persona:hover { background: var(--blanco-10, #ffffff1a); }
 .rr-avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; font-weight: 700; color: #070001; background: var(--rr-mostaza); }
-.rr-aviso-lectura { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem; padding: .9rem 1.1rem; border-radius: var(--rr-r); color: var(--blanco-80, #ddd); background: linear-gradient(90deg, #be076d22, #973d8f14 60%, transparent); border: 1px solid #be076d55; animation: rr-pop .3s ease both; }
+.rr-aviso-lectura { position: relative; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem; padding: .9rem 1.1rem; border-radius: var(--rr-r); color: var(--blanco-80, #ddd); background: linear-gradient(90deg, #be076d22, #973d8f14 60%, transparent); border: 1px solid #be076d55; animation: rr-pop .3s ease both; }
 @media (min-width: 768px) { .rr-aviso-lectura { margin: 1rem 2.5rem 0; } }
 
 /* Cómo se produce: se graba / con IA. */
