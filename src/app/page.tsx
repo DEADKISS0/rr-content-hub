@@ -106,7 +106,7 @@ export default async function Home() {
 
   const internos = new Set([ESPACIO_INTERNO, ...(catalogoPreview?.projects.filter((p) => p.operativo === 'interno').map((p) => p.slug) ?? [])]);
   const clientesFlujo: ClienteFlujo[] = conConteo.map(({ cliente, ideas }) => {
-    const modoDe = (i: { production_mode?: string | null }) => (i.production_mode === 'ia' ? 'ia' : 'grabado');
+    const modoDe = (i: unknown) => ((i as { production_mode?: string | null }).production_mode === 'ia' ? 'ia' : 'grabado');
     const conteo = {} as ClienteFlujo['conteo'];
     for (const modo of ['all', 'grabado', 'ia'] as Modo[]) {
       const delModo = ideas.filter((i) => modo === 'all' || modoDe(i) === modo);
