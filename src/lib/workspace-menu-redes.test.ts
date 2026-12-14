@@ -7,7 +7,7 @@ describe('menu lateral del hub', () => {
   it('incluye acceso directo al Plan de publicacion del cliente', () => {
     const contenido = readFileSync(shell, 'utf8');
 
-    expect(contenido).toMatch(/PLAN DE PUBLICACIÓN/);
+    expect(contenido).toMatch(/Plan de publicación/);
     expect(contenido).toMatch(/path: '\/redes'/);
     expect(contenido).toMatch(/icon: 'publish'/);
   });

@@ -1143,11 +1143,6 @@ export async function getClientesDeLaPersona(): Promise<{
   }
 
   const vacio = { abiertos: [], cerrados: [], actual: null as string | null };
-  if (DEMO_MODE) {
-    const corte = catalogoActualDePreview();
-    const proyectos = corte ? corte.projects.filter(estaAbiertoEnPreview) : demoProjects;
-    return { ...vacio, abiertos: proyectos.map((proyecto) => ({ ...proyecto, rol: 'client_viewer' })) };
-  }
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) return vacio;
 

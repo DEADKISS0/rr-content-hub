@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { DEMO_MODE } from '@/lib/demo-mode';
+import { planPublicacionDe } from '@/lib/social-planning';
 import { ProjectMap, type BoardIdea } from '@/components/project-map';
 import { Icon } from '@/components/ui/icons';
 import { ROLE_LABEL, esTerminal, type RoleKey } from '@/lib/flow';
@@ -40,7 +41,7 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
           )}
         </header>
 
-        <div className="rr-view-paths"><span>Mesa del equipo</span><Link href={`/revision-cliente/${projectSlug}`}>{DEMO_MODE ? "Probar vista del cliente" : "Vista del cliente"}</Link></div>
+        <div className="rr-view-paths"><span>Mesa del equipo</span><Link href={`/revision-cliente/${projectSlug}`}>{DEMO_MODE ? "Probar vista del cliente" : "Vista del cliente"}</Link>{planPublicacionDe(projectSlug) && <Link href={`/${projectSlug}/redes`}>Plan de publicación</Link>}</div>
 
         <div className="rr-desk-body">
           <section aria-labelledby="rr-workspaces-heading">

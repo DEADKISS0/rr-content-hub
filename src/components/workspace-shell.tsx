@@ -14,6 +14,7 @@ import { AUTH_ENABLED } from '@/lib/mode';
 import { HubFooter } from '@/components/hub-footer';
 import { SelectorCliente, type ClienteParaPintar } from '@/components/selector-cliente';
 import { logoDeCliente } from '@/lib/logo-cliente';
+import { planPublicacionDe } from '@/lib/social-planning';
 
 /**
  * Cascarón del proyecto.
@@ -43,6 +44,9 @@ const PRINCIPAL: readonly Destino[] = [
   { label: 'Operación', path: '/operacion', help: 'Plan, producción y publicación', icon: 'map' },
   { label: 'Herramientas', path: '/herramientas', help: 'RR Imagen, RR Motion e IA', icon: 'spark' },
 ];
+// Viene de main (sandbox de redes). Solo aparece en el cliente que tiene plan,
+// hoy Wundeer: en los demás la ruta da 404 y el botón sobraría.
+const PLAN: Destino = { label: 'Plan de publicación', path: '/redes', help: 'Calendario de redes del cliente', icon: 'publish' };
 
 const STORAGE_KEY = 'rr-hub-aside';
 const STORAGE_EVENT = 'rr-hub-aside-change';
@@ -242,7 +246,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         )}
 
         <nav className="mt-2 space-y-1" aria-label="Menú principal">
-          {PRINCIPAL.map(enlace)}
+          {(planPublicacionDe(slug) ? [...PRINCIPAL, PLAN] : PRINCIPAL).map(enlace)}
         </nav>
 
         <div className="mt-auto space-y-3 border-t border-blanco-10 pt-3">

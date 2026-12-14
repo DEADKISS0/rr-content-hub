@@ -32,7 +32,7 @@ const securityHeaders = [
       // Video previews are iframed, not pictured. Without these the embed is
       // refused and the piece looks broken: the `frame-src` list was Drive and
       // Supabase only, so no social platform could ever load here.
-      "frame-src 'self' https://www.instagram.com https://instagram.com https://www.tiktok.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.facebook.com https://drive.google.com https://*.supabase.co https://*.google.com",
+      "frame-src 'self' https://www.instagram.com https://instagram.com https://www.tiktok.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.facebook.com https://drive.google.com https://*.supabase.co https://*.google.com https://commerce-wundeer-beta.up.railway.app",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

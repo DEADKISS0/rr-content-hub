@@ -59,7 +59,7 @@ describe('planDeHoy', () => {
     const plan = planDeHoy([pieza('q', 'pending_approval', { updated_at: '2026-11-20' })], 'edicion', AHORA);
     expect(plan.esperando[0].quieta).toBe(20);
     expect(plan.esperando[0].motivos).toContain('20 días sin moverse');
-    expect(plan.esperando[0].espera).toBe('CLIENTE');
+    expect(plan.esperando[0].espera).toBe('Cliente');
   });
 
   it('esFuncion valida lo que llega de la URL o del navegador', () => {

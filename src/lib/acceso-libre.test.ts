@@ -214,7 +214,8 @@ describe('la puerta del hub se queda abierta', () => {
     const c = codigo('src/lib/data.ts');
     const i = c.indexOf('export async function getClientesDeLaPersona');
     expect(i, 'no existe getClientesDeLaPersona').toBeGreaterThan(-1);
-    const cuerpo = c.slice(i, i + 1400);
+    const fin = c.indexOf('\nexport ', i + 1);
+    const cuerpo = c.slice(i, fin > 0 ? fin : undefined);
     // `if (!sesion) return vacio` es la trampa: vacio antes de mirar la base.
     expect(cuerpo).not.toMatch(/if \(!sesion\)\s*return\s*vacio/);
     // Y la portada tiene que poder seguir sin sesion.

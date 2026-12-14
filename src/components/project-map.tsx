@@ -525,6 +525,7 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
                                 al lado y no encima, para que no se confundan. */}
                             {fecha && <Chip icon="calendar" tone={vencido ? 'mostaza' : 'neutro'} title={`Salida ${fecha}`}>SALIDA {fecha}</Chip>}
                             <Chip icon={format.icon} tone="neutro">{format.label}</Chip>
+                            {idea.category && (<Chip tone="neutro">{idea.category}</Chip>)}
                             {idea.origen === 'asistente' && <IdeaOrigenTag origen={idea.origen} />}
                           </div>
                           {/* MOVER: el agarre para arrastrar y, para el dedo,

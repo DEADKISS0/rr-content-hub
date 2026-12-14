@@ -48,7 +48,7 @@ describe('la ficha de la idea muestra la portada', () => {
     // Ya NO antes de la descripción: la descripción va arriba del todo.
     expect(portada).toBeGreaterThan(descripcion);
     // Y la etiqueta que dice que es apoyo, no la pieza.
-    expect(ficha).toMatch(/FOTO DE APOYO/);
+    expect(ficha).toMatch(/Foto de apoyo/);
   });
 
   it('la ficha importa el componente que usa', () => {

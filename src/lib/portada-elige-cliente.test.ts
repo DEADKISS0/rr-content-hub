@@ -13,6 +13,7 @@ import { join } from 'node:path';
  * trata y elegir el proyecto".
  */
 const portada = readFileSync(join(process.cwd(), 'src/app/page.tsx'), 'utf8');
+const estilos = readFileSync(join(process.cwd(), 'src/app/rr-entrada.css'), 'utf8');
 const codigo = portada.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
 describe('la portada explica de que trata antes de dar cifras', () => {
@@ -104,12 +105,15 @@ describe('los botones flotantes no tapan el final de la portada', () => {
     // La causa no es el botón, que hace lo que debe, sino que la portada grew
     // hasta el borde inferior y el flotante vive ahí. El arreglo es espacio: la
     // página reserva el pie. Sin esto vuelve a pasar en cuanto la portada crece.
-    expect(codigo).toMatch(/pb-3\d/);
+    // El rediseño (2026-12-14) pasó la portada a CSS: el aire vive en
+    // `.rr-home-wrap`, el contenedor, como pide el test de abajo.
+    expect(codigo).toMatch(/className="rr-home-wrap"/);
+    expect(estilos).toMatch(/\.rr-home-wrap \{[^}]*padding:[^;}]* (8|9|1\d)rem;/);
   });
 
   it('el aire esta en el contenedor, no solo en el ultimo parrafo', () => {
     // Ponerlo solo en el cierre no sirve: el problema es a media pagina, donde la
     // rejilla de cuatro fases llega hasta abajo. Tiene que ser el contenedor.
-    expect(codigo).toMatch(/max-w-6xl[^"]*pb-3\d/);
+    expect(estilos).toMatch(/\.rr-home-wrap \{[^}]*max-width:[^}]*padding:[^;}]* (8|9|1\d)rem;/);
   });
 });
