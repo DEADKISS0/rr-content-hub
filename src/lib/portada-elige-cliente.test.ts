@@ -26,18 +26,20 @@ describe('la portada explica de que trata antes de dar cifras', () => {
   });
 
   it('dice que es esto y para que sirve, en la propia pagina', () => {
-    expect(portada).toMatch(/De idea .*a publicación/);
-    expect(portada).toMatch(/ordenar el contenido.*hasta su entrega/);
-    expect(portada).toMatch(/idea|Idea/);
-    expect(portada).toMatch(/guion|Guion|GUION/);
+    // 2026-12-14: la portada se rehízo como entrada en tres pasos.
+    expect(portada).toMatch(/De idea a publicación en tres pasos/);
+    expect(portada).toMatch(/<EntradaFlujo clientes=\{clientesFlujo\}/);
   });
 
-  it('muestra el flujo entero, no solo "entrar"', () => {
-    // Cuatro pasos: quien abre el link no sabe si mira un tablero, un CRM o un
-    // calendario. Se resuelve sin entrar.
-    for (const fase of ['LA IDEA', 'EL GUION', 'LA PRODUCCIÓN', 'LA SALIDA']) {
-      expect(portada).toContain(fase);
-    }
+  it('filtra desde el comienzo: cliente, tipo y etapa', () => {
+    const flujo = readFileSync(join(process.cwd(), 'src/components/entrada-flujo.tsx'), 'utf8');
+    for (const paso of ['Cliente', 'Tipo', 'Etapa', 'Se graba', 'Con IA']) expect(flujo).toContain(paso);
+    expect(flujo).toMatch(/\/ideas\$\{s \? `\?\$\{s\}` : ''\}/);
+  });
+
+  it('solo muestra clientes activos; los de pausa quedan plegados', () => {
+    expect(codigo).toMatch(/abiertos\.filter\(\(c\) => estaActivo\(c\.slug\)\)/);
+    expect(portada).toMatch(/En pausa/);
   });
 });
 
@@ -60,7 +62,8 @@ describe('la portada deja elegir proyecto', () => {
     // buscarlo, pero todos se ven: la decision sigue siendo de quien entra.
     expect(portada).toMatch(/sesion\.proyecto/);
     expect(portada).toMatch(/sesionActual/);
-    expect(portada).toMatch(/AQUÍ ESTÁS/);
+    const flujo = readFileSync(join(process.cwd(), 'src/components/entrada-flujo.tsx'), 'utf8');
+    expect(flujo).toMatch(/Aquí estás/);
   });
 
   it('el cliente de la cookie va primero, no solo marcado', () => {

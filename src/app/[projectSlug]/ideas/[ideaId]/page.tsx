@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { getIdea, getProject, getProfileName, getVotos, getPresencia, getEquipoVotante, getComentarios, getAssets, getTimeline, getCoverDelAnuncio } from '@/lib/data';
+import { driveDelProyecto, getIdea, getProject, getProfileName, getVotos, getPresencia, getEquipoVotante, getComentarios, getAssets, getTimeline, getCoverDelAnuncio } from '@/lib/data';
 import { rolEnProyecto } from '@/lib/project-guard';
 import { StatusBadge, STATUS_ICON } from '@/components/status-badge';
 import { IdeaActions } from '@/components/idea-actions';
@@ -8,6 +8,7 @@ import { EnhancedIdeaCollaboration } from '@/components/collaboration-enhanced';
 import { AssignOwner } from '@/components/assign-owner';
 import { IdeaEditor } from '@/components/idea-editor';
 import { FichaProduccion } from '@/components/ficha-ia';
+import { EditarPieza } from '@/components/editar-pieza';
 import type { FichaIa } from '@/lib/data';
 import { IdeaVoting } from '@/components/idea-voting';
 import { PanelPresencia } from '@/components/presencia-equipo';
@@ -160,8 +161,8 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
         <Breadcrumbs items={[
           { label: project.name, href: `/${projectSlug}` },
-          { label: 'BANCO', href: `/${projectSlug}/ideas` },
-          { label: idea.code ?? 'IDEA' },
+          { label: 'Piezas', href: `/${projectSlug}/ideas` },
+          { label: idea.title.length > 42 ? `${idea.title.slice(0, 40)}…` : idea.title },
         ]} />
         <StatusBadge status={idea.status} showStep animate />
       </div>
@@ -184,9 +185,48 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
         El orden que funciona es: acción, título, estado, referencia. Es lo que
         corresponde a la pregunta que trae a alguien aquí: "¿qué hago?".
       */}
-      <div data-guia="accion" className="brutal-panel anim-rise mb-7">
+      <div className="rr-pieza-cabecera mb-7 anim-rise">
+        <div>
+          <p className="eyebrow">{idea.content_type === 'organic' ? 'Orgánico' : 'Pauta'}{idea.category ? ` · ${idea.category}` : ''}</p>
+          <h1 className="display-title max-w-5xl">{idea.title}</h1>
+
+          <p className="mt-6 max-w-2xl text-base leading-7 text-blanco-60 sm:text-lg sm:leading-8">{idea.description}</p>
+
+          <div className="mt-6 flex flex-wrap items-center gap-2">
+            <Chip icon={format.icon as IconName} tone="blanco">{format.label}</Chip>
+            <Chip icon="pieces" tone="neutro">{idea.category ?? 'Sin categoría'}</Chip>
+            <IdeaOrigenChip origen={idea.origen} />
+            {days !== null && <Chip icon="clock" tone="neutro">{days === 0 ? 'Movida hoy' : `${days} ${days === 1 ? 'día' : 'días'} sin moverse`}</Chip>}
+            {/* La fecha de salida sale con nombre y distancia, no como dato crudo. */}
+            {salida && <Chip icon="calendar" tone={faltan?.vencido ? 'mostaza' : (faltan?.texto === 'hoy' ? 'fucsia' : 'neutro')}>
+              Sale el {salida}{faltan ? ` · ${faltan.texto}` : ''}
+            </Chip>}
+            {missing.length
+              ? <Chip icon="alert" tone="neutro">{missing.length} {missing.length === 1 ? 'dato' : 'datos'} por completar</Chip>
+              : <Chip icon="check" tone="neutro">Ficha completa</Chip>}
+          </div>
+
+          <div data-guia="estado" className="rr-estado-pieza mt-7">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center border border-blanco-30 text-blanco">
+                <Icon name={STATUS_ICON[idea.status as WorkflowStatus] ?? 'flag'} size={16} />
+              </span>
+              <div>
+                <p className="font-display text-xl font-bold text-blanco">{meta.label}</p>
+                <p className="mt-1 text-xs leading-5 text-blanco-60">{meta.blurb}</p>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <PhaseRail status={idea.status} />
+              {idea.status !== 'closed' && <span className="rr-ahora-actua">Ahora le toca: <b>{meta.who}</b></span>}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div data-guia="accion" className="brutal-panel rr-panel-accion anim-rise mb-8">
         <p className="eyebrow">Tu siguiente paso</p>
-        <h2 className="mt-3 font-display text-2xl font-bold text-blanco">Qué hacer ahora.</h2>
+        <h2 className="mt-1 font-display text-2xl font-bold text-blanco">Qué hacer ahora</h2>
         <div className="mt-5"><IdeaActions projectSlug={projectSlug} ideaId={ideaId} currentStatus={idea.status} role={rol} /></div>
         {/* La votación va pegada a la acción porque en `voting` ES la acción:
             quien entra a mirar la idea viene a decidir, no a leer. */}
@@ -211,45 +251,6 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
             justo antes de votar ("¿a quién le pregunto?"). */}
         <div className="mt-4">
           <PanelPresencia equipo={presencia} />
-        </div>
-      </div>
-
-      <div className="mb-8 border-b border-blanco-10 pb-8 anim-rise">
-        <div>
-          <p className="eyebrow">{idea.code ?? 'IDEA'} · {idea.content_type === 'organic' ? 'ORGÁNICO' : 'PAUTA'} · {idea.category}</p>
-          <h1 className="display-title max-w-5xl">{idea.title}</h1>
-
-          <p className="mt-6 max-w-2xl text-base leading-7 text-blanco-60 sm:text-lg sm:leading-8">{idea.description}</p>
-
-          <div className="mt-6 flex flex-wrap items-center gap-2">
-            <Chip icon={format.icon as IconName} tone="blanco">{format.label}</Chip>
-            <Chip icon="pieces" tone="neutro">{idea.category ?? 'SIN CATEGORÍA'}</Chip>
-            <IdeaOrigenChip origen={idea.origen} />
-            {days !== null && <Chip icon="clock" tone="neutro">{days === 0 ? 'HOY' : `${days} DÍAS SIN MOVERSE`}</Chip>}
-            {/* La fecha de salida sale con nombre y distancia, no como dato crudo. */}
-            {salida && <Chip icon="calendar" tone={faltan?.vencido ? 'mostaza' : (faltan?.texto === 'hoy' ? 'fucsia' : 'neutro')}>
-              SALIDA · {salida}{faltan ? ` · ${faltan.texto}` : ''}
-            </Chip>}
-            {missing.length
-              ? <Chip icon="alert" tone="neutro">{missing.length} DATOS POR COMPLETAR</Chip>
-              : <Chip icon="check" tone="neutro">FICHA COMPLETA</Chip>}
-          </div>
-
-          <div data-guia="estado" className="mt-7 border-l-4 border-blanco-40 bg-blanco-05 px-5 py-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center border border-blanco-30 text-blanco">
-                <Icon name={STATUS_ICON[idea.status as WorkflowStatus] ?? 'flag'} size={16} />
-              </span>
-              <div>
-                <p className="font-display text-xl font-bold text-blanco">{meta.label}</p>
-                <p className="mt-1 text-xs leading-5 text-blanco-60">{meta.blurb}</p>
-              </div>
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <PhaseRail status={idea.status} />
-              {idea.status !== 'closed' && <span className="font-mono text-[10px] text-blanco-50">AHORA ACTÚA: {meta.who}</span>}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -293,6 +294,9 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
 
       {/* El editor va pegado a la referencia, no escondido en un menú. Si lo que
           falta es el link, el botón tiene que estar donde se ve que falta. */}
+      <EditarPieza slug={projectSlug} ideaId={ideaId} drive={driveDelProyecto(project).drive_folder_id}
+        modo={(idea as unknown as { production_mode?: string }).production_mode === 'ia' ? 'ia' : 'grabado'} />
+
       <FichaProduccion
         ideaId={ideaId}
         puedeEditar={rol !== 'client_viewer'}

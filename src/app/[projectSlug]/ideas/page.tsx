@@ -15,8 +15,10 @@ export async function generateMetadata({ params }: { params: Promise<{ projectSl
   };
 }
 
-export default async function IdeasList({ params }: { params: Promise<{ projectSlug: string }> }) {
+export default async function IdeasList({ params, searchParams }: { params: Promise<{ projectSlug: string }>; searchParams?: Promise<{ modo?: string; etapa?: string }> }) {
   const { projectSlug } = await params;
+  const q = (await searchParams) ?? {};
+  const modo = q.modo === 'ia' || q.modo === 'grabado' ? q.modo : 'all';
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
 
@@ -43,7 +45,7 @@ export default async function IdeasList({ params }: { params: Promise<{ projectS
         </div>
       </header>
       <div className="mx-auto max-w-7xl px-4 py-6 md:px-10">
-        <div className="rr-ideas-board"><IdeasBoard ideas={ideas} projectSlug={projectSlug} role={veredicto.rol} /></div>
+        <div className="rr-ideas-board"><IdeasBoard ideas={ideas} projectSlug={projectSlug} role={veredicto.rol} inicial={{ modo, etapa: q.etapa }} /></div>
       </div>
     </main>
   );

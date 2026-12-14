@@ -62,10 +62,22 @@ export type BoardIdea = {
   talent_brief?: string | null;
   edit_brief?: string | null;
   script_content?: string | null;
+  /** Cómo se produce: `grabado` (cámara y rodaje) o `ia` (se genera). Sin dato = grabado. */
+  production_mode?: string | null;
 };
 
+/** Filtro de la portada y del tablero: se graba, con IA o todo. */
+export type ModoFiltro = 'all' | 'grabado' | 'ia';
+const MODOS: { key: ModoFiltro; label: string; icono: string }[] = [
+  { key: 'all', label: 'Todo', icono: '◎' },
+  { key: 'grabado', label: 'Se graba', icono: '🎥' },
+  { key: 'ia', label: 'Con IA', icono: '✨' },
+];
+const modoDe = (idea: BoardIdea): 'grabado' | 'ia' => (idea.production_mode === 'ia' ? 'ia' : 'grabado');
+
 type ContentTypeFilter = 'all' | 'organic' | 'paid';
-function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTypeFilter, origen: OrigenTab): boolean {
+function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTypeFilter, origen: OrigenTab, modo: ModoFiltro = 'all'): boolean {
+  if (modo !== 'all' && modoDe(idea) !== modo) return false;
   const query = filters.query.trim().toLowerCase();
   if (query) {
     const haystack = [idea.code, idea.title, idea.category, idea.description, idea.objective]
@@ -98,9 +110,13 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
  * recortaron a lo mínimo: crear vive en el header del shell y en los estados
  * vacíos, no repetido en cada sección. Cada filtro tiene un solo lugar.
  */
-export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; projectSlug: string; role: string }) {
+export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: BoardIdea[]; projectSlug: string; role: string; inicial?: { modo?: ModoFiltro; etapa?: string } }) {
   const router = useRouter();
-  const [filters, setFilters] = useState<BoardFilters>({ query: '', phase: 'all', act: 'all', view: 'map', category: 'all' });
+  // La portada manda `?modo=…&etapa=…`: el tablero abre ya filtrado por lo que
+  // se eligió allí (cliente → tipo → etapa).
+  const etapaInicial = BOARD_COLUMNS.some((c) => c.key === inicial?.etapa) ? (inicial!.etapa as string) : 'all';
+  const [filters, setFilters] = useState<BoardFilters>({ query: '', phase: etapaInicial, act: 'all', view: 'map', category: 'all' });
+  const [modo, setModo] = useState<ModoFiltro>(inicial?.modo ?? 'all');
   const [contentType, setContentType] = useState<ContentTypeFilter>('all');
   const [origen, setOrigen] = useState<OrigenTab>('all');
   const onChange = (next: Partial<BoardFilters>) => setFilters((current) => ({ ...current, ...next }));
@@ -166,7 +182,7 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
     () => ideas.map((idea) => (enMovimiento[idea.id] ? { ...idea, status: enMovimiento[idea.id] } : idea)),
     [ideas, enMovimiento],
   );
-  const visible = useMemo(() => conPendiente.filter((idea) => matches(idea, filters, contentType, origen)), [conPendiente, filters, contentType, origen]);
+  const visible = useMemo(() => conPendiente.filter((idea) => matches(idea, filters, contentType, origen, modo)), [conPendiente, filters, contentType, origen, modo]);
 
   /** Borra el pedido de una pieza. */
   const olvidar = useCallback((ideaId: string) => {
@@ -288,7 +304,8 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
   // hacía la pantalla «súper difícil de navegar». Ahora llega abierto siempre y
   // se puede plegar a mano.
   const [todasAbiertas, setTodasAbiertas] = useState<boolean | undefined>(true);
-  const dirty = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all' || contentType !== 'all' || origen !== 'all';
+  const dirty = filters.query !== '' || filters.phase !== 'all' || filters.act !== 'all' || contentType !== 'all' || origen !== 'all' || modo !== 'all';
+  const modoCounts = { all: ideas.length, grabado: ideas.filter((i) => modoDe(i) === 'grabado').length, ia: ideas.filter((i) => modoDe(i) === 'ia').length };
 
   const counts = {
     all: ideas.length,
@@ -330,6 +347,14 @@ export function ProjectMap({ ideas, projectSlug, role }: { ideas: BoardIdea[]; p
           del tablero: las columnas YA son los pasos, con su nombre y su conteo,
           y repetirlas arriba empujaba el tablero fuera de la pantalla. */}
       <div className="rr-filtros mb-4 flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="Cómo se produce" className="rr-modo">
+          {MODOS.map((m) => (
+            <button key={m.key} type="button" role="tab" aria-selected={modo === m.key}
+              onClick={() => setModo(m.key)} className="rr-modo-btn">
+              <span aria-hidden="true">{m.icono}</span> {m.label} <span className="rr-modo-n">{modoCounts[m.key]}</span>
+            </button>
+          ))}
+        </div>
         <ContentTypeTabs value={contentType} onChange={setContentType} counts={counts} />
         <OrigenTabs value={origen} onChange={setOrigen} counts={origenCounts} />
       </div>

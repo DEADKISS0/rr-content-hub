@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { postWorkspaceAction, transitionIdeaStatus, type TimelineEvent } from '@/lib/workspace-client';
+import { fechaHumana, actorHumano } from '@/lib/humano';
 import { STATUS_META, TONE_CLASS, allowedTransitions, statusMeta, waitingOn, ROLE_KEYS, PUEDE_BORRAR, PUEDE_BORRAR_ESTADOS, type RoleKey, type WorkflowStatus } from '@/lib/flow';
 import { PUBLIC_MODE } from '@/lib/mode';
 import { perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
@@ -174,7 +175,7 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
               className={`w-full px-5 py-4 text-left font-display font-bold ${index === 0 ? 'btn-brutal' : 'border border-blanco-20 bg-blanco-05 text-blanco-80'} transition-transform duration-150 active:translate-y-px`}
             >
               <span className="block">{busy && armadoEste ? 'REGISTRANDO…' : move.label}</span>
-              <span className="mt-1 block font-mono text-[10px] font-normal opacity-80">→ deja la pieza en {moveMeta.label} · le tocará a {moveMeta.who}</span>
+              <span className="mt-1 block text-xs font-normal opacity-80">Pasa a {moveMeta.label} · luego sigue {moveMeta.who}</span>
             </button>
             {armadoEste && armadoMeta && <div className="anim-slide-down mt-2 border border-blanco-40 bg-blanco-10 p-4">
               <p className="mono-label text-blanco-60">Confirma antes</p>
@@ -200,7 +201,7 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
     </div>}
 
     {history.length > 0 && <details className="border-t border-blanco-20 pt-4" open>
-      <summary className="cursor-pointer font-mono text-[10px] text-blanco-60">VER TRAZABILIDAD ({history.length})</summary>
+      <summary className="cursor-pointer text-sm text-blanco-70 hover:text-blanco">Historial de la pieza · {history.length}</summary>
       <ol className="mt-3 space-y-3">{history.map((event) => {
         /**
          * Un evento con `from_status === to_status` NO es una transición: es un
@@ -213,11 +214,11 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
           && event.fromStatus !== null
           && event.fromStatus === event.status;
         return <li key={event.id} className="border-l-2 border-blanco-20 pl-3 anim-slide">
-        <p className="font-mono text-[10px] text-blanco-50">{event.createdAt} · <span className="text-blanco">{event.actor}</span></p>
-        <p className="mt-1 font-mono text-[10px] text-blanco-60">
+        <p className="text-xs text-blanco-60">{fechaHumana(event.createdAt)} · <span className="text-blanco">{actorHumano(event.actor)}</span></p>
+        <p className="mt-1 text-xs font-semibold text-blanco-80">
           {soloMetadata
-            ? <span className="text-orquidea">SIN CAMBIO DE FASE</span>
-            : <>[{STATUS_META[event.status as WorkflowStatus]?.label ?? event.status}]</>}
+            ? <span className="text-orquidea">Sin cambio de etapa</span>
+            : <>{STATUS_META[event.status as WorkflowStatus]?.label ?? event.status}</>}
         </p>
         <p className="mt-1 text-xs leading-5 text-blanco-60">{event.note}</p>
       </li>; })}</ol>

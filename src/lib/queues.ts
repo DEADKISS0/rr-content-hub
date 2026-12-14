@@ -118,9 +118,9 @@ export const ESPERA_EQUIPO: readonly WorkflowStatus[] = [
 ] as const;
 
 export const BOARD_COLUMNS = [
-  { key: 'ideas', label: 'IDEAS', plain: 'Propuesta y decisión del cliente', statuses: byPhase('idea') },
-  { key: 'scripts', label: 'GUIONES', plain: 'Escritura y aprobación', statuses: byPhase('script') },
-  { key: 'production', label: 'PRODUCCIÓN', plain: 'Rodaje, edición y revisión final', statuses: [...byPhase('shoot'), ...byPhase('edit')] },
-  { key: 'published', label: 'PUBLICADO', plain: 'Ya salió a la cuenta', statuses: byPhase('live') },
-  { key: 'closed', label: 'DESCARTADAS', plain: 'No salió y no va a salir', statuses: byPhase('closed') },
+  { key: 'ideas', label: 'Ideas', plain: 'Propuesta y decisión del cliente', statuses: byPhase('idea') },
+  { key: 'scripts', label: 'Guiones', plain: 'Escritura y aprobación', statuses: byPhase('script') },
+  { key: 'production', label: 'Producción', plain: 'Rodaje, edición y revisión final', statuses: [...byPhase('shoot'), ...byPhase('edit')] },
+  { key: 'published', label: 'Publicado', plain: 'Ya salió a la cuenta', statuses: byPhase('live') },
+  { key: 'closed', label: 'Descartadas', plain: 'No salió y no va a salir', statuses: byPhase('closed') },
 ] as const;

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Latido } from '@/components/presencia-equipo';
 import { InstalarApp } from '@/components/instalar-app';
+import { EfectosPuntero } from '@/components/efectos-puntero';
 import './globals.css';
 import { RR_THEME_BOOTSTRAP } from '@/lib/rr-theme';
 
@@ -84,6 +85,7 @@ export default function RootLayout({
           nada: el endpoint contesta 401 y eso es lo correcto.
         */}
         <Latido />
+        <EfectosPuntero />
         {children}
         {/*
           El botón de instalar y el aviso de versión nueva viven aquí, en un solo

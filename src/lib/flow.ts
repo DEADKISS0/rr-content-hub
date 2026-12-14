@@ -128,8 +128,10 @@ export const STATUS_LABEL: Record<WorkflowStatus, string> = {
 };
 
 export const ROLE_LABEL: Record<RoleKey, string> = {
-  owner: 'OWNER', creator: 'CREATIVA', camera: 'CÁMARA', model: 'MODELO', editor: 'EDITOR',
-  publisher: 'PUBLISHER', media_buyer: 'PAUTA', client_approver: 'CLIENTE', client_viewer: 'CLIENTE (LECTURA)',
+  // 2026-12-14: en palabras, no en mayúsculas de sistema. «OWNER o CREATIVA o
+  // EDITOR» se leía como un error; «Dirección, Creativa o Edición» se lee.
+  owner: 'Dirección', creator: 'Creativa', camera: 'Cámara', model: 'Modelo', editor: 'Edición',
+  publisher: 'Publicación', media_buyer: 'Pauta', client_approver: 'Cliente', client_viewer: 'Cliente (lectura)',
 };
 
 type Transition = { to: WorkflowStatus; label: string; note: string; roles: 'team' | 'client' | 'all'; owners?: RoleKey[] };
@@ -491,7 +493,8 @@ export function waitingOn(status: WorkflowStatus): string {
   if (CLIENT_GATED.includes(status)) return 'el cliente';
   const owners = STATUS_OWNERS[status];
   if (!owners.length) return 'nadie por ahora';
-  return owners.map((role) => ROLE_LABEL[role]).join(' o ');
+  const nombres = owners.map((role) => ROLE_LABEL[role]);
+  return nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} o ${nombres[nombres.length - 1]}` : nombres[0];
 }
 
 /**
@@ -527,21 +530,21 @@ export type ToneKey = 'neutro' | 'mostaza' | 'fucsia' | 'orquidea';
 export type StatusMeta = { label: string; icon: string; tone: ToneKey; who: string; blurb: string };
 
 export const STATUS_META: Record<WorkflowStatus, StatusMeta> = {
-  draft: { label: 'BORRADOR', icon: '✎', tone: 'neutro', who: 'CREATIVA', blurb: 'Idea nueva; todavía nadie del equipo la ha mirado.' },
-  internal_review: { label: 'REVISIÓN INTERNA', icon: '◍', tone: 'orquidea', who: 'EQUIPO', blurb: 'El equipo la está mirando. Todavía no sale de la casa.' },
-  voting: { label: 'EN VOTACIÓN', icon: '⚖', tone: 'orquidea', who: 'EQUIPO', blurb: 'Votación abierta: sale al cliente si hay más votos a favor que en contra.' },
-  pending_approval: { label: 'ESPERA CLIENTE', icon: '⏱', tone: 'mostaza', who: 'CLIENTE', blurb: 'La propuesta está en manos del cliente para su decisión.' },
-  needs_changes: { label: 'AJUSTES PEDIDOS', icon: '↺', tone: 'fucsia', who: 'CREATIVA', blurb: 'El cliente pidió cambios; la pelota vuelve al equipo.' },
-  approved: { label: 'IDEA APROBADA', icon: '✓', tone: 'orquidea', who: 'CREATIVA', blurb: 'Dirección aprobada. Arranca la escritura del guion.' },
-  script_in_progress: { label: 'GUIÓN EN CURSO', icon: '✍', tone: 'orquidea', who: 'CREATIVA', blurb: 'Se está escribiendo el guion de la pieza.' },
-  pending_script_review: { label: 'GUIÓN POR APROBAR', icon: '⏱', tone: 'mostaza', who: 'CLIENTE', blurb: 'El guion espera la validación del cliente.' },
-  script_approved: { label: 'GUIÓN APROBADO', icon: '✓', tone: 'fucsia', who: 'CÁMARA', blurb: 'Listo para rodar. El equipo de cámara ya tiene su brief.' },
-  in_production: { label: 'GRABANDO', icon: '🎬', tone: 'fucsia', who: 'CÁMARA', blurb: 'Rodaje en curso; el crudo todavía no está cargado.' },
-  raw_uploaded: { label: 'CRUDO SUBIDO', icon: '⬆', tone: 'orquidea', who: 'EDITOR', blurb: 'El material crudo está cargado y listo para montaje.' },
-  editing: { label: 'EDITANDO', icon: '✏', tone: 'fucsia', who: 'EDITOR', blurb: 'Montaje en curso sobre el crudo.' },
-  ready_to_publish: { label: 'REVISIÓN FINAL', icon: '◎', tone: 'orquidea', who: 'OWNER · PUBLISHER', blurb: 'Corte listo; falta la última aprobación antes de salir.' },
-  published: { label: 'PUBLICADO', icon: '✓✓', tone: 'neutro', who: 'PUBLISHER', blurb: 'La pieza ya salió con su evidencia registrada.' },
-  closed: { label: 'CERRADO', icon: '⊗', tone: 'neutro', who: '—', blurb: 'Flujo terminado; se conserva todo el historial.' },
+  draft: { label: 'Borrador', icon: '✎', tone: 'neutro', who: 'Creativa', blurb: 'Idea nueva; todavía nadie del equipo la ha mirado.' },
+  internal_review: { label: 'Revisión interna', icon: '◍', tone: 'orquidea', who: 'Equipo', blurb: 'El equipo la está mirando. Todavía no sale de la casa.' },
+  voting: { label: 'En votación', icon: '⚖', tone: 'orquidea', who: 'Equipo', blurb: 'Votación abierta: sale al cliente si hay más votos a favor que en contra.' },
+  pending_approval: { label: 'Espera al cliente', icon: '⏱', tone: 'mostaza', who: 'Cliente', blurb: 'La propuesta está en manos del cliente para su decisión.' },
+  needs_changes: { label: 'Ajustes pedidos', icon: '↺', tone: 'fucsia', who: 'Creativa', blurb: 'El cliente pidió cambios; la pelota vuelve al equipo.' },
+  approved: { label: 'Idea aprobada', icon: '✓', tone: 'orquidea', who: 'Creativa', blurb: 'Dirección aprobada. Arranca la escritura del guion.' },
+  script_in_progress: { label: 'Guion en curso', icon: '✍', tone: 'orquidea', who: 'Creativa', blurb: 'Se está escribiendo el guion de la pieza.' },
+  pending_script_review: { label: 'Guion por aprobar', icon: '⏱', tone: 'mostaza', who: 'Cliente', blurb: 'El guion espera la validación del cliente.' },
+  script_approved: { label: 'Guion aprobado', icon: '✓', tone: 'fucsia', who: 'Cámara', blurb: 'Listo para rodar. El equipo de cámara ya tiene su brief.' },
+  in_production: { label: 'Grabando', icon: '🎬', tone: 'fucsia', who: 'Cámara', blurb: 'Rodaje en curso; el crudo todavía no está cargado.' },
+  raw_uploaded: { label: 'Crudo subido', icon: '⬆', tone: 'orquidea', who: 'Edición', blurb: 'El material crudo está cargado y listo para montaje.' },
+  editing: { label: 'Editando', icon: '✏', tone: 'fucsia', who: 'Edición', blurb: 'Montaje en curso sobre el crudo.' },
+  ready_to_publish: { label: 'Revisión final', icon: '◎', tone: 'orquidea', who: 'Dirección o Publicación', blurb: 'Corte listo; falta la última aprobación antes de salir.' },
+  published: { label: 'Publicado', icon: '✓✓', tone: 'neutro', who: 'Publicación', blurb: 'La pieza ya salió con su evidencia registrada.' },
+  closed: { label: 'Cerrado', icon: '⊗', tone: 'neutro', who: '—', blurb: 'Flujo terminado; se conserva todo el historial.' },
 };
 
 export function statusMeta(status: string): StatusMeta {

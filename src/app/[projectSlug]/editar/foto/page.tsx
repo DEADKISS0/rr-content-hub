@@ -1,17 +1,27 @@
 import { notFound, redirect } from 'next/navigation';
-import { getProject } from '@/lib/data';
+import { driveDelProyecto, getIdea, getProject } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Keep the project-aware Hub URL as the public entry point, then hand the
- * browser to the complete RR Imagen application. Its packaged Rust/WASM UI is
- * served unchanged so Content Hub uses the same interface shown in Craft.
+ * Abre RR Imagen con el contexto de la pieza.
+ *
+ * Santiago, 2026-12-14: lo que se edita tiene que volver fácil a la pieza y al
+ * Drive. Con `?pieza=<id>` el editor recibe la pieza, el cliente, el título y la
+ * carpeta de Drive; `public/editors/rr-puente.js` lee eso y muestra la barra
+ * para subir lo exportado o abrir la carpeta. Sin pieza abre el editor solo.
  */
-export default async function EditarFotoPage({ params }: { params: Promise<{ projectSlug: string }> }) {
+export default async function EditarFotoPage({ params, searchParams }: { params: Promise<{ projectSlug: string }>; searchParams?: Promise<{ pieza?: string }> }) {
   const { projectSlug } = await params;
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
 
-  redirect('/editors/rr-imagen/index.html');
+  const piezaId = ((await searchParams)?.pieza ?? '').slice(0, 64);
+  const idea = piezaId ? await getIdea(project.id, piezaId) : null;
+  if (!idea) redirect('/editors/rr-imagen/index.html');
+
+  const q = new URLSearchParams({ pieza: idea.id, cliente: projectSlug, titulo: idea.title ?? '' });
+  const drive = driveDelProyecto(project).drive_folder_id;
+  if (drive) q.set('drive', drive);
+  redirect(`/editors/rr-imagen/index.html?${q.toString()}`);
 }

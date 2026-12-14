@@ -13,6 +13,7 @@ import {
   type TimelineEvent,
 } from '@/lib/workspace-client';
 import { statusMeta } from '@/lib/flow';
+import { fechaHumana, actorHumano } from '@/lib/humano';
 import { esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
 import { SelectorPerfil } from '@/components/selector-perfil';
 import { EditorEmbebido } from '@/components/editor-embebido';
@@ -249,8 +250,8 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
     {lastMove && (
       <div className="mb-4 flex flex-wrap items-center gap-3 border border-blanco-20 bg-blanco-05 px-3 py-2">
         <span className="inline-flex h-2 w-2 shrink-0 bg-blanco-50 anim-pulse" aria-hidden />
-        <span className="font-mono text-[10px] text-blanco-50">ÚLTIMO MOVIMIENTO · {lastMove.createdAt}</span>
-        <span className="font-mono text-[10px] text-blanco">{lastMove.actor} → {statusMeta(lastMove.status).label.toUpperCase()}</span>
+        <span className="text-xs text-blanco-60">Último movimiento · {fechaHumana(lastMove.createdAt)}</span>
+        <span className="text-xs text-blanco">{actorHumano(lastMove.actor)} → {statusMeta(lastMove.status).label}</span>
         {timeline.length > 1 && <span className="font-mono text-[10px] text-blanco-50">· {timeline.length} MOVIMIENTOS REGISTRADOS</span>}
       </div>
     )}
@@ -293,7 +294,7 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
               <span className="border border-blanco-20 px-2 py-0.5 font-mono text-[10px] text-blanco-60">{comment.role}</span>
             </div>
             <p className="mt-2 text-sm leading-6 text-blanco-60">{comment.text}</p>
-            <p className="mt-2 font-mono text-[10px] text-blanco-40">{comment.createdAt}</p>
+            <p className="mt-2 text-xs text-blanco-60">{fechaHumana(comment.createdAt)}</p>
             <button 
               onClick={() => toggleResolved(comment)} 
               className="mt-3 font-mono text-[10px] text-blanco-60 underline hover:text-blanco"
@@ -435,7 +436,7 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
                 <span className="truncate text-blanco-60">{asset.kind} // {asset.name}</span>
                 <span className="text-blanco-60">{asset.version} · EDITAR AQUÍ</span>
               </div>
-              <span className="text-blanco-40 text-[10px]">{stageLabel(asset.stage)} · {asset.createdAt}</span>
+              <span className="text-blanco-40 text-[10px]">{stageLabel(asset.stage)} · {fechaHumana(asset.createdAt)}</span>
             </button>
           ))}
           

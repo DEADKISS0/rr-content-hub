@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/icons';
+import { estaActivo } from '@/lib/clientes-activos';
 
 /**
  * Selector de cliente, dentro del hub.
@@ -54,7 +55,7 @@ const ETIQUETA_ROL: Record<string, string> = {
 
 export function SelectorCliente({
   actual,
-  abiertos,
+  abiertos: todosAbiertos,
   cerrados,
   compacto = false,
 }: {
@@ -63,6 +64,8 @@ export function SelectorCliente({
   cerrados: ClienteParaPintar[];
   compacto?: boolean;
 }) {
+  // Solo los clientes activos (y el que estás mirando, aunque esté en pausa).
+  const abiertos = todosAbiertos.filter((c) => estaActivo(c.slug) || c.slug === actual);
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [cambiando, setCambiando] = useState<string | null>(null);
@@ -145,7 +148,7 @@ export function SelectorCliente({
         aria-haspopup="listbox"
         aria-label={`Cliente: ${actualData?.name ?? actual}. Cambiar de cliente`}
         title="Cambiar de cliente"
-        className={`group flex w-full items-center gap-2 border border-blanco-20 px-3 py-2 text-left transition-colors hover:border-blanco-40 ${compacto ? 'justify-center' : ''}`}
+        className={`group flex w-full items-center gap-2 rounded-xl border border-blanco-20 px-3 py-2 text-left transition-colors hover:border-blanco-40 ${compacto ? 'justify-center' : ''}`}
       >
         <span
           aria-hidden="true"
@@ -153,12 +156,12 @@ export function SelectorCliente({
           style={color ? { backgroundColor: color } : undefined}
         />
         <span className={`min-w-0 flex-1 ${compacto ? 'sr-only' : ''}`}>
-          <span className="block truncate font-mono text-[10px] tracking-[0.08em] text-blanco">
-            {(actualData?.name ?? actual).toUpperCase()}
+          <span className="block truncate text-sm font-semibold text-blanco">
+            {actualData?.name ?? actual}
           </span>
           {!compacto && (
-            <span className="block truncate font-mono text-[10px] text-blanco-50">
-              {abiertos.length > 1 ? `${abiertos.length} CLIENTES · CAMBIAR` : '1 CLIENTE'}
+            <span className="block truncate text-xs text-blanco-60">
+              {abiertos.length > 1 ? `Cambiar de cliente · ${abiertos.length}` : 'Tu cliente'}
             </span>
           )}
         </span>
