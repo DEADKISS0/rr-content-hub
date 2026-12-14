@@ -15,9 +15,9 @@ export function ContentTypeTabs({
   counts: { all: number; organic: number; paid: number };
 }) {
   const tabs: { key: ContentType; label: string; icon: 'leaf' | 'target' | 'grid' }[] = [
-    { key: 'all', label: 'TODO', icon: 'grid' },
-    { key: 'organic', label: 'ORGANICO', icon: 'leaf' },
-    { key: 'paid', label: 'PAUTA', icon: 'target' },
+    { key: 'all', label: 'Todo', icon: 'grid' },
+    { key: 'organic', label: 'Orgánico', icon: 'leaf' },
+    { key: 'paid', label: 'Pauta', icon: 'target' },
   ];
 
   const activeIndex = tabs.findIndex((t) => t.key === value);

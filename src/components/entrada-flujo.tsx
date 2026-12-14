@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 /**
  * La entrada del hub en tres pasos: cliente → cómo se produce → etapa.
@@ -50,7 +50,19 @@ export function EntradaFlujo({ clientes }: { clientes: ClienteFlujo[] }) {
   const [cliente, setCliente] = useState<ClienteFlujo | null>(null);
   const [modo, setModo] = useState<Modo | null>(null);
 
-  const ir = (n: number) => { setDir(n >= paso ? 'adelante' : 'atras'); setPaso(n); };
+  const caja = useRef<HTMLElement>(null);
+  // Al cambiar de paso, el panel sube a la vista: en pantallas bajas el paso
+  // siguiente quedaba debajo del borde y parecía que el clic no hacía nada.
+  const ir = (n: number) => {
+    setDir(n >= paso ? 'adelante' : 'atras');
+    setPaso(n);
+    requestAnimationFrame(() => {
+      const el = caja.current;
+      if (!el || el.getBoundingClientRect().top < 80) return;
+      const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' });
+    });
+  };
   const elegirCliente = (c: ClienteFlujo) => { setCliente(c); setModo(null); ir(1); };
   const elegirModo = (m: Modo) => { setModo(m); ir(2); };
 
@@ -64,7 +76,7 @@ export function EntradaFlujo({ clientes }: { clientes: ClienteFlujo[] }) {
   };
 
   return (
-    <section className="rr-flujo" aria-label="Elige qué vas a trabajar">
+    <section ref={caja} className="rr-flujo" aria-label="Elige qué vas a trabajar">
       {/* Pasos arriba: dónde estoy, qué elegí y cómo volver. */}
       <ol className="rr-stepper" style={{ ['--rr-avance' as string]: `${(paso / 2) * 100}%` }}>
         {PASOS.map((nombre, i) => {

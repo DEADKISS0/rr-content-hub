@@ -63,13 +63,13 @@ export function HubFooter({ slug, projectName }: { slug: string; projectName: st
 
         <nav aria-label="Enlaces del pie" className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link href={`/${slug}`} className="inline-flex min-h-[44px] items-center font-mono text-[11px] text-blanco-60 underline-offset-4 transition-colors hover:text-blanco hover:underline">
-            TABLERO
+            Tablero
           </Link>
           <Link href={`/${slug}/ideas`} className="inline-flex min-h-[44px] items-center font-mono text-[11px] text-blanco-60 underline-offset-4 transition-colors hover:text-blanco hover:underline">
-            BANCO DE IDEAS
+            Piezas
           </Link>
           <Link href={`/select-project`} className="inline-flex min-h-[44px] items-center font-mono text-[11px] text-blanco-60 underline-offset-4 transition-colors hover:text-blanco hover:underline">
-            CAMBIAR DE PROYECTO
+            Cambiar de cliente
           </Link>
         </nav>
       </div>

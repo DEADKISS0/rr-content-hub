@@ -83,8 +83,8 @@ export function StartHere({ ideas, projectSlug }: { ideas: Pieza[]; projectSlug:
                       aria-hidden
                     />
                     <span className="block font-mono text-xs text-blanco-50">
-                      {idea.code ?? 'IDEA'} · {esCliente ? 'ESPERA TU RESPUESTA' : `ESPERA A ${meta.who}`}
-                      {dias > 0 ? ` · ${dias} ${dias === 1 ? 'DÍA' : 'DÍAS'}` : ' · HOY'}
+                      {idea.code ?? 'IDEA'} · {esCliente ? 'Espera tu respuesta' : `Espera a ${meta.who}`}
+                      {dias > 0 ? ` · ${dias} ${dias === 1 ? 'día' : 'días'}` : ' · hoy'}
                     </span>
                     <span className="mt-1 block font-display text-lg font-bold leading-tight text-blanco group-hover:text-blanco-90 sm:text-xl">
                       {idea.title}

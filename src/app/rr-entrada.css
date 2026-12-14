@@ -84,11 +84,11 @@ html[data-rr-theme="light"] select, html[data-rr-theme="light"] option { color: 
 .rr-home .rr-brandbar { border-bottom-color: var(--rr-borde); }
 .rr-home .rr-brandbar > :last-child { margin-left: auto; }
 
-.rr-home-hero { padding: 2.2rem 0 1.6rem; animation: rr-entra-arriba .8s var(--rr-ease) both; }
+.rr-home-hero { padding: 1.4rem 0 1.1rem; animation: rr-entra-arriba .8s var(--rr-ease) both; }
 .rr-home-eyebrow { display: inline-flex; align-items: center; gap: .55rem; padding: .35rem .8rem; border-radius: 999px; font-size: .82rem; font-weight: 500; color: var(--rr-texto-2); background: rgba(255,255,243,.05); border: 1px solid var(--rr-borde); }
 .rr-punto-vivo { width: 8px; height: 8px; border-radius: 50%; background: #3fbf7f; box-shadow: 0 0 0 0 rgba(63,191,127,.6); animation: rr-latido 2.2s ease-out infinite; }
 @keyframes rr-latido { 0% { box-shadow: 0 0 0 0 rgba(63,191,127,.55); } 70% { box-shadow: 0 0 0 9px rgba(63,191,127,0); } 100% { box-shadow: 0 0 0 0 rgba(63,191,127,0); } }
-.rr-home-hero h1 { margin-top: 1rem; max-width: 15ch; font: 700 clamp(2.4rem, 6.4vw, 4.6rem)/1 'Space Grotesk', Arial, sans-serif; letter-spacing: -.045em; color: var(--rr-texto); }
+.rr-home-hero h1 { margin-top: 1rem; max-width: 24ch; font: 700 clamp(2.1rem, 4.4vw, 3.5rem)/1.02 'Space Grotesk', Arial, sans-serif; letter-spacing: -.045em; color: var(--rr-texto); }
 .rr-home-hero h1 em { font-style: normal; background: linear-gradient(100deg, #ff4fa6, #be076d 35%, #973d8f 65%, #ded116); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: rr-degradado 7s ease-in-out infinite alternate; }
 @keyframes rr-degradado { to { background-position: 100% 0; } }
 .rr-home-bajada { margin-top: 1rem; max-width: 38rem; font-size: 1.05rem; line-height: 1.55; color: var(--rr-texto-2); }
@@ -124,7 +124,8 @@ html[data-rr-theme="light"] select, html[data-rr-theme="light"] option { color: 
 
 /* ── Opciones (tarjetas grandes) ──────────────────────────────────────── */
 .rr-opciones { display: grid; gap: .85rem; }
-.rr-opciones-clientes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.rr-opciones-clientes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+@media (min-width: 1024px) { .rr-opciones-clientes { grid-template-columns: repeat(4, 1fr); } }
 .rr-opciones-modo { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .rr-opciones-etapa { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); }
 .rr-opcion {
@@ -250,3 +251,9 @@ html[data-rr-theme="light"] .rr-etapa-cuenta { color: #070001; }
   .rr-opcion, .rr-opcion-logo, .rr-modo-icono, .rr-etapa-cuenta, .rr-opcion-flecha, .rr-stepper::after { transition: none !important; }
   .rr-opcion:hover { transform: none; }
 }
+
+/* Ronda 2 de revisión: nada de mayúsculas sostenidas ni letra de código en la
+   interfaz. Se leía como una terminal; ahora todo va en tipo de oración y en
+   Space Grotesk, que es la letra de la marca para leer. */
+.uppercase { text-transform: none !important; }
+.font-mono { font-family: 'Space Grotesk', Arial, sans-serif !important; letter-spacing: 0 !important; }

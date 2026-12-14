@@ -640,7 +640,7 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
       ) : (
         <div key="list-view" className="view-in border border-blanco-20">
           <div className="hidden grid-cols-[6rem_1fr_auto_auto_2px_auto] gap-4 border-b border-blanco-20 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.08em] text-blanco-60 lg:grid">
-            <span>CÓDIGO</span><span>PIEZA</span><span>INFO</span><span>ESPERA A</span><span /><span>ESTADO</span>
+            <span>Código</span><span>Pieza</span><span>Info</span><span>Espera a</span><span /><span>Estado</span>
           </div>
           {visible.map((idea, rowIndex) => {
             const meta = statusMeta(idea.status);
