@@ -1,96 +1,157 @@
 'use client';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getIdeaScriptVersions, saveIdeaScript } from '@/lib/workspace-client';
-import { RoleKey } from '@/lib/flow';
+import { PUEDE_ESCRIBIR_GUION, type RoleKey } from '@/lib/flow';
+import { scriptReadBlocks } from '@/lib/script-read-blocks';
 
-export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initialScript: string }) {
-  const [content, setContent] = useState(initialScript ?? '');
+const MAX_SCRIPT = 60_000; // El mismo límite que /api/workspace/script.
+type Revision = { id: string; content: string; version_label: string; created_at: string };
+const CUE = /^(\s*(?:visual|imagen|plano|c[aá]mara|acci[oó]n|locuci[oó]n|voz(?:[ \t]+en[ \t]+off)?|di[aá]logo|texto(?:[ \t]+en[ \t]+pantalla)?|sobreimpreso|audio|m[uú]sica|sfx|b-roll|edici[oó]n|cta)\s*:)(.*)$/iu;
+
+function ScriptText({ text }: { text: string }) {
+  return (
+    <div className="whitespace-pre-wrap [overflow-wrap:anywhere] text-base leading-7 text-blanco-80">
+      {text.split('\n').map((line, index) => {
+        const cue = line.match(CUE);
+        return <span className="block min-h-[1lh]" key={index}>{cue ? <><strong className="text-blanco">{cue[1]}</strong>{cue[2]}</> : line}</span>;
+      })}
+    </div>
+  );
+}
+
+export function ScriptEditor({ ideaId, initialScript, role }: {
+  ideaId: string;
+  initialScript: string;
+  role: RoleKey | null;
+}) {
+  const [saved, setSaved] = useState(initialScript);
+  const [draft, setDraft] = useState(initialScript);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [versions, setVersions] = useState<Array<{ id: string; content: string; version_label: string; created_at: string }>>([]);
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [versions, setVersions] = useState<Revision[] | null>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const editable = role !== null && PUEDE_ESCRIBIR_GUION.includes(role);
+  const blocks = scriptReadBlocks(saved);
 
   useEffect(() => {
-    void getIdeaScriptVersions({ ideaId, role: 'owner' as RoleKey }).then((response) => {
-      if (response.versions) setVersions(response.versions);
-    });
-  }, [ideaId]);
-
-  const handleSave = useCallback(async () => {
-    setSaving(true);
-    const { error } = await saveIdeaScript({ ideaId, script: content, role: 'owner' as RoleKey });
-    setSaving(false);
-    if (error) {
-      setNotice(`Error al guardar: ${error}`);
-      return;
+    if (editing) textarea.current?.focus();
+    else if (restoreFocus.current) {
+      editButton.current?.focus();
+      restoreFocus.current = false;
     }
-    setNotice('✓ Guion guardado correctamente');
-    setEditing(false);
-    setTimeout(() => setNotice(''), 3000);
-  }, [content, ideaId]);
+  }, [editing]);
 
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setContent(e.target.value);
-  }, []);
+  async function loadHistory() {
+    if (!role || !editable) return;
+    try {
+      const response = await getIdeaScriptVersions({ ideaId, role });
+      if (response.versions) setVersions(response.versions);
+      else setNotice({ text: 'No se pudo cargar el historial. Inténtalo de nuevo.', error: true });
+    } catch {
+      setNotice({ text: 'No se pudo cargar el historial. Inténtalo de nuevo.', error: true });
+    }
+  }
+
+  async function save() {
+    const text = draft.trim();
+    if (!role || !editable || saving || !text || draft.length > MAX_SCRIPT || text === saved.trim()) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const { error } = await saveIdeaScript({ ideaId, script: text, role });
+      if (error) {
+        setNotice({ text: 'No se pudo guardar: ' + error, error: true });
+        return;
+      }
+      setSaved(text);
+      restoreFocus.current = true;
+      setEditing(false);
+      setNotice({ text: 'Guion guardado.', error: false });
+      if (versions !== null) void loadHistory();
+    } catch {
+      setNotice({ text: 'No se pudo guardar. El borrador sigue aquí; intenta de nuevo.', error: true });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <section className="border border-blanco-20 bg-blanco-05 p-5 sm:p-7 anim-rise">
-      <div className="flex items-center justify-between">
-        <p className="mono-label text-blanco-50">Guion</p>
-        <button
-          onClick={() => setEditing(!editing)}
-          className="font-mono text-[10px] text-blanco-60 border border-blanco-20 px-2 py-1 hover:border-blanco-40 hover:text-blanco"
-        >
-          {editing ? 'CANCELAR' : '✎ EDITAR GUION'}
-        </button>
+    <section id="guion" aria-labelledby="guion-titulo" className="mb-8 min-w-0 scroll-mt-24 border border-blanco-20 bg-blanco-05 p-4 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="eyebrow">Producción · Guion</p>
+          <h2 id="guion-titulo" className="mt-2 font-display text-2xl font-bold text-blanco sm:text-3xl">Guion completo</h2>
+          {!editing && blocks.some(block => block.heading) && (
+            <p className="mt-2 text-sm text-blanco-70">
+              {blocks.filter(block => block.heading).length} bloques · texto completo
+            </p>
+          )}
+        </div>
+        {editable && !editing && (
+          <button ref={editButton} type="button" className="btn-ghost min-h-11 px-3 text-xs"
+            onClick={() => { setDraft(saved); setNotice(null); setEditing(true); }}>
+            {saved.trim() ? 'Editar guion' : 'Escribir guion'}
+          </button>
+        )}
       </div>
 
-      <h2 className="mt-3 font-display text-2xl font-bold text-blanco sm:text-3xl">El plan de la pieza.</h2>
-
-      {editing ? (
-        <div className="mt-6 space-y-4">
-          <textarea
-            ref={textareaRef}
-            value={content}
-            onChange={handleChange}
-            className="w-full min-h-[200px] bg-negro border border-blanco-30 p-4 font-mono text-sm leading-6 text-blanco focus:outline-none focus:border-blanco-40 resize-none"
-            placeholder="Escribe el desglose, ganchos, llamada a la acción y bloques del guion..."
-          />
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] text-blanco-40">
-              {content.length} / 5000 caracteres
-            </span>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="btn-brutal text-xs"
-            >
-              {saving ? 'GUARDANDO…' : 'GUARDAR CAMBIOS →'}
-            </button>
+      {editable && editing ? (
+        <form className="mt-5 space-y-3" aria-busy={saving} onSubmit={event => { event.preventDefault(); void save(); }}>
+          <label htmlFor="guion-texto" className="sr-only">Texto completo del guion</label>
+          <textarea id="guion-texto" ref={textarea} value={draft} onChange={event => setDraft(event.target.value)}
+            aria-describedby="guion-limite" readOnly={saving}
+            className="min-h-72 w-full resize-y border border-blanco-30 bg-negro p-3 text-base leading-7 text-blanco focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mostaza"
+            placeholder="Escena 1 — Apertura&#10;Visual:&#10;Locución:&#10;Texto en pantalla:" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p id="guion-limite" className="text-sm text-blanco-70">
+              {draft.length.toLocaleString('es-CO')} / 60 000 caracteres{draft.length > MAX_SCRIPT && ' · Reduce el texto para guardar.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={saving} className="btn-ghost min-h-11"
+                onClick={() => { setDraft(saved); setNotice(null); restoreFocus.current = true; setEditing(false); }}>Cancelar</button>
+              <button type="submit" disabled={saving || !draft.trim() || draft.length > MAX_SCRIPT || draft.trim() === saved.trim()}
+                className="btn-brutal min-h-11 text-sm">
+                {saving ? 'Guardando…' : 'Guardar guion'}
+              </button>
+            </div>
           </div>
+        </form>
+      ) : blocks.length ? (
+        <div className="mt-4 max-w-4xl space-y-3">
+          {blocks.map((block, index) => (
+            <div key={index} className="min-w-0 border border-blanco-20 bg-negro/40 p-3 sm:p-5">
+              {block.heading && <h3 className="mb-2 text-base font-bold text-mostaza [overflow-wrap:anywhere]">{block.heading}</h3>}
+              {block.text && <ScriptText text={block.text} />}
+            </div>
+          ))}
         </div>
       ) : (
-        <div className="mt-6 whitespace-pre-wrap border-l-4 border-blanco-20 bg-negro/40 p-5 text-sm leading-7 text-blanco-60">
-          {content || 'Aún no hay guion registrado. Haz clic en "Editar Guion" para redactarlo.'}
-        </div>
-      )}
-
-      {notice && (
-        <p className="mt-3 border border-blanco-20 bg-blanco-05 p-2 font-mono text-[10px] text-blanco">
-          {notice}
+        <p className="mt-4 border border-dashed border-blanco-20 p-4 text-sm leading-6 text-blanco-70">
+          Todavía no hay guion en esta pieza.
         </p>
       )}
-      {versions.length > 0 && (
-        <details className="mt-4 border-t border-blanco-20 pt-4">
-          <summary className="cursor-pointer font-mono text-[10px] text-blanco-60">HISTORIAL · {versions.length} REVISIONES</summary>
-          <div className="mt-3 space-y-3">
-            {versions.map((version) => (
-              <article key={version.id} className="border border-blanco-20 p-3">
-                <p className="font-mono text-[10px] text-blanco-50">{version.version_label} · {version.created_at}</p>
-                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs text-blanco-70">{version.content}</pre>
-              </article>
+
+      <div aria-live="polite">{notice && <p role={notice.error ? 'alert' : undefined}
+        className="mt-3 border border-blanco-20 px-3 py-2 text-sm text-blanco">{notice.text}</p>}</div>
+
+      {editable && !editing && (
+        <details className="mt-4 border-t border-blanco-20 pt-3" onToggle={event => {
+          if (event.currentTarget.open && versions === null) void loadHistory();
+        }}>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm text-blanco-70">
+            Historial del guion{versions?.length ? ' · ' + versions.length + ' revisiones' : ''}
+          </summary>
+          {versions?.length === 0 && <p className="text-sm text-blanco-70">Todavía no hay revisiones.</p>}
+          <div className="space-y-3">
+            {versions?.map(version => (
+              <details key={version.id} className="border border-blanco-20 p-3">
+                <summary className="cursor-pointer text-sm text-blanco-80">{version.version_label} · {version.created_at.slice(0, 10)}</summary>
+                <div className="mt-2"><ScriptText text={version.content} /></div>
+              </details>
             ))}
           </div>
         </details>

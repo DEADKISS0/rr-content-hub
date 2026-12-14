@@ -25,7 +25,7 @@ import { formatOf } from '@/components/ui/cover';
 import { PhaseRail, briefState } from '@/components/ui/meter';
 import { PanelFaltan } from '@/components/panel-faltan';
 import { Icon, type IconName } from '@/components/ui/icons';
-import { statusMeta, productionStep, daysSince, type WorkflowStatus } from '@/lib/flow';
+import { statusMeta, productionStep, daysSince, type WorkflowStatus, type RoleKey } from '@/lib/flow';
 
 /**
  * Ficha de una pieza.
@@ -138,6 +138,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
     : raw
       ? [raw]
       : [];
+  const hasScript = Boolean(idea.script_content?.trim());
   const meta = statusMeta(idea.status);
   const inProduction = productionStep(idea.status) >= 0;
   const format = formatOf(idea.category, idea.content_type);
@@ -189,6 +190,9 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
         <div>
           <p className="eyebrow">{idea.content_type === 'organic' ? 'Orgánico' : 'Pauta'}{idea.category ? ` · ${idea.category}` : ''}</p>
           <h1 className="display-title max-w-5xl">{idea.title}</h1>
+          <a href="#guion" className="btn-brutal mt-4 inline-flex min-h-11 max-w-full items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mostaza">
+            <Icon name="pen" size={16} /> {hasScript ? 'Ver guion' : 'Ir al guion'}
+          </a>
 
           <p className="mt-6 max-w-2xl text-base leading-7 text-blanco-60 sm:text-lg sm:leading-8">{idea.description}</p>
 
@@ -253,6 +257,8 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
           <PanelPresencia equipo={presencia} />
         </div>
       </div>
+
+      <ScriptEditor ideaId={ideaId} initialScript={idea.script_content ?? ''} role={(rol ?? null) as RoleKey | null} key={ideaId} />
 
       {/* La referencia va a ancho completo, justo debajo del título y el estado.
           Estaba al final de la ficha, después de la trazabilidad: al abrir una
@@ -328,7 +334,6 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
 
       <div className="grid gap-6 lg:grid-cols-[1.25fr_.75fr]">
         <section className="space-y-5">
-          <ScriptEditor ideaId={ideaId} initialScript={idea.script_content ?? ''} />
           <div data-guia="comentarios">
             <EnhancedIdeaCollaboration
               projectSlug={projectSlug}
