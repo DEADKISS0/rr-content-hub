@@ -3,16 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { getIdeaScriptVersions, saveIdeaScript } from '@/lib/workspace-client';
 import { PUEDE_ESCRIBIR_GUION, type RoleKey } from '@/lib/flow';
-import { scriptReadBlocks } from '@/lib/script-read-blocks';
+import { scriptBlockType, scriptReadBlocks, scriptTrackLines } from '@/lib/script-read-blocks';
 
 const MAX_SCRIPT = 60_000; // El mismo límite que /api/workspace/script.
 type Revision = { id: string; content: string; version_label: string; created_at: string };
-const CUE = /^(\s*(?:visual|imagen|plano|c[aá]mara|acci[oó]n|locuci[oó]n|voz(?:[ \t]+en[ \t]+off)?|di[aá]logo|texto(?:[ \t]+en[ \t]+pantalla)?|sobreimpreso|audio|m[uú]sica|sfx|b-roll|edici[oó]n|cta)\s*:)(.*)$/iu;
+const CUE = /^(\s*(?:visual|imagen|plano|pregunta|c[aá]mara|acci[oó]n|locuci[oó]n|voz(?:[ \t]+en[ \t]+off)?|di[aá]logo|texto(?:[ \t]+en[ \t]+pantalla)?|sobreimpreso|audio|m[uú]sica|sfx|b-roll|edici[oó]n|cta)\s*:)(.*)$/iu;
 
-function ScriptText({ text }: { text: string }) {
+function ScriptText({ text, scene = false }: { text: string; scene?: boolean }) {
   return (
     <div className="whitespace-pre-wrap [overflow-wrap:anywhere] text-base leading-7 text-blanco-80">
-      {text.split('\n').map((line, index) => {
+      {scriptTrackLines(text, scene).map((line, index) => {
         const cue = line.match(CUE);
         return <span className="block min-h-[1lh]" key={index}>{cue ? <><strong className="text-blanco">{cue[1]}</strong>{cue[2]}</> : line}</span>;
       })}
@@ -87,7 +87,7 @@ export function ScriptEditor({ ideaId, initialScript, role }: {
           <h2 id="guion-titulo" className="mt-2 font-display text-2xl font-bold text-blanco sm:text-3xl">Guion completo</h2>
           {!editing && blocks.some(block => block.heading) && (
             <p className="mt-2 text-sm text-blanco-70">
-              {blocks.filter(block => block.heading).length} bloques · texto completo
+              Escenas y plan de producción · texto completo
             </p>
           )}
         </div>
@@ -122,12 +122,17 @@ export function ScriptEditor({ ideaId, initialScript, role }: {
         </form>
       ) : blocks.length ? (
         <div className="mt-4 max-w-4xl space-y-3">
-          {blocks.map((block, index) => (
-            <div key={index} className="min-w-0 border border-blanco-20 bg-negro/40 p-3 sm:p-5">
-              {block.heading && <h3 className="mb-2 text-base font-bold text-mostaza [overflow-wrap:anywhere]">{block.heading}</h3>}
-              {block.text && <ScriptText text={block.text} />}
-            </div>
-          ))}
+          {blocks.map((block, index) => {
+            const kind = scriptBlockType(block.heading);
+            return (
+              <div key={index} className={kind === 'plan'
+                ? 'min-w-0 border border-blanco-20 border-l-4 border-l-mostaza bg-mostaza-05 p-3 sm:p-5'
+                : 'min-w-0 border border-blanco-20 bg-negro/40 p-3 sm:p-5'}>
+                {block.heading && <h3 className="mb-2 text-base font-bold text-mostaza [overflow-wrap:anywhere]">{block.heading}</h3>}
+                {block.text && <ScriptText text={block.text} scene={kind === 'scene'} />}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <p className="mt-4 border border-dashed border-blanco-20 p-4 text-sm leading-6 text-blanco-70">

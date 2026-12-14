@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scriptReadBlocks } from './script-read-blocks';
+import { scriptBlockType, scriptReadBlocks, scriptTrackLines } from './script-read-blocks';
 
 describe('lectura de guion en la ficha', () => {
   it('trata los guiones vacíos y antiguos sin ocultar texto', () => {
@@ -26,5 +26,18 @@ describe('lectura de guion en la ficha', () => {
       { heading: 'Rodaje:', text: 'Tomar un plano general.' },
       { heading: 'Posproducción:', text: 'Agregar subtítulos.' },
     ]);
+  });
+
+  it('distingue las áreas de producción, rodaje, edición e IA sin perder el texto', () => {
+    const blocks = scriptReadBlocks('Guion de rodaje · O6 · 48 s\n\nProducción, locación y reparto: Salón; dos personas.\n\n00–07 | Escena 1\nCámara: Plano general. Audio: Voz.\n\nEdición: Subtítulos.\nIA / alternativa: Foto de producto.');
+    expect(blocks.map(block => [block.heading, scriptBlockType(block.heading)])).toEqual([
+      [null, 'intro'],
+      ['Producción, locación y reparto:', 'plan'],
+      ['00–07', 'scene'],
+      ['Edición:', 'plan'],
+      ['IA / alternativa:', 'plan'],
+    ]);
+    expect(scriptTrackLines(blocks[2].text, true)).toEqual(['Escena 1', 'Cámara: Plano general.', 'Audio: Voz.']);
+    expect(scriptTrackLines(blocks[1].text, false)).toEqual(['Salón; dos personas.']);
   });
 });
