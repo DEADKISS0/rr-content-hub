@@ -14,7 +14,7 @@ export default async function Publications({ params }: { params: Promise<{ proje
     owner="PUBLISHER · MEDIA BUYER · OWNER"
     guide="Aquí se programan únicamente piezas con revisión final. Registra plataforma, copy, fecha y enlace de salida desde la ficha."
     notice={{
-      title: '[CÓMO SE PROGRAMA UNA SALIDA]',
+      title: 'Cómo se programa una salida',
       body: 'Cada ficha tiene dos campos que se editan desde "EDITAR DATOS": la fecha de salida y el enlace donde quedó publicada. MEDIDO 2026-10-01: las columnas due_at y published_url existen en la base y funcionan — lo que antes esta pantalla decía que faltaba, ya está. Ninguna idea de este proyecto tiene fecha puesta todavía: eso no es una limitación del Hub, es trabajo del equipo.',
     }}
     ideas={ideas}

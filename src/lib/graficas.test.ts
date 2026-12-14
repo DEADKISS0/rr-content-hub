@@ -59,7 +59,7 @@ describe('la fase se cuenta en el orden del flujo, no por cantidad', () => {
     // pintan las que tienen filas, las dos desaparecen y el tablero miente.
     const g = graficaPorFase([idea('x', 'draft', 'FIT', 'organic')]);
     const etiquetas = g.barras.map((b) => b.etiqueta);
-    expect(etiquetas).toContain('EN VOTACIÓN');
+    expect(etiquetas).toContain(STATUS_LABEL.voting);
     expect(etiquetas).toContain(STATUS_LABEL.published);
     expect(g.barras.find((b) => b.etiqueta === STATUS_LABEL.published)?.valor).toBe(0);
   });

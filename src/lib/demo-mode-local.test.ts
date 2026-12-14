@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('server-only', () => ({}));
 vi.stubEnv('NEXT_PUBLIC_HUB_DEMO', 'true');
 vi.mock('./supabase/service', () => ({
   createServiceClient: vi.fn(async () => null),

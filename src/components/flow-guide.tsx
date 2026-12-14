@@ -162,7 +162,7 @@ function firstActor(ideas: { status: string }[], statuses: readonly string[]): s
   if (!inStep.length) return 'NADIE ESPERANDO';
   const actors = inStep.map((idea) => statusMeta(idea.status as WorkflowStatus).who);
   const unique = Array.from(new Set(actors));
-  return `ESPERA A: ${unique.slice(0, 2).join(' · ')}`;
+  return `Espera a: ${unique.slice(0, 2).join(' · ')}`;
 }
 
 /**

@@ -127,7 +127,7 @@ export function NewIdeaForm({ projectSlug, projectId, anuncios, usosPorAnuncio }
   }
 
   return <form onSubmit={submit} className="mt-10 space-y-6">
-    <div className="border-l-2 border-blanco-20 bg-blanco-05 px-4 py-3 font-mono text-[10px] leading-5 text-blanco-60">[CAPTURA GUIADA] Pega la referencia, escribe título y objetivo. El sistema prepara un primer brief para cámara, modelo, edición y guion; cada rol lo puede afinar después.</div>
+    <div className="border-l-2 border-blanco-20 bg-blanco-05 px-4 py-3 font-mono text-[10px] leading-5 text-blanco-60">Captura guiada Pega la referencia, escribe título y objetivo. El sistema prepara un primer brief para cámara, modelo, edición y guion; cada rol lo puede afinar después.</div>
 
     {/* El aviso vive ARRIBA, a la vista, no debajo de ocho bloques. Antes se
         pintaba después del brief y del guion: quien hacía clic veía el botón
@@ -225,7 +225,7 @@ export function NewIdeaForm({ projectSlug, projectId, anuncios, usosPorAnuncio }
         más de la ficha. */}
     <section className="border-l-4 border-l-mostaza/70 border-y border-r border-blanco-20 bg-blanco-05">
       <header className="border-b border-blanco-20 px-5 py-4">
-        <p className="eyebrow text-mostaza">[LO QUE EL EQUIPO VA A EJECUTAR]</p>
+        <p className="eyebrow text-mostaza">Lo que el equipo va a hacer</p>
         <h2 className="mt-2 font-display text-xl font-bold text-blanco">El brief que se genera al guardar</h2>
         <p className="mt-2 text-sm leading-6 text-blanco-60">
           Se arma con tu título, tu objetivo y la referencia que pegaste. Léelo antes de crear: es lo que verá el equipo en cámara, talento y edición.

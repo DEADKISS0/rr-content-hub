@@ -39,19 +39,19 @@ export function StartHere({ ideas, projectSlug }: { ideas: Pieza[]; projectSlug:
     .sort((a, b) => b.dias - a.dias);
   const esperando = conDias;
 
-  const urgentes = esperando.slice(0, 5);
+  const urgentes = esperando.slice(0, 3);
   const cliente = esperando.filter(({ idea }) => actGroup(idea.status as WorkflowStatus) === 'cliente').length;
 
   return (
-    <section aria-labelledby="empezar-aqui" className="anim-rise mb-8 border border-blanco-20 bg-negro">
-      <div className="border-b border-blanco-20 px-5 py-4">
-        <p className="mono-label text-blanco-40">[EMPIEZA POR AQUÍ]</p>
-        <h2 id="empezar-aqui" className="mt-2 font-display text-2xl font-bold leading-tight text-blanco sm:text-3xl">
+    <section aria-labelledby="empezar-aqui" className="rr-empezar anim-rise mb-6 border border-blanco-20 bg-negro">
+      <div className="border-b border-blanco-20 px-4 py-3">
+        <p className="mono-label text-blanco-40">Empieza por aquí</p>
+        <h2 id="empezar-aqui" className="mt-1 font-display text-xl font-bold leading-tight text-blanco">
           {esperando.length === 0
             ? 'Hoy no hay nada parado.'
             : `Hay ${esperando.length} ${esperando.length === 1 ? 'pieza esperando' : 'piezas esperando'} respuesta.`}
         </h2>
-        <p className="mt-3 max-w-3xl text-base leading-7 text-blanco-60">
+        <p className="mt-1 max-w-3xl text-sm leading-6 text-blanco-60">
           {esperando.length === 0
             ? 'Todo avanza solo. Puedes bajar a ver el trabajo completo cuando quieras.'
             : cliente === esperando.length
@@ -83,8 +83,8 @@ export function StartHere({ ideas, projectSlug }: { ideas: Pieza[]; projectSlug:
                       aria-hidden
                     />
                     <span className="block font-mono text-xs text-blanco-50">
-                      {idea.code ?? 'IDEA'} · {esCliente ? 'ESPERA TU RESPUESTA' : `ESPERA A ${meta.who}`}
-                      {dias > 0 ? ` · ${dias} ${dias === 1 ? 'DÍA' : 'DÍAS'}` : ' · HOY'}
+                      {idea.code ?? 'IDEA'} · {esCliente ? 'Espera tu respuesta' : `Espera a ${meta.who}`}
+                      {dias > 0 ? ` · ${dias} ${dias === 1 ? 'día' : 'días'}` : ' · hoy'}
                     </span>
                     <span className="mt-1 block font-display text-lg font-bold leading-tight text-blanco group-hover:text-blanco-90 sm:text-xl">
                       {idea.title}

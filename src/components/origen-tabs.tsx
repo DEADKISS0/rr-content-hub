@@ -17,9 +17,9 @@ import { Icon, type IconName } from './ui/icons';
 export type OrigenTab = 'all' | 'manual' | 'asistente';
 
 const TABS: { key: OrigenTab; label: string; icon: IconName; ayuda: string }[] = [
-  { key: 'all', label: 'DE TODOS', icon: 'grid', ayuda: 'Todo, sin importar quién lo propuso' },
-  { key: 'manual', label: 'DEL EQUIPO', icon: 'user', ayuda: 'Las que escribió una persona del equipo' },
-  { key: 'asistente', label: 'DE HERMES', icon: 'spark', ayuda: 'Las que montó Hermes. Revísalas: no entran igual que una idea del equipo' },
+  { key: 'all', label: 'De todos', icon: 'grid', ayuda: 'Todo, sin importar quién lo propuso' },
+  { key: 'manual', label: 'Del equipo', icon: 'user', ayuda: 'Las que escribió una persona del equipo' },
+  { key: 'asistente', label: 'De Hermes', icon: 'spark', ayuda: 'Las que montó Hermes. Revísalas: no entran igual que una idea del equipo' },
 ];
 
 export function OrigenTabs({

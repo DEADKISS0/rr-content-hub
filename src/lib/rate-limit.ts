@@ -27,6 +27,29 @@ export const INTENTOS_MAXIMOS = 8;
 /** Ventana de la cuenta. Después, la cuenta vuelve a cero. */
 export const VENTANA_MS = 15 * 60 * 1000;
 
+/**
+ * La IP en la que se puede confiar para el límite.
+ *
+ * En Vercel el borde AÑADE la IP real del cliente al FINAL de
+ * `x-forwarded-for`; lo que va antes lo puso quien llama y lo controla.
+ * La primera entrada (la que se usaba antes) dejaba el límite en manos del
+ * cliente: con `x-forwarded-for: 1.2.3.4` en cada request el contador se
+ * reseteaba solo, y los 10.000 códigos de la puerta volvían a ser
+ * enumerables. Por eso la última: es la que añadió el borde.
+ *
+ * Sin XFF cae a `x-real-ip`, que también llena el borde. Y sin nada, un
+ * marcador fijo: todos los "desconocido" comparten un solo contador, que es
+ * más honesto que inventar una IP por request.
+ */
+export function ipDePeticion(headers: { get(name: string): string | null }): string {
+  const saltos = (headers.get('x-forwarded-for') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (saltos.length > 0) return saltos[saltos.length - 1];
+  return (headers.get('x-real-ip') ?? '').trim() || 'desconocido';
+}
+
 type Registro = { fallos: number; desde: number; hasta: number };
 
 /**

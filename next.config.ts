@@ -4,13 +4,8 @@ import type { NextConfig } from "next";
  * Security headers. The hub is a public read-only surface today, so it is also
  * the easiest thing on the internet to try to frame, embed or fingerprint.
  */
-const isDevelopment = process.env.NODE_ENV !== "production";
-const scriptSrc = [
-  "script-src 'self' 'unsafe-inline'",
-  isDevelopment ? "'unsafe-eval'" : "",
-  "https://platform.instagram.com",
-].filter(Boolean).join(" ");
-
+// Only the loopback playground uses the development compiler with fake data.
+const localPlayground = process.env.NODE_ENV === "development" && process.env.RR_FIVE_LOCAL_DEV === "1" && process.env.NEXT_PUBLIC_HUB_DEMO === "true";
 const securityHeaders = [
   // The hub must not be embeddable by others (clickjacking). This is about
   // OTHER sites framing US. It does not stop us framing Instagram in an
@@ -25,22 +20,19 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      // Next.js dev needs unsafe-eval for React call stacks; production keeps it out.
-      // platform.instagram.com is Meta's own embed script: it arrives from the
-      // `<script>` the InstagramEmbed component adds, so it must be allowed
-      // here or the preview silently never renders.
-      scriptSrc,
+      // Rust/WASM editors need WebAssembly compilation in the browser. This is
+      // narrower than `unsafe-eval`: it does not enable arbitrary string eval.
+      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'" + (localPlayground ? " 'unsafe-eval'" : "") + " https://platform.instagram.com https://apis.google.com https://accounts.google.com",
       // The embed injects inline styles into our document.
       "style-src 'self' 'unsafe-inline' https://platform.instagram.com",
       // Reference embeds and delivered media come from Supabase and Drive.
       "img-src 'self' data: blob: https:",
       "media-src 'self' blob: https:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com",
       // Video previews are iframed, not pictured. Without these the embed is
       // refused and the piece looks broken: the `frame-src` list was Drive and
-      // Supabase only, so no social platform could ever load here. Wundeer's
-      // sandbox prototype also lives on Railway and is embedded by `/wundeer/redes`.
-      "frame-src 'self' https://www.instagram.com https://instagram.com https://www.tiktok.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.facebook.com https://drive.google.com https://*.supabase.co https://commerce-wundeer-beta.up.railway.app",
+      // Supabase only, so no social platform could ever load here.
+      "frame-src 'self' https://www.instagram.com https://instagram.com https://www.tiktok.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.facebook.com https://drive.google.com https://*.supabase.co https://*.google.com https://commerce-wundeer-beta.up.railway.app",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -51,6 +43,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  devIndicators: localPlayground ? false : undefined,
   poweredByHeader: false,
   images: {
     formats: ['image/avif', 'image/webp'],
@@ -63,7 +56,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:path*", headers: securityHeaders },
+      { source: "/:path*", headers: localPlayground ? [...securityHeaders, { key: "Cache-Control", value: "no-store" }] : securityHeaders },
       // El service worker vive en el ambito raiz para poder cachear el armazon
       // de Next (`/_next/static/...`). Con el ambito por defecto (`/sw.js`)
       // notendria acceso a esas rutas y la app no arrancaria sin conexion.

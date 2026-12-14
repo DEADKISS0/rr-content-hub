@@ -1,0 +1,50 @@
+{
+  "example": true,
+  "business": {
+    "name": "Pesquera · ejemplo de estrategia",
+    "business_type": "Pescadería y distribución",
+    "sales_channel": "ambos",
+    "location": "Medellín",
+    "value_proposition": "Ejemplo por validar: productos del mar para hogares y negocios, con presentaciones según el pedido.",
+    "notes": "Datos ficticios. Validar cada hipótesis con el cliente antes de usarla en pauta."
+  },
+  "segments": [
+    {
+      "key": "madres", "name": "Madres cabeza de familia", "channel": "detal",
+      "description": "Personas que deciden y compran para su hogar. No se presuponen edad ni ingresos.",
+      "content_channels": ["WhatsApp", "Instagram"]
+    },
+    {
+      "key": "salud", "name": "Hogares que buscan opciones saludables", "channel": "detal",
+      "description": "Buscan ideas sencillas para organizar las comidas de la semana.",
+      "content_channels": ["Instagram", "TikTok"]
+    },
+    {
+      "key": "restaurantes", "name": "Restaurantes", "channel": "mayorista",
+      "description": "Compras recurrentes para un menú y servicio constantes.",
+      "content_channels": ["WhatsApp", "Instagram"]
+    },
+    {
+      "key": "hoteles", "name": "Hoteles y catering", "channel": "mayorista",
+      "description": "Pedidos planificados para eventos o cambios de ocupación.",
+      "content_channels": ["WhatsApp", "Facebook"]
+    }
+  ],
+  "pains": [
+    {"key":"frescura","segment":"madres","title":"No sé si el pescado está fresco","intensity":"alta","purchase_stage":"consideracion"},
+    {"key":"limpieza","segment":"madres","title":"No tengo tiempo para limpiarlo","intensity":"media","purchase_stage":"decision"},
+    {"key":"preparar","segment":"salud","title":"No sé cómo prepararlo entre semana","intensity":"media","purchase_stage":"descubrimiento"},
+    {"key":"entrega","segment":"restaurantes","title":"El proveedor puede incumplir una entrega","intensity":"alta","purchase_stage":"recompra"},
+    {"key":"frio","segment":"hoteles","title":"Falta claridad sobre la cadena de frío","intensity":"alta","purchase_stage":"consideracion"}
+  ],
+  "ideas": [
+    {"key":"guia-fresco","pain":"frescura","title":"Qué mirar antes de comprar pescado","hook":"Tres señales que puedes revisar antes de elegir","format":"carrusel","channel":"Instagram","cta":"Guarda la guía"},
+    {"key":"corte-listo","pain":"limpieza","title":"Cortes listos para cocinar","hook":"Del pedido a la sartén sin limpiar en casa","format":"reel","channel":"Instagram","cta":"Pregunta por las presentaciones"},
+    {"key":"menu","pain":"preparar","title":"Una receta para una noche entre semana","hook":"Una cena rápida con un solo sartén","format":"reel","channel":"TikTok","cta":"Guarda la receta"},
+    {"key":"pedidos","pain":"entrega","title":"Así se programa un pedido semanal","hook":"Qué confirmar con el proveedor para cuadrar compras y menú","format":"reel","channel":"Instagram","cta":"Pide una cotización por WhatsApp"},
+    {"key":"recibir","pain":"frio","title":"Qué verificar al recibir un pedido","hook":"Una lista corta para la recepción de producto","format":"foto","channel":"WhatsApp","cta":"Solicita la ficha de entrega"}
+  ],
+  "tests": [
+    {"idea":"pedidos","platform":"Instagram","hypothesis":"El reel sobre pedidos programados generará solicitudes de cotización de restaurantes.","result":null,"next_action":"Definir periodo y meta antes de lanzar la prueba."}
+  ]
+}

@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "./rr-studio.css";
+@import "./rr-theme.css";
+@import "./rr-pulido.css";
+@import "./rr-entrada.css";
 
 @theme {
   --color-fucsia: #be076d;
@@ -132,7 +136,10 @@
 }
 
 @layer base {
-  * { border-radius: 0 !important; }
+  /* 2026-12-14: aquí había `* { border-radius: 0 !important; }`. Al ir en capa
+     y con !important les ganaba a todas las esquinas suaves del rediseño, y por
+     eso la app seguía viéndose igual de cuadrada. Las esquinas las pone ahora
+     rr-pulido.css. */
   body { font-family: 'Space Grotesk', Arial, sans-serif; background: #070001; }
   .font-display { font-family: 'Space Grotesk', Arial, sans-serif; letter-spacing: -0.055em; }
   .font-mono, .mono-label, .eyebrow { font-family: 'DM Mono', monospace; }

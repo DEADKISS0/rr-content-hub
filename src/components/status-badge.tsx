@@ -25,9 +25,9 @@ export function StatusBadge({ status, showStep = false, animate = false, compact
   const step = productionStep(status as WorkflowStatus);
   const icon = STATUS_ICON[status as WorkflowStatus] ?? 'flag';
   return (
-    <span title={`${meta.label} — ${meta.blurb}`} className={`inline-flex items-center gap-2 whitespace-nowrap border ${tone.border} ${tone.bg} ${compact ? 'px-2 py-1' : 'px-3 py-1.5'} font-mono text-[10px] tracking-wide ${tone.text} ${animate ? 'anim-pop' : ''}`}>
+    <span title={`${meta.label} — ${meta.blurb}`} className={`inline-flex items-center gap-2 whitespace-nowrap border ${tone.border} ${tone.bg} ${compact ? 'px-2 py-1' : 'px-3 py-1.5'} rr-badge-estado text-[12px] ${tone.text} ${animate ? 'anim-pop' : ''}`}>
       <Icon name={icon} size={compact ? 11 : 13} />
-      <span className="font-bold uppercase">{compact ? statusShort(status) : meta.label}</span>
+      <span className="font-semibold">{compact ? statusShort(status) : meta.label}</span>
       {showStep && step >= 0 && <span className="text-blanco-40">· {step + 1}/{PRODUCTION_STEPS.length}</span>}
     </span>
   );

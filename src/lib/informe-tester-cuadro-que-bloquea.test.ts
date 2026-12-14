@@ -101,7 +101,9 @@ describe('el aviso de instalar que no cerraba y volvia siempre', () => {
     expect(aviso).toMatch(/localStorage\.removeItem\(CLAVE_IOS\)/);
     // Y hay un camino visible para usarla.
     const guia = leer(RUTA_GUIA);
-    expect(guia).toContain('reabrirAvisoDeInstalar');
-    expect(guia).toContain('AVISO INSTALAR');
+    const ayuda = leer('src/app/ayuda/page.tsx');
+    expect(guia).not.toContain('AVISO INSTALAR');
+    expect(ayuda).toContain('Añadir a pantalla de inicio');
+    expect(aviso).toContain("ruta !== '/ayuda'");
   });
 });

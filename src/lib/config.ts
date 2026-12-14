@@ -35,7 +35,7 @@ const configSchema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
   HUB_CATALOGO_VISIBLE: z.array(z.string()).default([]),
   SUPER_ADMIN_EMAILS: z.array(z.string()).default([]),
-  RR_HUB_AUTOMATION_TOKEN: z.string().min(1).optional(),
+  RR_HUB_AUTOMATION_TOKEN: z.string().min(1),
   HUB_E2E_STATE: z.string().optional(),
 });
 
@@ -45,7 +45,7 @@ const raw = {
   NEXT_PUBLIC_SUPABASE_ANON_KEY: envStr('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
   HUB_CATALOGO_VISIBLE: splitCsv(envStr('HUB_CATALOGO_VISIBLE')),
   SUPER_ADMIN_EMAILS: splitCsv(envStr('SUPER_ADMIN_EMAILS')),
-  RR_HUB_AUTOMATION_TOKEN: envStr('RR_HUB_AUTOMATION_TOKEN') || undefined,
+  RR_HUB_AUTOMATION_TOKEN: envStr('RR_HUB_AUTOMATION_TOKEN'),
   HUB_E2E_STATE: envStr('HUB_E2E_STATE') || undefined,
 };
 
@@ -54,6 +54,7 @@ const parsed = configSchema.safeParse(raw);
 export const hubConfig = parsed.success
   ? parsed.data
   : (parsed.error.issues.forEach((issue) => {
+      // eslint-disable-next-line no-console
       console.error(`[hub-config] ${issue.path.join('.')}: ${issue.message}`);
     }),
     // En desarrollo/demo se devuelve lo que venga para no bloquear el arranque.

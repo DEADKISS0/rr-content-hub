@@ -1,20 +1,20 @@
 'use client';
 
-import Image from 'next/image';
 import { salir } from '@/lib/hub-client';
+import { DEMO_MODE } from '@/lib/demo-mode';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useSyncExternalStore, ViewTransition } from 'react';
-import { Toaster } from '@/components/ui/toaster';
-import { BuscadorGlobal, abrirBuscador } from '@/components/buscador-global';
-import { GuidedTour } from './guided-tour';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AyudaContextual } from './ayuda-contextual';
+import { RRBrand } from './rr-brand';
+import { SelectorTema } from './selector-tema';
 import { Icon, type IconName } from './ui/icons';
-import { SelectorPerfil } from '@/components/selector-perfil';
-import { EntradaHub } from '@/components/entrada-hub';
+import { EntrarEquipo } from '@/components/entrar-equipo';
 import { AUTH_ENABLED } from '@/lib/mode';
 import { HubFooter } from '@/components/hub-footer';
 import { SelectorCliente, type ClienteParaPintar } from '@/components/selector-cliente';
 import { logoDeCliente } from '@/lib/logo-cliente';
+import { planPublicacionDe } from '@/lib/social-planning';
 
 /**
  * Cascarón del proyecto.
@@ -37,27 +37,16 @@ import { logoDeCliente } from '@/lib/logo-cliente';
  * El rol no se dibuja a propósito: cualquiera con el link ve el tablero
  * completo, así que la navegación no finge permisos.
  */
-const PRINCIPAL: readonly { label: string; path: string; help: string; icon: IconName }[] = [
-  { label: 'HOY', path: '/hoy', help: 'Lo que te toca a ti', icon: 'bolt' },
-  { label: 'EL TABLERO', path: '', help: 'Todo el trabajo, de un vistazo', icon: 'map' },
-  { label: 'LAS PIEZAS', path: '/ideas', help: 'La lista completa', icon: 'pieces' },
-  { label: 'ESPERA RESPUESTA', path: '/aprobaciones', help: 'Lo que hay que decidir', icon: 'decisions' },
-  { label: 'EL PLAN', path: '/roadmap', help: 'Cuánto falta para el final', icon: 'roadmap' },
-  { label: 'PLAN DE PUBLICACIÓN', path: '/redes', help: 'Feed simulado, orden y aprobación', icon: 'publish' },
+type Destino = { label: string; path: string; help: string; icon: IconName };
+const PRINCIPAL: readonly Destino[] = [
+  { label: 'Piezas', path: '/ideas', help: 'Ideas, guiones y entregas', icon: 'pieces' },
+  { label: 'Estudio', path: '/material', help: 'Archivos y edición', icon: 'folder' },
+  { label: 'Operación', path: '/operacion', help: 'Plan, producción y publicación', icon: 'map' },
+  { label: 'Herramientas', path: '/herramientas', help: 'RR Imagen, RR Motion e IA', icon: 'spark' },
 ];
-
-const SECUNDARIO: readonly { label: string; path: string; help: string; icon: IconName }[] = [
-  { label: 'EN MARCHA', path: '/produccion', help: 'Rodaje y edición', icon: 'camera' },
-  { label: 'LO PUBLICADO', path: '/publicaciones', help: 'Lo que ya salió y la pauta', icon: 'publish' },
-];
-
-const INFERIOR: readonly { label: string; path: string; icon: IconName }[] = [
-  { label: 'HOY', path: '/hoy', icon: 'bolt' },
-  { label: 'TABLERO', path: '', icon: 'map' },
-  { label: 'PIEZAS', path: '/ideas', icon: 'pieces' },
-  { label: 'DECIDIR', path: '/aprobaciones', icon: 'decisions' },
-  { label: 'PUBLICAR', path: '/redes', icon: 'publish' },
-];
+// Viene de main (sandbox de redes). Solo aparece en el cliente que tiene plan,
+// hoy Wundeer: en los demás la ruta da 404 y el botón sobraría.
+const PLAN: Destino = { label: 'Plan de publicación', path: '/redes', help: 'Calendario de redes del cliente', icon: 'publish' };
 
 const STORAGE_KEY = 'rr-hub-aside';
 const STORAGE_EVENT = 'rr-hub-aside-change';
@@ -69,7 +58,7 @@ const STORAGE_EVENT = 'rr-hub-aside-change';
  * expandida, y al hidratar toma lo guardado sin producir un render en cascada.
  */
 function subscribeAside(callback: () => void) {
-    window.addEventListener(STORAGE_EVENT, callback);
+  window.addEventListener(STORAGE_EVENT, callback);
   window.addEventListener('storage', callback);
   return () => {
     window.removeEventListener(STORAGE_EVENT, callback);
@@ -116,7 +105,6 @@ function useSesion(emailServidor?: string, nombreServidor?: string) {
     // vez quién entró, con `no-store` para que no se quede pegado el nombre de
     // la persona anterior.
     let vivo = true;
-    const cargar = () => {
     void fetch('/api/quien-soy', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((cuerpo) => {
@@ -127,13 +115,7 @@ function useSesion(emailServidor?: string, nombreServidor?: string) {
       .catch(() => {
         if (vivo) setCorreo(null);
       });
-    };
-    cargar();
-    window.addEventListener('rr-hub-sesion', cargar);
-    return () => {
-      vivo = false;
-      window.removeEventListener('rr-hub-sesion', cargar);
-    };
+    return () => { vivo = false; };
   }, []);
 
   async function cerrarSesion() {
@@ -161,33 +143,11 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
   const params = useParams<{ projectSlug: string }>();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  // En celular el bloque de acceso (registro, invitado, perfil, votación) se
-  // pliega detrás de un botón: apilado ocupaba 181 px de una barra fija.
-  const [accesoOpen, setAccesoOpen] = useState(false);
-  const profileMenuRef = useRef<HTMLDivElement>(null);
-  const profileFirstItemRef = useRef<HTMLAnchorElement>(null);
   const collapsed = useSyncExternalStore(subscribeAside, readAside, () => false);
   const slug = params.projectSlug;
   const sesion = useSesion(email, nombre);
   /** MEDIDO 2026-10-05: el logo del cliente en la barra. Ver `logo-cliente.ts`. */
   const logoCliente = logoDeCliente(slug);
-
-  useEffect(() => {
-    if (!profileOpen) return;
-    profileFirstItemRef.current?.focus();
-    const cerrar = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
-      if (event instanceof MouseEvent && profileMenuRef.current?.contains(event.target as Node)) return;
-      setProfileOpen(false);
-    };
-    document.addEventListener('mousedown', cerrar);
-    document.addEventListener('keydown', cerrar);
-    return () => {
-      document.removeEventListener('mousedown', cerrar);
-      document.removeEventListener('keydown', cerrar);
-    };
-  }, [profileOpen]);
 
   function toggleCollapsed() {
     try {
@@ -200,40 +160,56 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
 
   function enlace(item: { label: string; path: string; help: string; icon: IconName }) {
     const href = `/${slug}${item.path}`;
-    const active = item.path ? pathname.startsWith(href) : pathname === `/${slug}`;
+    const active = pathname === href || (Boolean(item.path) && pathname.startsWith(href + '/') && !(item.path === '/ideas' && pathname === `/${slug}/ideas/en-votacion`));
     return (
       <Link
         key={item.label}
         href={href}
         title={item.help}
+        // Las dos herramientas del estudio son subapps completas: se abren en
+        // pestaña nueva para que el hub no pierda el estado de la ficha.
+        target={item.path.startsWith('/editar/') ? '_blank' : undefined}
+        rel={item.path.startsWith('/editar/') ? 'noopener noreferrer' : undefined}
         onClick={() => setMenuOpen(false)}
         aria-current={active ? 'page' : undefined}
-        className={`group flex items-center gap-3 border-l-2 py-3 transition-colors ${collapsed ? 'md:justify-center md:px-0' : 'items-start px-3'} ${active ? 'border-blanco bg-blanco-10 text-blanco' : 'border-transparent text-blanco-60 hover:border-blanco-40 hover:bg-blanco-05 hover:text-blanco'}`}
+        className={`rr-workspace-link group flex items-center gap-3 border-l-2 py-3 transition-colors ${collapsed ? 'md:justify-center md:px-0' : 'items-start px-3'} ${active ? 'border-blanco bg-blanco-10 text-blanco' : 'border-transparent text-blanco-60 hover:border-blanco-40 hover:bg-blanco-05 hover:text-blanco'}`}
       >
         <span className={`shrink-0 ${collapsed ? '' : 'mt-[3px]'} ${active ? 'text-blanco' : 'text-blanco-40 group-hover:text-blanco'}`}>
           <Icon name={item.icon} size={18} />
         </span>
         <span className={`collapse-label min-w-0 ${collapsed ? 'md:hidden' : ''}`}>
           <strong className="block font-mono text-sm tracking-[0.05em]">{item.label}</strong>
-          <small className="mt-1 block text-xs leading-4 text-blanco-50">{item.help}</small>
+
         </span>
       </Link>
     );
   }
 
+  function cerrarMenu() {
+    setMenuOpen(false);
+    document.getElementById('rr-menu-trigger')?.focus();
+  }
+
+  function abrirMenu() {
+    setMenuOpen(true);
+    window.requestAnimationFrame(() => document.getElementById('rr-menu-close')?.focus());
+  }
+
   return (
-    <div className="min-h-screen bg-negro md:flex">
+    <div className="rr-workspace min-h-screen bg-negro md:flex" onKeyDown={(e) => { if (menuOpen && e.key === 'Escape') { cerrarMenu(); } }}>
       {menuOpen && (
-        <button aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} className="mobile-nav-backdrop fixed inset-0 z-30 bg-negro/80 md:hidden" />
+        <button type="button" aria-label="Cerrar menú" tabIndex={-1} onClick={cerrarMenu} className="mobile-nav-backdrop fixed inset-0 z-30 bg-negro/80 md:hidden" />
       )}
 
       <aside
+        id="rr-workspace-nav"
+        data-mobile-open={menuOpen}
         className={`shell-aside fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto border-r border-blanco-20 bg-negro transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'md:w-[4.5rem] p-3' : 'w-72 p-6'}`}
       >
         <div className={`mb-6 flex items-center gap-3 ${collapsed ? 'md:flex-col md:gap-2' : 'justify-between'}`}>
           <Link href={`/${slug}`} title={project.name} className="flex items-center gap-3">
-            <Image src="/brand/rr-symbol-fucsia-on-negro.png" alt="RR Aliados" width={52} height={40} className="h-10 w-auto object-contain" />
-            <span className={`collapse-label font-display text-xl font-bold text-blanco ${collapsed ? 'md:hidden' : ''}`}>RR / {project.name.toUpperCase()}</span>
+            <RRBrand size="small" />
+            <span className={`collapse-label font-display text-xl font-bold text-blanco ${collapsed ? 'md:hidden' : ''}`}>{project.name}</span>
           </Link>
           <button
             type="button"
@@ -247,6 +223,7 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
               <Icon name="chevron" size={14} />
             </span>
           </button>
+          <button id="rr-menu-close" type="button" onClick={cerrarMenu} className="rr-menu-trigger md:hidden" aria-label="Cerrar menú lateral">Cerrar</button>
         </div>
 
         {/* Selector de cliente, justo debajo de la marca. Va en la barra y no en
@@ -269,38 +246,24 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
         )}
 
         <nav className="mt-2 space-y-1" aria-label="Menú principal">
-          {PRINCIPAL.map(enlace)}
-
-          {/* Rodaje y publicación son de uso interno: quedan a un toque, sin
-              ocupar los cuatro lugares principales. */}
-          {!collapsed && (
-            <details className="group/mas pt-2">
-              <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 px-3 font-mono text-xs text-blanco-50 transition-colors hover:text-blanco">
-                <Icon name="chevron" size={11} className="transition-transform group-open/mas:rotate-180" />
-                VER MÁS
-              </summary>
-              <div className="mt-1">{SECUNDARIO.map(enlace)}</div>
-            </details>
-          )}
+          {(planPublicacionDe(slug) ? [...PRINCIPAL, PLAN] : PRINCIPAL).map(enlace)}
         </nav>
 
-        <div className="mt-auto space-y-3 border-t border-blanco-10 pt-5">
-          {/* Crear vive en UN solo lugar: el botón del banner, siempre visible.
-              Tenerlo también aquí y en la cabecera del tablero daba tres botones
-              idénticos en la misma pantalla. */}
-          <p className={`collapse-label font-mono text-[11px] leading-5 text-blanco-50 ${collapsed ? 'md:hidden' : ''}`}>
-            RR CONTENT HUB · {project.name.toUpperCase()}<br />Datos vivos de Supabase
-          </p>
+        <div className="mt-auto space-y-3 border-t border-blanco-10 pt-3">
+          <AyudaContextual slug={slug} />
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1 max-md:pb-16">
-        <header className="sticky top-0 z-20 max-md:relative border-b border-blanco-20 bg-negro/95 backdrop-blur">
+      <div className="min-w-0 flex-1">
+        <header className="rr-workspace-header sticky top-0 z-20 border-b border-blanco-20 bg-negro/95 backdrop-blur">
           <div className="flex items-center justify-between gap-3 px-5 py-3 md:px-10">
-            <button onClick={() => setMenuOpen(true)} className="inline-flex min-h-[44px] items-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 md:hidden">
-              <Icon name="list" size={14} /> MENÚ
-            </button>
-            <div className="hidden items-center gap-4 md:flex">
+            <div className="flex min-w-0 items-center gap-2 md:hidden">
+              <button id="rr-menu-trigger" type="button" aria-controls="rr-workspace-nav" aria-expanded={menuOpen} onClick={menuOpen ? cerrarMenu : abrirMenu} className="rr-menu-trigger shrink-0">
+                <Icon name="list" size={16} /> Menú
+              </button>
+              <span className="truncate text-sm font-semibold">{project.name}</span>
+            </div>
+            <div className="hidden min-w-0 items-center gap-4 md:flex">
               {/* MEDIDO 2026-10-05 (feedback de Santiago: «aquí quiero el logo
                   de wundeer»). Antes era el nombre en monoespaciada: «WUNDEER ·
                   TODO EL CONTENIDO EN UN LUGAR». Un nombre en una barra es lo que
@@ -324,65 +287,39 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                   />
                 </Link>
               ) : (
-                <Link href={`/${slug}`} className="font-mono text-xs text-blanco-60 transition-colors hover:text-blanco">
-                  {project.name.toUpperCase()} · TODO EL CONTENIDO EN UN LUGAR
+                <Link href={`/${slug}`} className="truncate text-sm font-semibold text-blanco-80 transition-colors hover:text-blanco">
+                  {project.name} · Content Hub
                 </Link>
               )}
-              {/* MEDIDO 2026-10-03: la votación interna solo se llegaba a través
-                  de la ficha de cada idea. Con 18 piezas en `voting`, eso es
-                  recorrer el tablero buscando cuál abrir. Este enlace va en la
-                  barra, no dentro de un menú, porque la reunión empieza buscando
-                  "qué hay que decidir hoy". */}
-              <Link
-                href={`/${slug}/ideas/en-votacion`}
-                className="border border-mostaza-40 px-2 py-1 font-mono text-[10px] text-mostaza transition-colors hover:border-mostaza"
-              >
-                VOTACIÓN INTERNA
-              </Link>
             </div>
-            <div className="flex items-center gap-2">
-              {/* Buscador global (Auditoría 2, I1): en todas las pantallas. */}
-              <button
-                type="button"
-                onClick={abrirBuscador}
-                aria-label="Buscar en el hub (Ctrl+K)"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 transition-colors hover:border-blanco-50 hover:text-blanco"
-              >
-                <Icon name="search" size={14} />
-                <span className="hidden lg:inline">BUSCAR</span>
-                <kbd className="hidden border border-blanco-20 px-1 text-[11px] text-blanco-60 lg:inline">⌘K</kbd>
-              </button>
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+              <SelectorTema compacto />
               {/* El hub está en modo abierto mientras el login de Google se
                   resuelve: el acceso no se pide, así que aquí ya no hay nada
                   que entrar. El botón se guardó en el código, no se borra —
                   vuelve con `NEXT_PUBLIC_AUTH_ENABLED=true`. */}
               {AUTH_ENABLED && (sesion.correo ? (
-                <div ref={profileMenuRef} className="relative">
-                  <button
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded={profileOpen}
-                    onClick={() => setProfileOpen((open) => !open)}
-                    className="inline-flex items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-[10px] text-blanco-70 hover:border-blanco-40"
-                  >
+                <details className="relative">
+                  <summary className="inline-flex cursor-pointer list-none items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-[10px] text-blanco-70 hover:border-blanco-40">
                     <span className="inline-block h-4 w-4 border border-blanco-40 text-center leading-4 text-blanco-80">
                       {(sesion.nombre ?? sesion.correo).slice(0, 1).toUpperCase()}
                     </span>
+                    {/* El nombre, no el correo. MEDIDO 2026-10-01: el servidor ya
+                        lo mandaba y la pantalla no lo pintaba. El correo queda en
+                        el `title`, que es donde se consulta si hace falta. */}
                     <span title={sesion.correo} className="hidden max-w-32 truncate sm:inline">{sesion.nombre ?? sesion.correo}</span>
-                  </button>
-                  {profileOpen && (
-                    <div role="menu" className="absolute right-0 z-30 mt-1 w-64 border border-blanco-20 bg-negro p-3">
-                      <p className="font-mono text-[10px] leading-5 text-blanco-60">
-                        <span className="block text-blanco-80">{sesion.nombre ?? sesion.correo}</span>
-                        Rol en {project.name}: <span className="text-orquidea">{role.replace('_', ' ')}</span>
-                      </p>
-                      <div className="mt-3 flex flex-col gap-1">
-                        <Link ref={profileFirstItemRef} role="menuitem" href={`/${slug}/perfil`} onClick={() => setProfileOpen(false)} className="btn-ghost">VER PERFIL</Link>
-                        <button role="menuitem" onClick={sesion.cerrarSesion} className="btn-ghost">CERRAR SESIÓN</button>
-                      </div>
+                  </summary>
+                  <div className="absolute right-0 z-30 mt-1 w-64 border border-blanco-20 bg-negro p-3">
+                    <p className="font-mono text-[10px] leading-5 text-blanco-60">
+                      <span className="block text-blanco-80">{sesion.nombre ?? sesion.correo}</span>
+                      Rol en {project.name}: <span className="text-orquidea">{role.replace('_', ' ')}</span>
+                    </p>
+                    <div className="mt-3 flex flex-col gap-1">
+                      <Link href={`/${slug}/perfil`} className="btn-ghost">VER PERFIL</Link>
+                      <button onClick={sesion.cerrarSesion} className="btn-ghost">CERRAR SESIÓN</button>
                     </div>
-                  )}
-                </div>
+                  </div>
+                </details>
               ) : (
                 // SIN PUERTA (2026-10-02): este botón iba a `/login`, que ya no
                 // existe. Un enlace a una pantalla borrada es un 404 con un texto
@@ -409,35 +346,15 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
                    Ahora el selector está AQUÍ, en la barra de la pantalla en la que
                    se está. El enlace a la pantalla de votación se queda al lado,
                    porque esa lista de ideas para votar es útil en sí misma. */
-                <>
-                <button
-                  type="button"
-                  aria-expanded={accesoOpen}
-                  aria-controls="acceso-movil"
-                  onClick={() => setAccesoOpen((abierto) => !abierto)}
-                  className="inline-flex min-h-[44px] items-center gap-2 border border-blanco-20 px-3 font-mono text-xs text-blanco-70 md:hidden"
-                >
-                  <Icon name="chevron" size={12} className={`transition-transform ${accesoOpen ? '-rotate-90' : 'rotate-90'}`} /> ENTRAR
-                </button>
-                <div
-                  id="acceso-movil"
-                  className={`${accesoOpen ? 'anim-slide-down absolute inset-x-0 top-full z-30 flex border-b border-blanco-20 bg-negro p-4' : 'hidden'} flex-wrap items-start gap-2 md:static md:flex md:border-0 md:bg-transparent md:p-0`}
-                >
-                  <EntradaHub proyecto={slug} clientes={[{ slug, nombre: project.name }]} />
-                  <SelectorPerfil slug={slug} pedirEquipo />
-                  <Link
-                    href={`/${slug}/ideas/en-votacion`}
-                    className="inline-flex items-center gap-2 border border-blanco-20 px-2 py-1.5 font-mono text-[10px] text-blanco-70 hover:border-blanco-50"
-                  >
-                    VOTACIÓN INTERNA
-                  </Link>
-                </div>
-                </>
+                /* 2026-12-14: sin sesión la barra queda limpia. Entrar (código +
+                   nombre) vive en el aviso de modo lectura y ese mismo nombre vota,
+                   así que ya no hay un segundo «elegir quién vota». */
+                null
               ))}
 
               {puedeEscribir ? (
-                <Link href={`/${slug}/ideas/nueva`} aria-label="NUEVA PIEZA" className="btn-brutal inline-flex items-center gap-2 max-md:min-h-[44px] max-md:px-3">
-                  <Icon name="plus" size={14} /> <span className="max-md:hidden">NUEVA PIEZA</span><span className="md:hidden">NUEVA</span>
+                <Link href={`/${slug}/ideas/nueva`} className="btn-brutal inline-flex items-center gap-2">
+                  <Icon name="plus" size={14} /> Nueva pieza
                 </Link>
               ) : (
                 /* MEDIDO 2026-10-03. Este <span> decía SOLO LECTURA y era
@@ -457,34 +374,16 @@ export function WorkspaceShell({ children, project, role, email, nombre, puedeEs
             HTML invalido, y `getByRole('contentinfo')` del pie quedaba en un
             árbol raro. Aquí solo se entrega el contenido y el pie, sin `main`:
             cada página conserva el suyo. */}
-        <ViewTransition default="pagina">{children}</ViewTransition>
+        {!puedeEscribir && !sesion.correo && (
+          <div className="rr-aviso-lectura">
+            <p><b>Estás viendo sin entrar.</b> Entra para crear piezas, escribir guiones, subir crudo y votar.</p>
+            <EntrarEquipo destacado />
+          </div>
+        )}
+        {children}
         <HubFooter slug={slug} projectName={project.name} />
       </div>
 
-      {/* Navegación inferior en celular (Fase 1, 2026-12-10). El menú lateral
-          sigue para todo lo demás; estas cinco son las que se usan a diario y
-          quedan bajo el pulgar. */}
-      <nav aria-label="Navegación rápida" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-blanco-20 bg-negro/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        {INFERIOR.map((item) => {
-          const href = `/${slug}${item.path}`;
-          const activo = item.path ? pathname.startsWith(href) : pathname === `/${slug}`;
-          return (
-            <Link
-              key={item.label}
-              href={href}
-              aria-current={activo ? 'page' : undefined}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-1 font-mono text-[11px] transition-colors ${activo ? 'text-blanco' : 'text-blanco-60'}`}
-            >
-              <span className={`transition-transform duration-200 ${activo ? '-translate-y-0.5 text-mostaza' : ''}`}><Icon name={item.icon} size={18} /></span>
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <Toaster />
-      <BuscadorGlobal />
-      <GuidedTour />
     </div>
   );
 }

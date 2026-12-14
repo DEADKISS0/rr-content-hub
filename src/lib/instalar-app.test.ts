@@ -35,8 +35,9 @@ describe('el boton de instalar no puede tapar la accion principal', () => {
     expect(clases).not.toMatch(/-translate-x-1\/2/);
   });
 
-  it('se ancla a una esquina', () => {
-    expect(instalar).toMatch(/fixed[^"']*bottom-4[^"']*(right-|left-4)/);
+  it('vive en Ayuda y no flota sobre ninguna acción', () => {
+    expect(instalar).toContain("ruta !== '/ayuda'");
+    expect(instalar).not.toMatch(/className="[^"]*fixed[^"]*"/);
   });
 
   it('los dos avisos de instalacion (los que se superponen) no quedan centrados', () => {

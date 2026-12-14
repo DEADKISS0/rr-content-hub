@@ -132,6 +132,44 @@ check('el 401 no habla de una sesion que ya no existe', !/Necesitas una sesi/.te
 check('el servidor NO acepta la identidad del cuerpo', !/body\.email\b/.test(route));
 check('el rol se lee de rr_hub_access, no del cuerpo', /from\('rr_hub_access'\)[\s\S]{0,80}role_in_project/.test(route));
 check('el servidor NO acepta el rol del cliente', !/body\.role\b/.test(route));
+
+// La identidad y el rol salen de la cookie firmada, y SOLO de ella.
+//
+// MEDIDO 2026-10-04. `actorProfile` (transition, borrar, mi-rol, create-idea),
+// `voterProfile` (vote) y `authorProfile` (comment) eran correos que quien pedía
+// el permiso escribía en el cuerpo. El servidor los contrastaba con
+// `rr_hub_profiles` + `rr_hub_access` — pero la base dice que sí, porque la fila
+// de ese correo existe —, así que suplantar a otra persona era una línea de
+// código. Estos tres asertos existen para que no vuelvan como "autoridad":
+// un navegador viejo puede seguir mandándolos, y el servidor los ignora.
+//
+// Se mira el CÓDIGO sin comentarios: medio archivo explica por qué se fueron.
+// Bienvenida la explicación, pero no cuentes como uso.
+const routeCode = strip(route);
+for (const campo of ['actorProfile', 'voterProfile', 'authorProfile']) {
+  check(`el servidor no acepta '${campo}' como identidad`,
+    !new RegExp(`body\\.${campo}\\b`).test(routeCode));
+}
+// Toda mutación sobre una idea exige sesión: sin cookie no hay `userId` ni
+// `email`, y la respuesta es el mismo 403 que "no entraste".
+check('el servidor exige sesión para toda mutación sobre una idea',
+  /if \(!userId \|\| !email\) return unauthorized\(\)/.test(routeCode));
+// Y no queda la rama que daba rol por no tener sesión (`abierto: true`).
+check('ninguna rama se autoriza por no tener sesión', !/abierto:\s*true/.test(routeCode));
+// Un solo resolvedor: el de la API es el mismo que el de la página.
+check('el rol de la API sale del mismo resolvedor que la página',
+  /async function resolverRol[\s\S]{0,400}rolEnProyecto\(projectId\)/.test(routeCode));
+check('el perfil elegido en el navegador ya no resuelve roles',
+  !/roleForPerfilElegido/.test(routeCode));
+// Y el cliente no los manda: si el cuerpo no los lleva, no hay nada que ignorar.
+// `actorProfile` y `voterProfile` no pueden aparecer ni como campo ni como
+// parámetro; el `_voterProfile` que queda en la firma de `voteIdea` lleva guion
+// bajo a propósito — se conserva para no romper a quien lo pasa y NO se manda.
+const storageCode = strip(storage);
+check('el cliente no manda actorProfile', !/\bactorProfile/.test(storageCode));
+check('el cliente no manda voterProfile', !/(?<![_\w])voterProfile/.test(storageCode));
+check('el cliente no manda authorProfile en el cuerpo',
+  !/\bauthorProfile\s*:/.test(storageCode));
 // Un comentario que promete una garantia falsa es peor que no prometer nada.
 check('el servidor valida transiciones con el motor real', /allowedTransitions\(role, from\)/.test(route));
 // El estado real se lee de la base, no del que dice el navegador.
@@ -139,20 +177,17 @@ check('el servidor relee el estado antes de transicionar', /current\.status !== 
 check('una discrepancia de estado da 409', /409/.test(route));
 // La atribucion de un comentario no la elige quien lo escribe.
 //
-// MEDIDO 2026-10-03: el autor salia del correo de la SESION. Con el hub en
-// puerta por codigo la mayoria de las veces no hay sesion, y publicar en el hilo
-// respondia «Entra con el codigo de tu cliente». MEDIDO en produccion: el boton
-// se activaba, se pulsaba y no se publicaba nada.
+// Historia: el autor salió del correo de la SESION (2026-09-28) y luego de
+// `body.authorProfile` (2026-10-03). Lo segundo es peor: el correo lo escribía
+// el navegador, así que se podía publicar como otra persona.
 //
-// Ahora sale del PERFIL ELEGIDO, pero sigue siendo el servidor quien lo pone:
-// `body.authorProfile` no se escribe en la fila. Se busca en
-// `rr_hub_profiles` y se usa el `full_name` de esa fila. Escribir el nombre de
-// otra persona en el cuerpo no publica en su nombre: es el mismo principio que
-// tenia antes, con una fuente que funciona sin sesion.
+// Ahora sale de la cookie firmada: `identidad` es `email`, y el nombre de la
+// fila lo pone el servidor. `role_label` lo sigue decidiendo la base (el rol del
+// proyecto), nunca el cuerpo.
 check('el autor del comentario lo pone el servidor, no quien lo escribe',
   /author_label: `\$\{nombreAutor\}/.test(route));
-check('el autor sale de una fila de rr_hub_profiles, no del cuerpo',
-  /from\('rr_hub_profiles'\)[\s\S]{0,400}ilike\('email', identidad\)/.test(route));
+check('el autor sale de la fila del correo de la cookie, no del cuerpo',
+  /const identidad = email[\s\S]{0,400}ilike\('email', identidad\)/.test(strip(route)));
 // El perfil se comprueba contra la lista del equipo, como en el voto.
 check('el autor del comentario tiene que estar en la lista del equipo',
   /is_team_member/.test(route) && /is_active/.test(route));

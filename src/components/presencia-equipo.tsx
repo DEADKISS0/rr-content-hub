@@ -104,8 +104,12 @@ export function Latido() {
       });
     };
 
-    marcar();
-    const reloj = window.setInterval(marcar, CADA_CUANTO_MS);
+    // MEDIDO 2026-12-14 (ANALISIS.md): el latido seguía cada 2 min con la
+    // pestaña oculta, y cada uno es una invocación en Vercel. Con la pestaña
+    // en segundo plano no se marca; al volver se marca al instante.
+    const siVisible = () => { if (document.visibilityState === 'visible') marcar(); };
+    siVisible();
+    const reloj = window.setInterval(siVisible, CADA_CUANTO_MS);
     // Al volver a la pestaña se manda al instante: alguien que estaba en pausa
     // no debería esperar medio minuto para que le digan "ya estás".
     const alVolver = () => { if (document.visibilityState === 'visible') marcar(); };
@@ -170,7 +174,7 @@ export function PanelPresencia({ equipo }: { equipo: Presencia[] }) {
             className={estado === 'conectado' ? 'text-orquidea' : 'text-blanco-30'}
           />
           <span className="font-display text-sm text-blanco">
-            {persona.nombre ?? persona.email}
+            {persona.nombre ?? 'Persona del equipo'}
           </span>
         </span>
         <span className="flex items-baseline gap-2">

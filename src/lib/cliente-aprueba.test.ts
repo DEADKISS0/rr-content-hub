@@ -30,25 +30,39 @@ const RUTA_CLIENTE = 'src/lib/workspace-client.ts';
 const RUTA_FLUJO = 'src/lib/flow.ts';
 
 const leer = (ruta: string) => readFileSync(new URL(`../../${ruta}`, import.meta.url), 'utf8');
+/**
+ * El código sin comentarios.
+ *
+ * Los asertos de ausencia (`no lee actorProfile`) tienen que mirar código: este
+ * archivo y la ruta explican en sus comentarios por qué se fueron esos campos,
+ * y un test que lee comentarios se pone en rojo por la explicación.
+ */
+const codigo = (ruta: string) => leer(ruta).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
 describe('el cliente aprueba desde su propio perfil', () => {
-  it('el servidor resuelve el rol del perfil elegido contra la base de datos', () => {
-    const api = leer(RUTA_API);
-    expect(api).toContain('async function roleForPerfilElegido');
-    // La identidad llega, pero el permiso se LEE de `rr_hub_access`.
-    expect(api).toContain('actorProfile');
-    expect(api).toMatch(/from\('rr_hub_access'\)[\s\S]{0,200}role_in_project/);
-    // Y se entrega con la acción de transición, que es la que lo necesita.
-    expect(api).toContain('roleForPerfilElegido(ctx.service, projectId, identidad)');
+  it('el servidor resuelve el rol con la cookie firmada, nunca con el cuerpo', () => {
+    const api = codigo(RUTA_API);
+    // MEDIDO 2026-10-04: `body.actorProfile` era una identidad DECLARADA por
+    // quien pedía el permiso. Con el correo de otra persona en el cuerpo se
+    // actuaba como ella. El cuerpo ya no participa: se ignora sin romper al
+    // navegador viejo que todavía lo mande.
+    expect(api).not.toMatch(/body\.actorProfile/);
+    expect(api).not.toMatch(/body\.role\b/);
+    expect(api).not.toContain('roleForPerfilElegido');
+    // Y el rol sale de `rr_hub_access` a través del MISMO resolvedor que usa la
+    // página (`rolEnProyecto`): una sola historia para pantalla, API y votos.
+    expect(api).toContain('rolEnProyecto');
   });
 
-  it('un perfil inexistente o desactivado no recibe ningún rol', () => {
-    const api = leer(RUTA_API);
-    const bloque = api.slice(api.indexOf('async function roleForPerfilElegido'));
-    const cuerpo = bloque.slice(0, bloque.indexOf('\n}'));
-    expect(cuerpo).toMatch(/if \(!perfil \|\| perfil\.is_active === false\) return null/);
-    // Sin fila de acceso, `null`: nunca un rol por omisión.
-    expect(cuerpo).toMatch(/return \(acceso\?\.role_in_project as RoleKey\) \?\? null/);
+  it('resolverRol exige la identidad de la cookie y no resuelve sin ella', () => {
+    const api = codigo(RUTA_API);
+    const desde = api.indexOf('async function resolverRol');
+    expect(desde).toBeGreaterThan(-1);
+    const cuerpo = api.slice(desde, api.indexOf('\n}', desde));
+    expect(cuerpo).toMatch(/if \(!ctx\.userId \|\| !ctx\.email\) return null/);
+    expect(cuerpo).toContain('rolEnProyecto(projectId)');
+    // `sin_rol` no es un rol de `flow.ts`: no puede conceder nada.
+    expect(cuerpo).toMatch(/veredicto\.rol === 'sin_rol' \? null : veredicto\.rol/);
   });
 
   it('la ficha pregunta su rol en vez de quedarse con el de la prop', () => {
@@ -75,10 +89,13 @@ describe('el cliente aprueba desde su propio perfil', () => {
     expect(ficha).toMatch(/return \(\) => \{ vivo = false; quitar\(\); \}/);
   });
 
-  it('la transición va con el perfil con el que se actúa', () => {
-    const cliente = leer(RUTA_CLIENTE);
-    expect(cliente).toMatch(/actorProfile: perfil\.email/);
-    expect(cliente).toContain('perfilElegido');
+  it('la transición no manda perfil: la identidad va en la cookie', () => {
+    // El contrato de `transitionIdeaStatus` no cambia (idea, estados, nota,
+    // rol); lo que se fue es el perfil en el cuerpo. Mandarlo era dejar que el
+    // navegador eligiera con qué identidad se movía la pieza.
+    const cliente = codigo(RUTA_CLIENTE);
+    expect(cliente).toContain("postWorkspaceAction('transition'");
+    expect(cliente).not.toMatch(/actorProfile/);
   });
 
   it('la regla del flujo NO se ablanda: aprobar sigue siendo del cliente', () => {

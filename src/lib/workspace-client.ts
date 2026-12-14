@@ -1,7 +1,7 @@
 'use client';
 
 import { ROLE_LABEL, allowedTransitions, type RoleKey, type WorkflowStatus, type DecisionVoto } from '@/lib/flow';
-import { perfilElegido } from '@/lib/perfil-votante';
+import { asegurarSesionDePerfil } from '@/lib/perfil-votante';
 
 /**
  * Client-side workspace operations backed by Supabase.
@@ -85,26 +85,21 @@ export async function transitionIdeaStatus(input: {
     return { error: `Tu rol (${ROLE_LABEL[input.role]}) no puede pasar de ${from} a ${to}.` };
   }
 
-  // MEDIDO 2026-10-04: el cuerpo viaja el perfil con el que se actúa. El cliente
-  // de Wundeer no tiene sesión de Google — elige su perfil en el selector y solo
-  // existe en `localStorage` — y sin esto el servidor no tenía con quién
-  // resolver el rol y la pieza llegaba con «SIN ACCIÓN DISPONIBLE». Se manda como
-  // `actorProfile`, igual que el voto y el comentario, y el servidor lo contrasta
-  // contra `rr_hub_profiles` + `rr_hub_access`: si la fila no existe, no concede
-  // nada. No es un permiso que seose por el cuerpo.
-  const perfil = perfilElegido();
+  // MEDIDO 2026-10-04: la identidad NO viaja en el cuerpo. Antes se mandaba el
+  // perfil elegido en el selector como `actorProfile` y el servidor lo
+  // contrastaba con la base —pero la base decía que sí, porque esa fila existe—,
+  // así que poner el correo de otra persona en el cuerpo movía la pieza como
+  // ella. Ahora la identidad sale de la cookie firmada, que el navegador no
+  // puede escribir, y el cuerpo de esta petición es solo la intención: qué
+  // pieza, de qué estado a cuál, y la nota.
+  // Un rechazo de red no puede parecer un éxito, y una respuesta vacía tampoco
+  // lo es: sin `success: true` no consta que el servidor haya movido nada.
   const response = await postWorkspaceAction('transition', {
     ideaId: input.ideaId, toStatus: to, fromStatus: from, note: input.note,
-    ...(perfil ? { actorProfile: perfil.email } : {}),
-  });
-  return response ?? {};
-}
-
-/** El perfil elegido viaja en TODA acción (antes solo en `transition`). */
-function conPerfil(body: Record<string, unknown>): Record<string, unknown> {
-  if (body.actorProfile) return body;
-  const perfil = perfilElegido();
-  return perfil ? { ...body, actorProfile: perfil.email } : body;
+  }).catch(() => null);
+  if (!response) return { error: 'No se pudo contactar al servidor.' };
+  if (response.success !== true) return { error: String(response.error ?? 'El servidor no confirmó el movimiento.') };
+  return {};
 }
 
 /**
@@ -120,6 +115,13 @@ export async function postWorkspaceAction(
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown> | null> {
 
+  // MEDIDO 2026-10-04: la API exige la cookie firmada y elegir perfil solo
+  // escribía `localStorage`, así que toda mutación respondía 403 con «No se pudo
+  // comprobar tu acceso a esa operacion.». Se pide la sesión ANTES de mutar, y
+  // el helper no lanza: sin perfil elegido esto no hace nada y el servidor
+  // responde lo mismo que respondería sin esta línea.
+  await asegurarSesionDePerfil();
+
   // La cookie de la puerta viaja sola: es la misma del navegador y no hace
   // falta ponerla a mano en una cabecera. Antes iba aquí un token de sesión de
   // Supabase; con la puerta por código ya no hay token que mandar, y el
@@ -128,7 +130,7 @@ export async function postWorkspaceAction(
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(conPerfil(body)),
+    body: JSON.stringify(body),
   });
 
   const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
@@ -142,10 +144,10 @@ export async function addComment(input: {
   body: string;
   roleLabel: string;
   /**
-   * El perfil con el que se comenta. MEDIDO 2026-10-03: sin esto el comentario
-   * exigía sesión y respondía «Entra con el código de tu cliente». Va en
-   * `authorProfile`, no en un campo de autor libre: el servidor lo comprueba
-   * contra `rr_hub_profiles` y usa el nombre real de esa fila.
+   * NO SE USA. Antes era el correo con el que se publicaba, y el servidor lo
+   * contrastaba contra `rr_hub_profiles`: bastaba escribirlo en el cuerpo para
+   * publicar como otra persona. Ahora el autor sale de la cookie firmada y este
+   * campo se acepta solo para no romper a la pantalla que todavía lo pasa.
    */
   authorProfile?: string;
 }): Promise<{ error?: string }> {
@@ -153,12 +155,11 @@ export async function addComment(input: {
   // how a comment was attributed — anyone could post as "Owner". The server
   // ignores it and uses the caller's real role from rr_hub_access.
   //
-  // MEDIDO 2026-10-03: lo mismo con el nombre. Antes `author_label` salía del
-  // correo de la SESIÓN; ahora sale del perfil comprobado en la base.
+  // Y el nombre tampoco lo elige el navegador: sale de la fila que la cookie
+  // identifica.
   const response = await postWorkspaceAction('comment', {
     ideaId: input.ideaId,
     body: input.body,
-    ...(input.authorProfile ? { authorProfile: input.authorProfile } : {}),
   });
   return response ?? {};
 }
@@ -192,6 +193,9 @@ export type EditableIdea = {
    */
   dueAt?: string | null;
   publishedUrl?: string | null;
+  /** 2026-12-14: grabado o con IA, y la ficha de IA. */
+  productionMode?: 'grabado' | 'ia';
+  aiBrief?: Record<string, string>;
 };
 
 /**
@@ -221,6 +225,8 @@ export async function updateIdea(
   // `undefined` = no tocar. `null` = borrar. Se distinguen a propósito.
   if (cambios.dueAt !== undefined) cuerpo.dueAt = cambios.dueAt;
   if (cambios.publishedUrl !== undefined) cuerpo.publishedUrl = cambios.publishedUrl;
+  if (cambios.productionMode !== undefined) cuerpo.productionMode = cambios.productionMode;
+  if (cambios.aiBrief !== undefined) cuerpo.aiBrief = cambios.aiBrief;
 
   const response = await postWorkspaceAction('update', cuerpo);
   if (!response) return { error: 'No se pudo contactar al servidor.' };
@@ -313,26 +319,29 @@ export async function voteIdea(
   ideaId: string,
   decision: DecisionVoto,
   nota = '',
-  voterProfile = '',
+  /**
+   * NO SE USA. El perfil con el que se vota ya no lo declara el navegador: la
+   * identidad sale de la cookie firmada y el servidor busca esa fila. El
+   * parámetro se conserva para no romper a quien lo pasa (`idea-voting.tsx` y
+   * `vote-quick.tsx`), y el cuerpo del POST ya no lleva ningún perfil.
+   */
+  _voterProfile = '',
 ): Promise<VotoResultado> {
   const token = tokenVotante();
   if (!token) {
     return { error: 'Este navegador no puede emitir un voto con seguridad.' };
   }
-  // MEDIDO 2026-10-03: el perfil elegido viaja como `voterProfile`, NO como
-  // `voterEmail`. El nombre importa por lo que dice el servidor: `voterEmail` es
-  // un campo que la ruta de vote IGNORA a propósito, para que escribir el correo
-  // de otra persona en el cuerpo no vote en su nombre. Mandar el perfil por
-  // otro nombre hace imposible confundir los dos caminos.
-  if (!voterProfile) {
-    return { error: 'Elige con qué perfil vas a votar antes de emitir tu voto.' };
-  }
   // `note` va siempre, también vacío: la API lo ignora en `yes` y `no` y lo exige
   // en `change` y `note`. Mandarlo siempre evita tener que decidir en el
   // navegador si el campo va o no, y que aparezca el aviso de "no dice qué
   // cambiar" sin que se haya escrito nada.
+  //
+  // `voterToken` sigue siendo lo único que aporta el navegador, y solo para no
+  // duplicar el voto del mismo aparato: la fila es `UNIQUE (idea_id,
+  // voter_token)`. El voto es de quien tiene la cookie, no de quien diga el
+  // cuerpo.
   const response = await postWorkspaceAction('vote', {
-    ideaId, voterToken: token, decision, note: nota, voterProfile,
+    ideaId, voterToken: token, decision, note: nota,
   });
   if (!response) return { error: 'No se pudo contactar al servidor.' };
   if (response.error) return { error: String(response.error) };
@@ -414,6 +423,11 @@ export async function createIdea(input: {
   origen?: never;
 }): Promise<{ error?: string; id?: string }> {
 
+  // Crear una pieza va por su propia ruta, no por `postWorkspaceAction`, así que
+  // también tiene que esperar la sesión: si no, «crear pieza» seguiría siendo el
+  // botón que responde 403 justo después de haber elegido perfil.
+  await asegurarSesionDePerfil();
+
   // La identidad va en la cookie de la puerta, que el navegador manda solo.
   // Antes hacía falta un token en la cabecera: sin él el servidor veía a nadie
   // y crear ideas quedaba roto con un 401.
@@ -437,6 +451,13 @@ export async function saveIdeaScript(input: { ideaId: string; script: string; ro
   const response = await postWorkspaceAction('script', { ideaId: input.ideaId, script: input.script });
   return response ?? {};
 }
+
+export async function getIdeaScriptVersions(input: { ideaId: string; role: RoleKey }): Promise<{ versions?: Array<{ id: string; content: string; version_label: string; created_at: string }>; error?: string }> {
+  const response = await postWorkspaceAction('script-history', { ideaId: input.ideaId });
+  if (!response) return {};
+  if (typeof response.error === 'string') return { error: response.error };
+  return { versions: Array.isArray(response.versions) ? response.versions as Array<{ id: string; content: string; version_label: string; created_at: string }> : [] };
+}
 export async function uploadAsset(input: {
   ideaId: string;
   projectSlug: string;
@@ -447,7 +468,7 @@ export async function uploadAsset(input: {
   const maxSize = 50 * 1024 * 1024;
   if (input.file.size > maxSize) return { error: 'El archivo supera el límite de 50 MB.' };
 
-  // ⚠️ Esta lista TIENE que ser la misma que `storage.buckets.allowed_mime_types`
+  // Esta lista TIENE que ser la misma que `storage.buckets.allowed_mime_types`
   // del bucket, y además con los MISMOS valores exactos.
   //
   // Storage compara esa columna por igualdad EXACTA, no por prefijo: con `image/`
@@ -464,10 +485,11 @@ export async function uploadAsset(input: {
   const BUCKET_MIMES = [
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
     'image/avif', 'image/heic', 'image/heif',
+    'application/pdf', 'text/plain', 'text/markdown',
   ];
   if (!BUCKET_MIMES.includes(input.file.type)) {
     return {
-      error: `El bucket solo admite imágenes (${BUCKET_MIMES.map((m) => m.replace('image/', '.')).join(' ')}). Este archivo es ${input.file.type || 'un tipo desconocido'}.`,
+      error: `El bucket admite imágenes, PDF y texto de guion (${BUCKET_MIMES.map((m) => m.replace('image/', '.')).join(' ')}). Este archivo es ${input.file.type || 'un tipo desconocido'}.`,
     };
   }
 

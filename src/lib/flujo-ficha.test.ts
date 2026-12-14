@@ -82,7 +82,7 @@ describe('Descartada no es publicada', () => {
     const cerrada = BOARD_COLUMNS.find((c) => c.key === 'closed')!;
 
     expect((publicada.statuses as readonly string[])).not.toContain('closed');
-    expect(cerrada.label).toBe('DESCARTADAS');
+    expect(cerrada.label).toBe('Descartadas');
     expect(cerrada.statuses.length).toBeGreaterThan(0);
     // Y ninguna columna puede repetir estados de otra, o los contadores mienten.
     for (const a of BOARD_COLUMNS) {
@@ -136,14 +136,14 @@ describe('Al abrir una idea se ve la referencia, no la portada', () => {
   it('la portada va etiquetada como apoyo, para que no se tome por la pieza', () => {
     // Ponerla al final no basta: sin decir que es una foto de apoyo, el mismo
     // confusion vuelve en la barra lateral. Por eso la etiqueta va SIEMPRE.
-    expect(ficha).toMatch(/\[FOTO DE APOYO\]/);
-    expect(ficha).toMatch(/NO ES LA PIEZA/);
+    expect(ficha).toMatch(/Foto de apoyo/);
+    expect(ficha).toMatch(/no es la pieza/);
     expect(ficha).toMatch(/Sin referencia la ficha no puede quedar con un hueco/);
   });
 
   it('si no hay referencia, la ficha avisa en vez de dejar un hueco mudo', () => {
-    expect(ficha).toMatch(/\[SIN REFERENCIA\]/);
-    expect(ficha).toMatch(/\[FALTA LA REFERENCIA\]/);
+    expect(ficha).toMatch(/Sin referencia/);
+    expect(ficha).toMatch(/Falta la referencia/);
   });
 
   it('la ficha conserva el hueco del guion de la guia', () => {

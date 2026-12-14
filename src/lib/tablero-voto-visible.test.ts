@@ -28,8 +28,7 @@ describe('las ideas en votacion tienen que verse sin descubrir nada', () => {
     expect(mapa).toMatch(/ideas\.filter\(\(idea\) => idea\.status === 'voting'\)/);
   });
 
-  it('el tablero llega abierto siempre (auditoría 2, 2026-12-10)', () => {
-    // Antes abría solo con votaciones; cerrado escondía todo el trabajo.
+  it('el tablero llega abierto siempre (2026-12-14) y se puede plegar a mano', () => {
     expect(mapa).toMatch(/useState<boolean \| undefined>\(true\)/);
   });
 
@@ -38,8 +37,8 @@ describe('las ideas en votacion tienen que verse sin descubrir nada', () => {
     expect(mapa).toMatch(/onToggle=/);
   });
 
-  it('el resumen dice cuantas hay para votar y que hay que abrirlo', () => {
-    expect(mapa).toMatch(/ABRILO: \{enVotacion\} PARA VOTAR/);
+  it('el resumen dice cuantas hay para votar', () => {
+    expect(mapa).toMatch(/\{enVotacion\} para votar/);
   });
 
   it('el boton de voto rapido sigue montado en las tarjetas', () => {

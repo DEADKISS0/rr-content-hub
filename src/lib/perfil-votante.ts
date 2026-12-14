@@ -119,6 +119,11 @@ export function guardarPerfil(perfil: PerfilVotante | null): void {
   olvidarCachePerfil();
   if (!perfil) {
     window.localStorage.removeItem(LLAVE_PERFIL);
+    // Sin perfil no hay sesión de perfil que valga: la cache se vacía para que
+    // volver a elegir la misma persona pida la cookie otra vez. Sin esto, cerrar
+    // sesión dejaba la cache diciendo «ya está pedida» y el siguiente usuario
+    // votaba con el 403 de una cookie que el servidor ya había borrado.
+    olvidarSesionDePerfil();
     avisarCambioPerfil();
     return;
   }
@@ -127,11 +132,103 @@ export function guardarPerfil(perfil: PerfilVotante | null): void {
   // perfil no repinta el botón que acabas de pulsar: se guardaba bien y se veía
   // como si nada. MEDIDO 2026-10-03 en producción.
   avisarCambioPerfil();
+  // Y la sesión, sin bloquear: `guardarPerfil` es síncrono y lo llama el clic del
+  // desplegable. Si esperara a la red, elegir perfil congelaría el menú. El
+  // transporte que mute después espera a que esta promesa resuelva
+  // (`asegurarSesionDePerfil` comparte la petición en curso).
+  void asegurarSesionDePerfil();
 }
 
 /** El email del perfil elegido, o cadena vacía si no hay ninguno. */
 export function emailElegido(): string {
   return perfilElegido()?.email ?? '';
+}
+
+/**
+ * El slug del cliente a partir de la ruta actual.
+ *
+ * `/wundeer/tablero` → `wundeer`. Se lee la ruta y no una prop porque quien pide
+ * la sesión es el transporte (un `fetch` del cliente), que no recibe props de
+ * nadie; y porque la misma pantalla puede estar bajo cualquier cliente.
+ *
+ * Los primeros segmentos que NO son clientes se descartan: pedir sesión para
+ * «audit» o «api» haría que el servidor buscara un proyecto que no existe y el
+ * 400 se vería como un fallo de la aplicación.
+ */
+const SEGMENTOS_QUE_NO_SON_CLIENTE = new Set([
+  'api', 'admin', 'audit', 'editar', 'offline', 'no-access', 'select-project',
+  '_next', 'favicon.ico', 'manifest.webmanifest',
+]);
+
+export function slugDeLaRuta(pathname: string): string {
+  const primero = String(pathname ?? '').split('/').filter(Boolean)[0] ?? '';
+  if (!primero || SEGMENTOS_QUE_NO_SON_CLIENTE.has(primero)) return '';
+  return primero;
+}
+
+/** Dónde se pide la cookie. La ruta existe en `app/api/perfil-sesion`. */
+export const RUTA_PERFIL_SESION = '/api/perfil-sesion';
+
+/**
+ * Sesiones ya pedidas, por par (email, proyecto).
+ *
+ * Se guarda la PROMESA, no el resultado: dos transportes que arrancan a la vez
+ * —crear una pieza y votar en la misma pantalla— comparten la misma petición en
+ * vez de emitir dos cookies. Un fallo también se recuerda: reintentar en cada
+ * acción convertiría un perfil que no abre sesión en un bucle de 403 contra el
+ * rate limit por IP.
+ */
+const sesionesPedidas = new Map<string, Promise<void>>();
+
+/** Vacía la cache. La usa `guardarPerfil(null)` al cerrar sesión, y los tests. */
+export function olvidarSesionDePerfil(): void {
+  sesionesPedidas.clear();
+}
+
+/**
+ * Asegura que la cookie firmada exista para el perfil elegido en ESTE cliente.
+ *
+ * MEDIDO 2026-10-04: elegir un perfil solo escribía `localStorage`; la API exige
+ * la cookie firmada que escribe el servidor, así que votar y crear respondían
+ * 403 con «No se pudo comprobar tu acceso a esa operacion.». Esta es la mitad
+ * que faltaba del puente.
+ *
+ * Lo que NO hace: decidir quién es. Manda el correo del perfil elegido como
+ * LLAVE y el servidor firma lo que dice la base. Aquí no se inventa identidad.
+ *
+ * Nunca lanza y nunca rechaza: la llaman transportes que después tienen que
+ * llegar a su `fetch`. Sin perfil elegido no hay nada que pedir, y la petición
+ * sigue su camino: el servidor responderá el mismo 403 de siempre.
+ */
+export async function asegurarSesionDePerfil(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const perfil = perfilElegido();
+  if (!perfil?.email) return;
+
+  const proyecto = slugDeLaRuta(window.location?.pathname ?? '');
+  if (!proyecto) return;
+  if (typeof fetch !== 'function') return;
+
+  const llave = `${perfil.email.trim().toLowerCase()}|${proyecto}`;
+  const pedida = sesionesPedidas.get(llave);
+  if (pedida) {
+    await pedida;
+    return;
+  }
+
+  const peticion = fetch(RUTA_PERFIL_SESION, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: perfil.email, proyecto }),
+  })
+    // La respuesta no se mira: la cookie la pone el servidor y viaja sola. Un
+    // `false` o un error de red no puede romper la acción que viene después.
+    .then(() => undefined)
+    .catch(() => undefined);
+
+  sesionesPedidas.set(llave, peticion);
+  await peticion;
 }
 
 /**

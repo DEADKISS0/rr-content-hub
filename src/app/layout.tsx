@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import { Latido } from '@/components/presencia-equipo';
 import { InstalarApp } from '@/components/instalar-app';
+import { EfectosPuntero } from '@/components/efectos-puntero';
+import { TipografiaOracion } from '@/components/tipografia-oracion';
 import './globals.css';
+import { RR_THEME_BOOTSTRAP } from '@/lib/rr-theme';
 
 /**
  * Layout raíz del hub.
@@ -27,6 +30,8 @@ import './globals.css';
  * esta versión, y sin él la barra del navegador sale de otro color en Android.
  */
 export const metadata: Metadata = {
+  // El hub es interno: ningún buscador debe listarlo (auditoría 2026-12-14).
+  robots: { index: false, follow: false },
   title: 'RR Content Hub',
   description: 'Sistema de gestión de contenido para RR ALIADOS y clientes',
   openGraph: {
@@ -72,7 +77,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: RR_THEME_BOOTSTRAP }} /></head>
       <body>
         {/*
           El latido va en el layout raíz, y no en cada página, para que el
@@ -80,6 +86,8 @@ export default function RootLayout({
           nada: el endpoint contesta 401 y eso es lo correcto.
         */}
         <Latido />
+        <EfectosPuntero />
+        <TipografiaOracion />
         {children}
         {/*
           El botón de instalar y el aviso de versión nueva viven aquí, en un solo

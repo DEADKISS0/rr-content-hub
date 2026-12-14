@@ -50,7 +50,7 @@ export function PhaseRail({ status, compact = false }: { status: string; compact
      * abajo si aun así no caben. Nada queda fuera de la pantalla, que es lo
      * único que importa: que se vean estrechas es aceptable, que no se vean no.
      */
-    <div className="flex flex-wrap items-stretch gap-[3px]">
+    <div className="rr-riel flex w-full flex-wrap items-stretch gap-[3px]">
       {PHASES.map((phase, index) => {
         const state = index < active ? 'done' : index === active ? 'live' : 'todo';
         const skin = state === 'live' ? 'border-blanco-40 bg-blanco-10 text-blanco' : state === 'done' ? 'border-blanco-30 bg-blanco-10 text-blanco-60' : 'border-blanco-30 bg-negro text-blanco-50';

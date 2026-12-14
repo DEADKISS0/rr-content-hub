@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { clienteExiste } from '@/lib/projects';
 import { hubConfig, catalogoIncluye } from '@/lib/config';
 import { checkDbLimit, recordDbFailure, recordDbSuccess, retryAfterDb } from '../_lib/rate-limit-db';
+import { ipDePeticion } from '@/lib/rate-limit';
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -17,6 +18,10 @@ type Payload = {
   category?: string;
   reference_urls?: string[];
   priority?: 'high' | 'normal';
+  camera_brief?: string;
+  talent_brief?: string;
+  edit_brief?: string;
+  script?: string;
 };
 
 function configured() {
@@ -30,11 +35,6 @@ function origenDe(request: NextRequest): 'asistente' | 'manual' {
   return request.headers.get('x-rr-origen') === 'asistente' ? 'asistente' : 'manual';
 }
 
-function origenDePeticion(request: NextRequest): string {
-  const cadena = request.headers.get('x-forwarded-for') ?? '';
-  const primera = cadena.split(',')[0]?.trim();
-  return primera || 'desconocido';
-}
 
 function authorized(request: NextRequest, token: string) {
   const value = request.headers.get('x-api-key');
@@ -50,7 +50,7 @@ function error(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
-const LIMITS = { title: [3, 160], description: [0, 2000], objective: [0, 500], category: [1, 80], references: 10 } as const;
+const LIMITS = { title: [3, 160], description: [0, 2000], objective: [0, 500], category: [1, 80], references: 10, brief: [0, 4000], script: [0, 60000] } as const;
 
 /**
  * Full body validation, returning either the normalised values or a message.
@@ -75,6 +75,13 @@ function validate(body: Payload):
     if (value.length < min || value.length > max) {
       return { error: `${field} debe tener entre ${min} y ${max} caracteres.` };
     }
+  }
+  for (const field of ['camera_brief', 'talent_brief', 'edit_brief'] as const) {
+    const value = (body[field] ?? '').trim();
+    if (value.length > LIMITS.brief[1]) return { error: `${field} supera el limite de ${LIMITS.brief[1]} caracteres.` };
+  }
+  if ((body.script ?? '').trim().length > LIMITS.script[1]) {
+    return { error: `script supera el limite de ${LIMITS.script[1]} caracteres.` };
   }
   const raw = Array.isArray(body.reference_urls) ? body.reference_urls : [];
   if (raw.length > LIMITS.references) {
@@ -103,6 +110,7 @@ async function insertWithCode(
     projectId: string; title: string; description: string; objective: string;
     category: string; references: string[]; contentType: 'organic' | 'paid'; priority: 'high' | 'normal';
     origen: 'asistente' | 'manual';
+    cameraBrief: string; talentBrief: string; editBrief: string; script: string;
   },
 ): Promise<{ data?: IdeaRow; error?: string }> {
   const prefix = input.contentType === 'organic' ? 'O' : 'P';
@@ -119,6 +127,10 @@ async function insertWithCode(
       content_type: input.contentType, category: input.category, reference_urls: input.references,
       status: 'voting', priority: input.priority,
       origen: input.origen,
+      camera_brief: input.cameraBrief,
+      talent_brief: input.talentBrief,
+      edit_brief: input.editBrief,
+      script_content: input.script,
     }).select('id, code, title, status').single();
 
     if (!error) return { data: data as IdeaRow };
@@ -137,7 +149,9 @@ async function context(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const ip = origenDePeticion(request);
+  // La IP del ÚLTIMO hop: la primera entrada de `x-forwarded-for` la controla
+  // quien llama, y con ella el límite se reseteaba gratis.
+  const ip = ipDePeticion(request.headers);
   const path = '/api/ideas:get';
   const ok = await checkDbLimit(ip, path, 120);
   if (!ok) {
@@ -146,28 +160,31 @@ export async function GET(request: NextRequest) {
     respuesta.headers.set('Retry-After', String(espera));
     return respuesta;
   }
-  await recordDbFailure(ip, path);
+  // El contador solo crece con FALLOS: antes cada lectura cobraba un fallo y
+  // el éxito nunca limpiaba, así que el polling del tablero (8 pedidos por
+  // minuto) bloqueaba a un usuario real con 429.
 
   const setup = await context(request);
   if ('response' in setup) return setup.response;
 
   const slug = new URL(request.url).searchParams.get('project') ?? 'wundeer';
-  if (!catalogoIncluye(slug)) return error('Ese cliente no existe.', 400);
-  if (!(await clienteExiste(slug))) return error('Ese cliente no existe.', 400);
+  if (!catalogoIncluye(slug)) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
+  if (!(await clienteExiste(slug))) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
 
   const { data: project, error: projectError } = await setup.supabase.from('rr_hub_projects').select('id').eq('slug', slug).single();
-  if (projectError || !project) return error(`${slug} no existe en la base.`, 404);
+  if (projectError || !project) { await recordDbFailure(ip, path); return error(`${slug} no existe en la base.`, 404); }
   const { data, error: ideasError } = await setup.supabase
     .from('rr_hub_ideas')
     .select('id, code, title, description, objective, content_type, category, status, priority, reference_urls, created_at, updated_at')
     .eq('project_id', project.id)
     .order('created_at', { ascending: false });
-  if (ideasError) return error('No se pudieron consultar las ideas.', 500);
+  if (ideasError) { await recordDbFailure(ip, path); return error('No se pudieron consultar las ideas.', 500); }
+  await recordDbSuccess(ip, path);
   return NextResponse.json({ project: slug, count: data?.length ?? 0, ideas: data ?? [] });
 }
 
 export async function POST(request: NextRequest) {
-  const ip = origenDePeticion(request);
+  const ip = ipDePeticion(request.headers);
   const path = '/api/ideas:post';
   const ok = await checkDbLimit(ip, path, 60);
   if (!ok) {
@@ -176,23 +193,22 @@ export async function POST(request: NextRequest) {
     respuesta.headers.set('Retry-After', String(espera));
     return respuesta;
   }
-  await recordDbFailure(ip, path);
 
   const setup = await context(request);
   if ('response' in setup) return setup.response;
 
   let body: Payload;
-  try { body = await request.json(); } catch { return error('El cuerpo debe ser JSON válido.', 400); }
+  try { body = await request.json(); } catch { await recordDbFailure(ip, path); return error('El cuerpo debe ser JSON válido.', 400); }
   const slug = body.project_slug ?? 'wundeer';
-  if (!catalogoIncluye(slug)) return error('Ese cliente no existe.', 400);
-  if (!(await clienteExiste(slug))) return error('Ese cliente no existe.', 400);
+  if (!catalogoIncluye(slug)) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
+  if (!(await clienteExiste(slug))) { await recordDbFailure(ip, path); return error('Ese cliente no existe.', 400); }
 
   const problem = validate(body);
-  if ('error' in problem) return error(problem.error, 400);
+  if ('error' in problem) { await recordDbFailure(ip, path); return error(problem.error, 400); }
   const { title, contentType, references } = problem;
 
   const { data: project, error: projectError } = await setup.supabase.from('rr_hub_projects').select('id').eq('slug', slug).single();
-  if (projectError || !project) return error(`${slug} no existe en la base.`, 404);
+  if (projectError || !project) { await recordDbFailure(ip, path); return error(`${slug} no existe en la base.`, 404); }
 
   const { data: idea, error: insertError } = await insertWithCode(setup.supabase, {
     projectId: project.id,
@@ -204,12 +220,34 @@ export async function POST(request: NextRequest) {
     contentType,
     priority: body.priority === 'high' ? 'high' : 'normal',
     origen: origenDe(request),
+    cameraBrief: body.camera_brief?.trim() || '',
+    talentBrief: body.talent_brief?.trim() || '',
+    editBrief: body.edit_brief?.trim() || '',
+    script: body.script?.trim() || '',
   });
-  if (insertError || !idea) return error(insertError ?? 'No se pudo crear la idea.', 409);
+  if (insertError || !idea) { await recordDbFailure(ip, path); return error(insertError ?? 'No se pudo crear la idea.', 409); }
+  // El snapshot v1 es la línea de base del versionado: si no se guarda, la
+  // primera revisión del guion queda sin contra qué comparar. No se devuelve
+  // 500 (la idea YA existe y un reintento crearía otra), pero la pérdida no
+  // es silenciosa: se loguea y viaja como aviso en la respuesta.
+  let avisoSnapshot: string | null = null;
+  if ((body.script ?? '').trim()) {
+    const { error: snapshotError } = await setup.supabase.from('rr_hub_script_versions').insert({
+      idea_id: idea.id,
+      script_content: body.script!.trim(),
+      version_number: 1,
+      actor_label: 'Automatización API',
+    } as never);
+    if (snapshotError) {
+      console.error('[ideas] no se pudo guardar el snapshot v1 del guion:', snapshotError.message);
+      avisoSnapshot = 'La idea se creó, pero no se pudo guardar la versión v1 del guion. Revisala en la ficha.';
+    }
+  }
   await setup.supabase.from('rr_hub_events').insert({
     idea_id: idea.id, to_status: 'voting',
     comment: 'Idea creada mediante la API de automatización y abierta a votación de inmediato.',
     actor_label: 'Automatización API',
   });
-  return NextResponse.json({ success: true, idea }, { status: 201 });
+  await recordDbSuccess(ip, path);
+  return NextResponse.json({ success: true, idea, ...(avisoSnapshot ? { aviso: avisoSnapshot } : {}) }, { status: 201 });
 }

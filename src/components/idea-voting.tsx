@@ -1,13 +1,11 @@
 'use client';
 
-import { avisar } from '@/lib/toast';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { voteIdea, type VotoResultado } from '@/lib/workspace-client';
 import { estadoVotacion, votosParaDecidir, VOTOS_NECESARIOS, type DecisionVoto } from '@/lib/flow';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { emailElegido, esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
-import { PerfilEnLinea } from './perfil-en-linea';
 import { useVotosEnVivo } from '@/lib/use-votos-vivo';
 
 /**
@@ -130,17 +128,10 @@ export function IdeaVoting({
    * igual en cada voto, así que esto solo decide si el botón se explica o no.
    */
   const perfilActual = useSyncExternalStore(suscribirPerfil, perfilElegido, () => null);
-  // El registro rápido guarda el perfil en este navegador. No hace falta que
-  // ese correo esté en la lista previa del equipo: el servidor comprueba la fila.
-  const puedeVotar = Boolean(perfilActual?.email) || esDelEquipo(perfilActual?.email ?? '', equipo);
-
-  // F6: el voto que espera a que se elija perfil. Al elegir, sale solo.
-  const [pendiente, setPendiente] = useState<{ decision: DecisionVoto; nota: string } | null>(null);
+  const puedeVotar = esDelEquipo(perfilActual?.email ?? '', equipo);
 
   const votar = useCallback(async (decision: DecisionVoto, nota = '') => {
     if (isSubmitting) return;
-    if (!emailElegido()) { setPendiente({ decision, nota }); setFallo(''); return; }
-    setPendiente(null);
     setIsSubmitting(true);
     setFallo('');
     setAviso('');
@@ -169,11 +160,9 @@ export function IdeaVoting({
       // (estado, botón de siguiente paso) quede coherente: votar no refleja solo
       // un número, refleja un cambio de fase.
       setAviso('Aprobada. La idea ya pasó a revisión del cliente.');
-      avisar('Votación ganada: la idea pasó a revisión del cliente.');
       window.setTimeout(() => router.refresh(), 1400);
     } else if (resultado.votacion === 'perdida') {
-      setAviso('La votación se decidió en contra. La idea vuelve a revisión interna.');
-      avisar('Votación perdida: la idea vuelve a revisión interna.', 'info');
+      setAviso('La votacion se decidio en contra. La idea vuelve a revision interna.');
       window.setTimeout(() => router.refresh(), 1400);
     } else if (decision === 'change') {
       // El cambio pedido mueve la pieza aunque no haya mínimo. Y hay que decirlo
@@ -197,7 +186,7 @@ export function IdeaVoting({
         + `(hacen falta ${VOTOS_NECESARIOS}).`,
       );
     }
-  }, [ideaId, isSubmitting, router]);
+  }, [ideaId, isSubmitting]);
 
   // Nunca votada y ya fuera de votación: no hay nada que contar y no hay nada
   // que hacer. Poner un "0 votos" en una pieza publicada sería ruido.
@@ -292,18 +281,11 @@ export function IdeaVoting({
               como un cartel de SOLO LECTURA y no podía votar. El botón que se
               vé para los dos casos es el que explica: sin perfil no se puede
               emitir, y se dice por qué en vez de dejar un botón que falla. */}
-          {!puedeVotar && !pendiente && (
+          {!puedeVotar && (
             <p className="mt-4 border-l-4 border-l-mostaza bg-mostaza-05 px-3 py-2 text-sm leading-6 text-mostaza">
-              Al votar por primera vez te preguntamos quién eres; queda guardado
-              en este dispositivo.
+              Para votar, elige con qué perfil del equipo estás emitiendo este
+              voto. Está arriba a la derecha.
             </p>
-          )}
-          {pendiente && (
-            <PerfilEnLinea
-              slug={slug}
-              onElegido={() => void votar(pendiente.decision, pendiente.nota)}
-              onCancelar={() => setPendiente(null)}
-            />
           )}
 
           <div className="mt-4 grid gap-px bg-blanco-10 sm:grid-cols-2" aria-disabled={!puedeVotar}>
