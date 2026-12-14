@@ -24,6 +24,8 @@ import { PublicationPreview } from './ui/preview';
 import { KIND_ICON, referenceSource } from '@/lib/reference';
 import { IdeaCoverFrame } from './ui/idea-cover-frame';
 import type { IdeaCover as IdeaCoverAsset } from '@/lib/idea-cover';
+import { FichaLateral, usePiezaAbierta, clickAbreFicha } from './ficha-lateral';
+import { BarraLote } from './barra-lote';
 
 export type BoardIdea = {
   /** MEDIDO 2026-10-01: la fecha de salida llega del servidor desde el PR #18;
@@ -82,9 +84,8 @@ function matches(idea: BoardIdea, filters: BoardFilters, contentType: ContentTyp
   if (query) {
     const haystack = [idea.code, idea.title, idea.category, idea.description, idea.objective]
       .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    if (!haystack.includes(query)) return false;
+      .join(' '));
+    if (!palabras.every((palabra) => haystack.includes(palabra))) return false;
   }
   if (filters.phase !== 'all') {
     const column = BOARD_COLUMNS.find((item) => item.key === filters.phase);
@@ -340,7 +341,7 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
       )}
 
       {/* Lo primero ya no son 25 tarjetas: es lo que necesita respuesta. */}
-      <StartHere ideas={ideas} projectSlug={projectSlug} />
+      {!esBanco && <StartHere ideas={ideas} projectSlug={projectSlug} />}
 
       {/* División orgánico / pauta: tabs limpias con conteo real. */}
       {/* 2026-12-14: una sola fila de filtros. La guía de cinco pasos se quitó
@@ -366,6 +367,20 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
           `sticky`, escribir no deja un contador flotando sobre un tablero
           cerrado: `dirty` abre el <details> en el mismo gesto. */}
       <BoardControls filters={filters} onChange={onChange} total={ideas.length} shown={visible.length} waiting={waitingClient} aristas={aristas} />
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => (modoLote ? salirDelLote() : setModoLote(true))}
+          aria-pressed={modoLote}
+          data-testid="modo-lote"
+          className={`inline-flex min-h-[44px] items-center gap-2 border px-4 font-mono text-xs tracking-[0.06em] transition-colors ${modoLote ? 'border-blanco bg-blanco text-negro' : 'border-blanco-30 text-blanco-70 hover:border-blanco-60 hover:text-blanco'}`}
+        >
+          <Icon name="check" size={14} /> {modoLote ? 'SALIR DE LA SELECCIÓN' : 'SELECCIONAR VARIAS'}
+        </button>
+        <p className="hidden font-mono text-xs text-blanco-50 md:block">
+          {modoLote ? 'Toca las piezas que quieras mover juntas.' : 'En escritorio puedes arrastrar una tarjeta a la siguiente columna.'}
+        </p>
+      </div>
 
       {/* El trabajo completo sigue aquí, a una línea de distancia. Si alguien
           filtra o busca, se abre solo: no hay que hacer dos gestos.
@@ -482,9 +497,28 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
                        */
                       <article
                         key={idea.id}
+                        className={`idea-card cascade sheen group relative block border border-l-[3px] bg-negro transition-all duration-200 hover:border-blanco-40 ${tono.borderLeft} ${arrastrando === idea.id ? 'opacity-40' : ''} ${seleccion.includes(idea.id) ? 'ring-2 ring-mostaza ring-offset-2 ring-offset-negro' : ''}`}
+                        data-pieza={idea.id}
+                        draggable={!modoLote && allowedHay(idea.status)}
+                        onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', idea.id); setArrastrando(idea.id); }}
+                        onDragEnd={() => { setArrastrando(null); setSobre(null); }}
                         style={{ ['--delay' as string]: `${cardIndex * 45}ms` }}
                         className={`idea-card rr-card cascade group relative block border-l-[3px] ${tono.borderLeft}`}
                       >
+                        {modoLote && (
+                          <button
+                            type="button"
+                            onClick={() => alternar(idea.id)}
+                            aria-pressed={seleccion.includes(idea.id)}
+                            aria-label={`Seleccionar ${idea.title}`}
+                            data-testid="elegir-pieza"
+                            className="absolute inset-0 z-20 flex items-start justify-end p-2"
+                          >
+                            <span className={`grid h-7 w-7 place-items-center border-2 ${seleccion.includes(idea.id) ? 'anim-pop border-mostaza bg-mostaza text-negro' : 'border-blanco-60 bg-negro/80'}`}>
+                              {seleccion.includes(idea.id) && <Icon name="check" size={16} strokeWidth={3} />}
+                            </span>
+                          </button>
+                        )}
                         {/* La portada real mandada sobre la referencia: si la idea
                             tiene un brief que es imagen, se ve; si no, el marco
                             de marca. `PublicationPreview` no se reemplaza, se
@@ -591,6 +625,8 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
                             <Link
                               href={`/${projectSlug}/ideas/${idea.id}`}
                               className="outline-none after:absolute after:inset-0 after:content-[''] hover:underline"
+                              onClick={(e) => { if (clickAbreFicha(e)) { e.preventDefault(); abrirPieza(idea.id); } }}
+                              draggable={false}
                             >
                               {idea.title}
                             </Link>
@@ -651,8 +687,10 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
               <Link
                 key={idea.id}
                 href={`/${projectSlug}/ideas/${idea.id}`}
+                onClick={(e) => { if (clickAbreFicha(e)) { e.preventDefault(); if (modoLote) alternar(idea.id); else abrirPieza(idea.id); } }}
+                aria-pressed={modoLote ? seleccion.includes(idea.id) : undefined}
                 style={{ ['--delay' as string]: `${Math.min(rowIndex, 12) * 28}ms` }}
-                className="idea-row cascade grid grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-blanco-05 lg:grid-cols-[6rem_1fr_auto_auto_2px_auto] lg:gap-4"
+                className={`idea-row cascade grid grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-blanco-05 lg:grid-cols-[6rem_1fr_auto_auto_2px_auto] lg:gap-4 ${seleccion.includes(idea.id) ? 'bg-blanco-05 shadow-[inset_3px_0_0_var(--color-mostaza)]' : ''}`}
               >
                 <span className="w-24 shrink-0 overflow-hidden">
                   <PublicationPreview url={idea.reference_url} code={null} title={idea.title} format={format.icon} size="sm" />
@@ -680,6 +718,21 @@ export function ProjectMap({ ideas, projectSlug, role, inicial }: { ideas: Board
       )}
         </div>
       </details>
+      {modoLote && (
+        <BarraLote
+          elegidas={ideas.filter((i) => seleccion.includes(i.id))}
+          visibles={visible.map((i) => i.id)}
+          rol={rol}
+          moviendo={moviendo}
+          onTodas={(ids) => setSeleccion(ids)}
+          onLimpiar={() => setSeleccion([])}
+          onSalir={salirDelLote}
+          onMover={async (to) => { if (await mover(seleccion, to)) setSeleccion([]); }}
+        />
+      )}
+      {piezaAbierta && !modoLote && (
+        <FichaLateral pieza={piezaAbierta} projectSlug={projectSlug} role={role} onCerrar={cerrarPieza} onMover={moverPieza} />
+      )}
     </section>
   );
 }

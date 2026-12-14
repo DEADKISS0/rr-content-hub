@@ -119,7 +119,35 @@ function Calendario({ today, plan }: { today: string; plan: ClienteRoadmap }) {
     mesActual.mes = cursor.getMonth() + 1;
   }
 
-  return <div className="overflow-x-auto">
+  const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  const colorDe = (track: string) => (track === 'dev' ? 'bg-fucsia' : track === 'design' ? 'bg-mostaza' : 'bg-orquidea');
+
+  return <>
+  {/* En celular, siete columnas de 52 rem solo dejaban ver lunes a miércoles y
+      nada decía que se podía deslizar. Ahí se lee como agenda: una fila por
+      semana con lo que está en marcha. */}
+  <ol className="space-y-2 md:hidden" aria-label="Agenda por semana">
+    {semanas.map((fila) => {
+      const titulos = new Map<string, string>();
+      for (const celda of fila) for (const hito of celda.hitos) titulos.set(hito.title, hito.track);
+      const lunes = fila[0];
+      const domingo = fila[6];
+      const actual = fila.some((celda) => celda.fecha === today);
+      return <li key={lunes.fecha} className={`border p-3 ${actual ? 'border-blanco-60 bg-blanco-10' : 'border-blanco-20'}`}>
+        <p className="font-mono text-xs text-blanco-60">
+          {lunes.dia} {MESES[lunes.mes - 1]} – {domingo.dia} {MESES[domingo.mes - 1]}{actual ? ' · ESTA SEMANA' : ''}
+        </p>
+        {titulos.size === 0
+          ? <p className="mt-1 text-sm text-blanco-40">Sin hitos</p>
+          : <ul className="mt-2 space-y-1.5">
+            {[...titulos].map(([titulo, track]) => <li key={titulo} className="flex items-start gap-2 text-sm leading-5 text-blanco-80">
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${colorDe(track)}`} />{titulo}
+            </li>)}
+          </ul>}
+      </li>;
+    })}
+  </ol>
+  <div className="hidden overflow-x-auto md:block">
     <div className="min-w-[52rem]">
       <div className="grid grid-cols-7 border-l border-t border-blanco-20">
         {DIAS_SEMANA.map((d) => <div key={d} className="border-b border-r border-blanco-20 bg-blanco-05 px-2 py-1.5 text-center font-mono text-[10px] text-blanco-50">{d}</div>)}
@@ -154,7 +182,8 @@ function Calendario({ today, plan }: { today: string; plan: ClienteRoadmap }) {
         <span className="flex items-center gap-1.5 font-mono text-[10px] text-blanco-60"><span className="h-1.5 w-1.5 rounded-full bg-orquidea" />GRADUACIÓN</span>
       </div>
     </div>
-  </div>;
+  </div>
+  </>;
 }
 
 /**

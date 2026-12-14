@@ -1,5 +1,6 @@
 'use client';
 
+import { avisar } from '@/lib/toast';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { assignOwner, loadRoster, type RosterMember } from '@/lib/workspace-client';
@@ -62,8 +63,9 @@ export function AssignOwner({
     setBusy(false);
     if (error) { setFallo(error); return; }
     setNotice(`✓ ${nombre ?? 'Responsable'} es ahora el responsable de esta pieza.`);
+    avisar(`${nombre ?? 'Responsable'} es ahora el responsable de esta pieza.`);
     setElegido('');
-    window.setTimeout(() => router.refresh(), 1200);
+    router.refresh();
   }
 
   // Con responsable asignado, el bloque es un dato, no un formulario: la única

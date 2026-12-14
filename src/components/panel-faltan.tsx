@@ -33,6 +33,7 @@ export function PanelFaltan({ states, missing }: { states: BriefState[]; missing
   // abierto se queda pegado y tapa la referencia de la pieza.
   useEffect(() => {
     if (!abierto) return;
+    caja.current?.focus();
     const fuera = (e: PointerEvent) => {
       if (caja.current?.contains(e.target as Node)) return;
       if (boton.current?.contains(e.target as Node)) return;
@@ -73,8 +74,11 @@ export function PanelFaltan({ states, missing }: { states: BriefState[]; missing
             aria-controls="panel-faltan"
             className="w-full border border-mostaza/50 bg-mostaza/5 p-5 text-left transition-colors hover:border-mostaza hover:bg-mostaza/10 min-h-[44px] anim-rise"
           >
-            <span className="flex items-start justify-between gap-3">
-              <span className="min-w-0">
+            {/* `flex-wrap`: en celular la fila de íconos baja a su propia línea.
+                Con `shrink-0` a la derecha, el texto quedaba a una palabra por
+                línea en 375 px. */}
+            <span className="flex flex-wrap items-start justify-between gap-3">
+              <span className="min-w-[12rem] flex-1">
                 <span className="mono-label block text-mostaza">// LO QUE FALTA DE ESTA FICHA</span>
                 <span className="mt-2 block font-mono text-xs leading-5 text-blanco">
                   Faltan {missing.length} de {states.length} datos
@@ -98,6 +102,7 @@ export function PanelFaltan({ states, missing }: { states: BriefState[]; missing
             <div
               id="panel-faltan"
               ref={caja}
+              tabIndex={-1}
               role="dialog"
               aria-label="Lo que falta de esta ficha"
               className="anim-pop fixed inset-x-3 bottom-4 z-50 max-h-[70dvh] overflow-y-auto border border-mostaza bg-negro p-4 shadow-2xl sm:inset-x-auto sm:left-auto sm:right-6 sm:w-[24rem] sm:max-h-[60dvh]"

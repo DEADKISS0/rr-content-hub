@@ -205,7 +205,10 @@ export function GuidedTour() {
   useEffect(() => {
     reducido.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
-      if (window.localStorage.getItem(CLAVE) !== 'visto') {
+      // En celular no se abre sola: tapaba la barra y el primer contenido en
+      // cada primera visita. Ahí se abre solo con el botón «¿Cómo se usa?».
+      const escritorio = window.matchMedia('(min-width: 768px)').matches;
+      if (escritorio && window.localStorage.getItem(CLAVE) !== 'visto') {
         const t = window.setTimeout(() => setPaso(0), 700);
         return () => window.clearTimeout(t);
       }

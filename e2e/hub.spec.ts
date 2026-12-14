@@ -264,7 +264,7 @@ test.describe('ficha de pieza', () => {
       }
     } else {
       // Si no ofrece ninguno, lo dice y explica por qué. Nunca un vacío mudo.
-      await expect(page.getByText('SIN ACCIÓN DISPONIBLE')).toBeVisible();
+      await expect(page.getByTestId('sin-accion')).toBeVisible();
     }
   });
 });
@@ -291,7 +291,7 @@ test.describe('cambios de estado', () => {
       await grupo.getByRole('button', { name: 'CANCELAR' }).click();
       await expect(grupo.getByRole('button', { name: 'SÍ, MOVER AHORA' })).toHaveCount(0);
     } else {
-      await expect(page.getByText('SIN ACCIÓN DISPONIBLE')).toBeVisible();
+      await expect(page.getByTestId('sin-accion')).toBeVisible();
     }
   });
 });
@@ -507,7 +507,7 @@ test.describe('la pieza se puede mover', () => {
 
     // El bloque "sin acción" y los botones de movimiento son excluyentes: si
     // aparece el primero, el hub volvió a dejar las piezas quietas.
-    const sinAccion = page.getByText('SIN ACCIÓN DISPONIBLE');
+    const sinAccion = page.getByTestId('sin-accion');
     const movimientos = page.getByRole('group', { name: 'Movimientos disponibles' });
     const hayMovimiento = await movimientos.isVisible().catch(() => false);
     await expect(sinAccion).toHaveCount(hayMovimiento ? 0 : 1);

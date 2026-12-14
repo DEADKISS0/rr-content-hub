@@ -1,5 +1,6 @@
 'use client';
 
+import { avisar } from '@/lib/toast';
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from './ui/icons';
@@ -88,6 +89,8 @@ export function VoteQuick({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fallo, setFallo] = useState('');
   const [guardado, setGuardado] = useState<DecisionVoto | null>(null);
+  // F6: el voto que espera a que se elija perfil. Al elegir, sale solo.
+  const [pendiente, setPendiente] = useState<DecisionVoto | null>(null);
 
   // `votosParaDecidir` devuelve un NÚMERO, no un objeto: cuántos sí (o no)
   // faltan para que la votación se decida. La cuenta la hace el dominio, no
@@ -158,6 +161,14 @@ export function VoteQuick({
           {guardado === 'no' ? 'GUARDADO' : 'EN CONTRA'}
         </button>
       </div>
+
+      {pendiente && (
+        <PerfilEnLinea
+          slug={slug}
+          onElegido={() => void votar(pendiente)}
+          onCancelar={() => setPendiente(null)}
+        />
+      )}
 
       {fallo && (
         <p className="mt-2 font-mono text-[9px] leading-4 text-fucsia">

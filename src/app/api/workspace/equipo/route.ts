@@ -25,10 +25,18 @@ import { NextResponse } from 'next/server';
 
 import { createServiceClient } from '@/lib/supabase/service';
 import { quienEs } from '@/lib/quien-es';
+import { DEMO_MODE } from '@/lib/demo-mode';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request): Promise<NextResponse> {
+  if (DEMO_MODE) {
+    return NextResponse.json(
+      { equipo: [], clientes: [], demo: true },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
   // Sin sesión se sigue respondiendo, pero SOLO con la lista del equipo interno.
   //
   // MEDIDO 2026-10-04 (L6): aquí había un 401, y era el huevo y la gallina del
