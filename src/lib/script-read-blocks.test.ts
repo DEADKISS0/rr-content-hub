@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scriptBlockType, scriptReadBlocks, scriptTrackLines } from './script-read-blocks';
+import { scriptBlockType, scriptDriveReference, scriptReadBlocks, scriptTrackLines } from './script-read-blocks';
 
 describe('lectura de guion en la ficha', () => {
   it('trata los guiones vacíos y antiguos sin ocultar texto', () => {
@@ -39,5 +39,26 @@ describe('lectura de guion en la ficha', () => {
     ]);
     expect(scriptTrackLines(blocks[2].text, true)).toEqual(['Escena 1', 'Cámara: Plano general.', 'Audio: Voz.']);
     expect(scriptTrackLines(blocks[1].text, false)).toEqual(['Salón; dos personas.']);
+  });
+
+  it('distingue la referencia a un encabezado exacto en Docs sin modificar el guion', () => {
+    const url = 'https://docs.google.com/document/d/prueba_sintetica/edit#heading=h.abc_123';
+    expect(scriptDriveReference('Antes\n\nReferencia de guion: ' + url + '\n\nDespués')).toEqual({
+      text: 'Antes\n\n\nDespués', url,
+    });
+  });
+
+  it('no enlaza otros dominios, credenciales, esquemas ni documentos sin encabezado', () => {
+    for (const ref of [
+      'javascript:alert(1)',
+      'http://docs.google.com/document/d/ejemplo/edit#heading=h.abc',
+      'https://docs.google.com.ejemplo.invalid/document/d/ejemplo/edit#heading=h.abc',
+      'https://docs.google.com@ejemplo.invalid/document/d/ejemplo/edit#heading=h.abc',
+      'https://docs.google.com/document/d/ejemplo/edit',
+      'https://docs.google.com/document/d/ejemplo/edit#heading=h.abc&other=def',
+    ]) {
+      const text = 'Referencia de guion: ' + ref;
+      expect(scriptDriveReference(text)).toEqual({ text, url: null });
+    }
   });
 });

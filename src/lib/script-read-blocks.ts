@@ -42,3 +42,18 @@ export function scriptReadBlocks(value: string): ScriptReadBlock[] {
   flush();
   return result;
 }
+
+/** Solo enlaces directos a una sección de un Google Doc; esto no concede acceso. */
+export function scriptDriveReference(value: string): { text: string; url: string | null } {
+  let url: string | null = null;
+  const body: string[] = [];
+  for (const line of value.replace(/\r\n?/g, '\n').split('\n')) {
+    const candidate = line.match(/^\s*Referencia de guion:\s*(https:\/\/docs\.google\.com\/document\/d\/[A-Za-z0-9_-]+\/edit#heading=h\.[A-Za-z0-9_-]+)\s*$/iu);
+    if (candidate && !url) {
+      url = candidate[1];
+    } else {
+      body.push(line);
+    }
+  }
+  return { text: url ? body.join('\n') : value, url };
+}

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getIdeaScriptVersions, saveIdeaScript } from '@/lib/workspace-client';
 import { PUEDE_ESCRIBIR_GUION, type RoleKey } from '@/lib/flow';
-import { scriptBlockType, scriptReadBlocks, scriptTrackLines } from '@/lib/script-read-blocks';
+import { scriptBlockType, scriptDriveReference, scriptReadBlocks, scriptTrackLines } from '@/lib/script-read-blocks';
 
 const MAX_SCRIPT = 60_000; // El mismo límite que /api/workspace/script.
 type Revision = { id: string; content: string; version_label: string; created_at: string };
@@ -35,7 +35,8 @@ export function ScriptEditor({ ideaId, initialScript, role }: {
   const editButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const editable = role !== null && PUEDE_ESCRIBIR_GUION.includes(role);
-  const blocks = scriptReadBlocks(saved);
+  const drive = scriptDriveReference(saved);
+  const blocks = scriptReadBlocks(drive.text);
 
   useEffect(() => {
     if (editing) textarea.current?.focus();
@@ -91,12 +92,20 @@ export function ScriptEditor({ ideaId, initialScript, role }: {
             </p>
           )}
         </div>
+        <div className="flex flex-wrap gap-2">
+          {drive.url && (
+            <a href={drive.url} target="_blank" rel="noopener noreferrer"
+              className="btn-ghost min-h-11 px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mostaza">
+              Ver este guion en Drive <span className="sr-only">(abre en una pestaña nueva)</span>
+            </a>
+          )}
         {editable && !editing && (
           <button ref={editButton} type="button" className="btn-ghost min-h-11 px-3 text-xs"
             onClick={() => { setDraft(saved); setNotice(null); setEditing(true); }}>
             {saved.trim() ? 'Editar guion' : 'Escribir guion'}
           </button>
         )}
+        </div>
       </div>
 
       {editable && editing ? (
