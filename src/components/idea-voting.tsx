@@ -283,7 +283,7 @@ export function IdeaVoting({
               emitir, y se dice por qué en vez de dejar un botón que falla. */}
           {!puedeVotar && (
             <p className="mt-4 border-l-4 border-l-mostaza bg-mostaza-05 px-3 py-2 text-sm leading-6 text-mostaza">
-              Para votar, elige con qué perfil del equipo estás.emitiendo este
+              Para votar, elige con qué perfil del equipo estás emitiendo este
               voto. Está arriba a la derecha.
             </p>
           )}

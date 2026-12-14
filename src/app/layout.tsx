@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Latido } from '@/components/presencia-equipo';
 import { InstalarApp } from '@/components/instalar-app';
 import { EfectosPuntero } from '@/components/efectos-puntero';
+import { TipografiaOracion } from '@/components/tipografia-oracion';
 import './globals.css';
 import { RR_THEME_BOOTSTRAP } from '@/lib/rr-theme';
 
@@ -86,6 +87,7 @@ export default function RootLayout({
         */}
         <Latido />
         <EfectosPuntero />
+        <TipografiaOracion />
         {children}
         {/*
           El botón de instalar y el aviso de versión nueva viven aquí, en un solo

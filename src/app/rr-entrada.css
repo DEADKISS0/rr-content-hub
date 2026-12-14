@@ -257,3 +257,6 @@ html[data-rr-theme="light"] .rr-etapa-cuenta { color: #070001; }
    Space Grotesk, que es la letra de la marca para leer. */
 .uppercase { text-transform: none !important; }
 .font-mono { font-family: 'Space Grotesk', Arial, sans-serif !important; letter-spacing: 0 !important; }
+/* El riel de fases de la ficha: cada pastilla mide lo que su palabra, así
+   «Publicación» y «Descartadas» ya no se montan una encima de otra. */
+.rr-riel > span { flex: 1 1 auto !important; min-width: max-content; }
