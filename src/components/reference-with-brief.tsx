@@ -215,7 +215,7 @@ export function ReferenceWithBrief({ url, refs, title, brief, coverUrl }: { url?
   if (!embebibles.length) {
     return <section className="overflow-hidden border border-blanco-20 anim-fade">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-blanco-10 bg-blanco-05 px-5 py-3">
-        <p className="eyebrow text-blanco-50">[REFERENCIA VISUAL · {platform(aPintar0(todas))}]</p>
+        <p className="eyebrow text-blanco-50">Referencia · {platform(aPintar0(todas))}</p>
       </header>
       <div className="bg-negro p-8 text-center">
         {/*
@@ -239,7 +239,7 @@ export function ReferenceWithBrief({ url, refs, title, brief, coverUrl }: { url?
           alt="Miniatura del anuncio de referencia"
           className="mx-auto mb-6 max-h-[420px] w-auto max-w-full border border-blanco-20 object-contain"
         />}
-        <p className="font-mono text-xs text-mostaza">[PREVIEW NO DISPONIBLE PARA ESTE ORIGEN]</p>
+        <p className="font-mono text-xs text-mostaza">Sin vista previa para este enlace</p>
         <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-blanco-60">{motivoDeNoEmbebir(todas[0])}</p>
         <div className="mt-6 flex flex-col items-center gap-3">
           {todas.map((u, indice) => <Link
@@ -270,7 +270,7 @@ export function ReferenceWithBrief({ url, refs, title, brief, coverUrl }: { url?
 
   return <section className="overflow-hidden border border-blanco-20 anim-fade">
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-blanco-10 bg-blanco-05 px-5 py-3">
-      <p className="eyebrow text-blanco-50">[REFERENCIA VISUAL · {platform(sourcePrincipal?.url ?? aPintar[0])}]</p>
+      <p className="eyebrow text-blanco-50">Referencia · {platform(sourcePrincipal?.url ?? aPintar[0])}</p>
       {/* MEDIDO 2026-10-01: esto era la PRIMERA de la lista,
           Con una idea que tiene Ads de Facebook + un post de Instagram, la
           primera es el anuncio y el flash es el post: el rótulo decía "abrir

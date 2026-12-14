@@ -257,17 +257,14 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
 
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p className="eyebrow">[SHARED_CONTEXT]</p>
-        <h2 id="collaboration-title" className="section-heading mt-2 text-3xl">Colaboración sin pérdida.</h2>
+        <p className="eyebrow">Equipo</p>
+        <h2 id="collaboration-title" className="section-heading mt-2 text-3xl">Comentarios</h2>
       </div>
       <span className="font-mono text-[10px] text-blanco-50">
-        {comments.filter((comment) => !comment.resolved).length} ABIERTOS · TODOS VEN EL MISMO HILO
+        {comments.filter((comment) => !comment.resolved).length} abiertos
       </span>
     </div>
 
-    <p className="mb-3 border border-blanco-20 bg-blanco-05 p-2 font-mono text-[10px] leading-5 text-blanco-60 anim-fade">
-      [ESPACIO COLABORATIVO] Todo cambio queda guardado en la base y visible para todos desde cualquier dispositivo.
-    </p>
 
     {/* Panel de comentarios */}
     <div className="border border-blanco-20 bg-blanco-05 p-4 sm:p-6">
