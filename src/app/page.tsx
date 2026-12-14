@@ -41,16 +41,17 @@ import { EntradaFlujo, type ClienteFlujo, type Etapa, type Modo } from '@/compon
 const ETAPAS_FLUJO: Etapa[] = ['ideas', 'scripts', 'production', 'published'];
 
 /**
- * Los nombres de cliente llegan en mayúsculas desde la base («PESQUERA ORO DEL
- * MAR»). En la portada se escriben como nombre propio, con las siglas intactas.
+ * Los nombres de cliente llegan como los escribió cada quien («Pesquera oro del
+ * mar», «Más marcas», «RR aliados»). En la portada van como nombre propio:
+ * cada palabra con mayúscula, las siglas intactas y los «de/del» en minúscula.
  */
 function nombrePropio(nombre: string): string {
-  if (/[a-záéíóúñ]/.test(nombre)) return nombre;
   const menores = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e']);
-  return nombre.split(/\s+/).map((p, i) => {
-    if (p.length <= 2 && /^[A-Z]+$/.test(p) && p !== 'Y' && p !== 'E') return p;
-    if (/\d/.test(p)) return p;
+  const todoMayus = nombre === nombre.toUpperCase();
+  return nombre.trim().split(/\s+/).map((p, i) => {
+    if (/\d/.test(p) || (p.length <= (todoMayus ? 2 : 3) && /^[A-ZÁÉÍÓÚÑ]+$/.test(p) && !menores.has(p.toLowerCase()))) return p;
     const l = p.toLowerCase();
+    if (p !== l && p !== p.toUpperCase() && p.charAt(0) === p.charAt(0).toUpperCase()) return p;
     return i > 0 && menores.has(l) ? l : l.charAt(0).toUpperCase() + l.slice(1);
   }).join(' ');
 }
