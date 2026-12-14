@@ -28,6 +28,8 @@ import { RR_THEME_BOOTSTRAP } from '@/lib/rr-theme';
  * esta versión, y sin él la barra del navegador sale de otro color en Android.
  */
 export const metadata: Metadata = {
+  // El hub es interno: ningún buscador debe listarlo (auditoría 2026-12-14).
+  robots: { index: false, follow: false },
   title: 'RR Content Hub',
   description: 'Sistema de gestión de contenido para RR ALIADOS y clientes',
   openGraph: {

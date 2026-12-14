@@ -16,6 +16,9 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
   const { esperandoCliente, esperandoEquipo } = contarEsperas(ideas, esTerminal);
   const nombreRol = ROLE_LABEL[role as RoleKey] ?? (role === 'sin_rol' ? 'Vista de consulta' : role.replaceAll('_', ' '));
   const resumen = resumenProyecto(project.description);
+  // MEDIDO 2026-12-14: la ficha completa trae notas internas y el hub abre sin
+  // sesión. Solo la ve alguien del equipo con rol en el proyecto.
+  const esEquipo = !['sin_rol', 'client_approver', 'client_viewer'].includes(role);
   const grupos = [
     { nombre: 'Por parte del cliente', piezas: esperandoCliente },
     { nombre: 'Por parte del equipo', piezas: esperandoEquipo },
@@ -29,7 +32,7 @@ export function ProjectDashboard({ project, projectSlug, ideas, role, responsabl
           <p className="rr-desk-eyebrow">ESPACIO DE TRABAJO · {nombreRol}</p>
           <h1>{project.name}</h1>
           <p>{resumen || 'Organiza las piezas, resuelve las revisiones y prepara los archivos en un solo lugar.'}</p>
-          {seccionesProyecto(project.description) > 1 && (
+          {esEquipo && seccionesProyecto(project.description) > 1 && (
             <details className="rr-desk-notes">
               <summary>Ficha del proyecto</summary>
               <p className="whitespace-pre-line">{project.description}</p>
