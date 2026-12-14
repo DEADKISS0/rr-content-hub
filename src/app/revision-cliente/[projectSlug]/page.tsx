@@ -24,7 +24,7 @@ export default async function RevisionCliente({ params }: { params: Promise<{ pr
   return <main className="rr-review-room"><div className="rr-review-frame">
     <header className="rr-review-top">
       <div><RRBrand size="small" /><span className="rr-review-identity"><strong>{project.name}</strong><small>Revisión de contenido</small></span></div>
-      <div className="rr-review-top-tools"><Link href={volver}>Mesa del equipo</Link><SelectorTema compacto /></div>
+      <div className="rr-review-top-tools">{acceso.via === 'session' && !['sin_rol', 'client_approver', 'client_viewer'].includes(acceso.rol) && <Link href={volver}>Mesa del equipo</Link>}<SelectorTema compacto /></div>
     </header>
     <div className="rr-review-intro">
       <div><p className="rr-inbox-kicker">ESPACIO DEL CLIENTE</p><h1>Por revisar</h1><p>Abre la pieza para ver su material y revisar la versión que te enviaron.</p></div>

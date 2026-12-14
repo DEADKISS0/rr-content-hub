@@ -354,8 +354,9 @@ export async function getProfileName(userId: string): Promise<{ full_name: strin
     .maybeSingle();
   fallarSiHubo(error, 'getProfileName');
   if (!data) return null;
-  const nombre = (data.full_name as string) || (data.email as string) || null;
-  if (!nombre) return null;
+  // MEDIDO 2026-12-14: sin nombre se pintaba el correo en la ficha, y la ficha
+  // es pública. El correo nunca se muestra; sin nombre va una etiqueta neutra.
+  const nombre = (data.full_name as string) || 'Persona del equipo';
   return { full_name: nombre, email: (data.email as string) ?? null };
 }
 

@@ -57,6 +57,27 @@ describe('resumenProyecto', () => {
     const resumen = resumenProyecto(soloHistorial);
     expect(resumen.length).toBeGreaterThan(0);
   });
+
+  it('nunca deja pasar una sección marcada como interna ni rutas locales', () => {
+    const conPrivado = [
+      'Contenido para la marca. Fotos en /home/equipo/Drive/marca/crudos.',
+      'DATOS DE PRODUCTO: DATO INTERNO, NO PUBLICAR: precio de lista 60 mil.',
+      'POSICIONAMIENTO: urbano y joven.',
+    ].join(' === ');
+    const resumen = resumenProyecto(conPrivado);
+    expect(resumen).not.toMatch(/NO PUBLICAR|precio/i);
+    expect(resumen).not.toMatch(/\/home\//);
+    expect(resumen).toMatch(/POSICIONAMIENTO/);
+  });
+
+  it('un texto corto marcado como interno no se muestra', () => {
+    expect(resumenProyecto('Uso interno: margen del 30%.')).toBe('');
+  });
+
+  it('recorta en el servidor, no solo con CSS', () => {
+    const largo = 'palabra '.repeat(200);
+    expect(resumenProyecto(largo).length).toBeLessThanOrEqual(321);
+  });
 });
 
 describe('seccionesProyecto', () => {

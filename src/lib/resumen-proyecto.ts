@@ -90,6 +90,36 @@ function esHistorial(titulo: string): boolean {
 }
 
 /**
+ * MEDIDO 2026-12-14 (auditoría general): el hub abre sin sesión y la portada
+ * mandaba en el HTML una sección marcada «DATO INTERNO, NO PUBLICAR», con un
+ * precio, y rutas de carpetas locales. El `line-clamp` solo la escondía a la
+ * vista: el texto seguía en la página. Una sección con estas marcas no entra
+ * nunca al resumen, y las rutas locales se quitan del texto que sí entra.
+ */
+const PRIVADO = /no publicar|dato interno|datos internos|confidencial|solo equipo|uso interno/i;
+const RUTA_LOCAL = /(?:\/home\/|\/Users\/|\/data\/|[A-Z]:\\)/;
+const MAX_CARACTERES = 320;
+
+function esPrivada(s: { titulo: string; cuerpo: string }): boolean {
+  return PRIVADO.test(s.titulo) || PRIVADO.test(s.cuerpo);
+}
+
+/** Quita la frase entera que nombra una carpeta local, no solo la ruta. */
+function sinRutas(texto: string): string {
+  return texto
+    .split(/(?<=[.!?])\s+/)
+    .filter((frase) => !RUTA_LOCAL.test(frase))
+    .join(' ')
+    .trim();
+}
+
+function recortar(texto: string): string {
+  if (texto.length <= MAX_CARACTERES) return texto;
+  const corte = texto.lastIndexOf(' ', MAX_CARACTERES);
+  return texto.slice(0, corte > 0 ? corte : MAX_CARACTERES).trim() + '…';
+}
+
+/**
  * Resumen corto para tarjetas y cabeceras.
  *
  * Nunca devuelve una cadena vacía: si no puede resumir, devuelve los primeros
@@ -103,12 +133,14 @@ export function resumenProyecto(descripcion?: string | null): string {
 
   const partes = secciones(limpio);
   if (partes.length <= 1) {
-    // Sin secciones `===`: el texto ya es corto, se devuelve tal cual.
-    return limpio;
+    // Sin secciones `===`: se devuelve tal cual, salvo que sea privado.
+    return PRIVADO.test(limpio) ? '' : recortar(sinRutas(limpio));
   }
 
-  const introductory = partes[0].cuerpo;
-  const candidatas = partes.slice(1).filter((s) => s.cuerpo && !esHistorial(s.titulo));
+  const introductory = esPrivada(partes[0]) ? '' : partes[0].cuerpo;
+  const candidatas = partes
+    .slice(1)
+    .filter((s) => s.cuerpo && !esHistorial(s.titulo) && !esPrivada(s));
 
   // Ranking: primero las secciones que el listado marca como las que hay que
   // saber, y después el resto en el orden en que venían. El corte por cantidad
@@ -127,7 +159,9 @@ export function resumenProyecto(descripcion?: string | null): string {
     .replace(/\s*\n\s*/g, ' ')
     .trim();
 
-  return texto || limpio.slice(0, 220);
+  // Antes el respaldo era `limpio.slice(0, 220)`, que podía traer justo lo
+  // privado. Si no queda nada publicable, la tarjeta va sin descripción.
+  return recortar(sinRutas(texto));
 }
 
 /**
