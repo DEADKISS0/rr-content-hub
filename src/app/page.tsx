@@ -3,6 +3,7 @@ import { quienEs } from '@/lib/quien-es';
 import { getIdeas, getClientesDeLaPersona } from '@/lib/data';
 import { statusMeta, type WorkflowStatus } from '@/lib/flow';
 import { BOARD_COLUMNS } from '@/lib/queues';
+import { etiquetaDeRol } from '@/lib/role-labels';
 import { Icon } from '@/components/ui/icons';
 import { resumenProyecto, seccionesProyecto } from '@/lib/resumen-proyecto';
 
@@ -11,9 +12,9 @@ import { resumenProyecto, seccionesProyecto } from '@/lib/resumen-proyecto';
  *
  * Antes esta página hacía `firstProject(projects)`: cogía el PRIMER proyecto de
  * la lista y lo pintaba como "PROYECTO ACTIVO", sin menciona que había otros.
- * MEDIDO: una persona con Wundeer y Candilejas abiertos entrando con la sesión de
- * Candilejas veía solo Candilejas, y el selector del menú lateral showed Wundeer
- * repetido. La página respondía "ya estás dentro" sin decir de qué se trata ni
+ * MEDIDO: una persona con dos clientes abiertos entrando con la sesión de uno
+ * veía solo ese cliente, y el selector del menú lateral repetía el mismo nombre.
+ * La página respondía "ya estás dentro" sin decir de qué se trata ni
  * dejar elegir. Eso es justo lo que hace inservible una portada: se entra a ciegas.
  *
  * Ahora hace las dos cosas que una portada tiene que hacer:
@@ -116,7 +117,7 @@ export default async function Home() {
           Aquí vive cada pieza de contenido.
         </h1>
         <p className="mt-6 max-w-3xl text-base leading-8 text-blanco-70 anim-rise" style={{ animationDelay: '160ms' }}>
-          Un solo lugar donde una idea de Wundeer o de Candilejas deja de ser un mensaje suelto
+          Un solo lugar donde una idea de cualquiera de nuestros clientes activos deja de ser un mensaje suelto
           y se vuelve un trabajo con dueño, fecha y estado. Se entra directo, sin código y sin
           contraseñas: quien llega sin acceso abre en modo lectura.
         </p>
@@ -164,7 +165,7 @@ export default async function Home() {
             const enVotacion = ideas.filter((i) => i.status === 'voting').length;
             const masGrande = Math.max(...counts.map((c) => c.n), 1);
             /* MEDIDO 2026-10-05: la descripción entera se pintaba aquí y
-               Wundeer ocupaba 2.080 px de alto. Ver `resumen-proyecto.ts`. */
+               una ficha larga ocupaba 2.080 px de alto. Ver `resumen-proyecto.ts`. */
             const resumenCliente = resumenProyecto(cliente.description);
             const tieneFichaLarga = seccionesProyecto(cliente.description) > 1;
 
@@ -183,12 +184,10 @@ export default async function Home() {
                 <span aria-hidden="true" className="h-9 w-9 shrink-0 border border-blanco-40"
                   style={cliente.brand_primary_color ? { backgroundColor: cliente.brand_primary_color } : undefined} />
                 <div className="min-w-0">
-                  {/* El rol crudo en pantalla era `CLIENT_VIEWER`, que es un nombre
-                      de tabla y no una palabra. Para quien entra sin sesión, que es
-                      casi todo el mundo desde el 2026-10-02, poner el rol en
-                      mayúsculas lo hace parecer un error. */}
+                  {/* El rol en pantalla sale del traductor canónico de roles:
+                      nunca la clave cruda de la tabla. */}
                   <p className="mono-label text-blanco-50">
-                    [{cliente.rol === 'client_viewer' ? 'LECTURA' : cliente.rol.toUpperCase()}]
+                    [{etiquetaDeRol(cliente.rol)}]
                   </p>
                   <h3 className="mt-1 font-display text-3xl font-bold text-blanco md:text-4xl">{cliente.name}</h3>
                 </div>
@@ -196,7 +195,7 @@ export default async function Home() {
 
               {/*
                 MEDIDO 2026-10-05 (feedback de diseño): aquí se pintaba
-                `cliente.description` entero. Wundeer traía 4.108 caracteres y
+                `cliente.description` entero. Un cliente traía 4.108 caracteres y
                 la caja medía 292×2080 px: «LECCION DE ESTE ENCARGO», «QUE
                 CAMBIA EL ENCARGO», «DESCARTADAS Y RESPALDADAS» y «A REVISAR
                 POR SANTIAGO» no son instrucciones de trabajo, son historial de
@@ -287,8 +286,8 @@ export default async function Home() {
           className="inline-flex min-h-[44px] items-center text-blanco-70 underline underline-offset-4 hover:text-blanco">
           MIRA LAS MÉTRICAS
         </Link>
-        {' '}También puedes ir directo: cada cliente vive en <span className="text-blanco-60">/wundeer</span>,{' '}
-        <span className="text-blanco-60">/candilejas</span>.
+        {' '}También puedes ir directo a cualquier cliente activo: cada uno tiene su propio tablero
+        en la tarjeta de arriba.
       </p>
     </div>
   </main>;

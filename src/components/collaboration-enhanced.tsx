@@ -1,6 +1,5 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addComment,
@@ -14,8 +13,7 @@ import {
   type TimelineEvent,
 } from '@/lib/workspace-client';
 import { statusMeta } from '@/lib/flow';
-import { esRolEditable } from '@/lib/role-labels';
-import { esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
+import * as etiquetasRol from '@/lib/role-labels';
 import { SelectorPerfil } from '@/components/selector-perfil';
 import { EditorEmbebido } from '@/components/editor-embebido';
 import { etiquetaDeVersion, modoDeArchivo, type ModoEditor } from '@/lib/editor-embebido';
@@ -62,23 +60,18 @@ interface EnhancedIdeaCollaborationProps {
  * - Comentarios con estado en vivo
  */
 export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosIniciales, assetsIniciales, timelineInicial, equipo = [], role }: EnhancedIdeaCollaborationProps) {
-  // La edición (subir archivos, adjuntar Drive y resolver comentarios) usa la
-  // lista canónica `PUEDE_EDITAR`. El servidor la vuelve a comprobar en cada
-  // mutación; aquí solo evitamos ofrecer botones que responderían 403.
-  const puedeEditar = esRolEditable(role);
+  // La edición (subir archivos, adjuntar Drive y resolver comentarios) y el
+  // comentario usan las listas canónicas del rol resuelto por el servidor. El
+  // servidor las vuelve a comprobar en cada mutación; aquí solo evitamos ofrecer
+  // controles que responderían 403.
+  const puedeEditar = etiquetasRol.esRolEditable(role);
+  const puedeComentar = etiquetasRol.puedeComentar(role);
   // Arrancan con lo que leyó el servidor, para que la ficha se pinte con su
   // contenido en el primer render y no con tres listas vacías.
   const [comments, setComments] = useState<IdeaComment[]>(comentariosIniciales);
   const [assets, setAssets] = useState<IdeaAsset[]>(assetsIniciales);
   const [text, setText] = useState('');
   const [showResolved, setShowResolved] = useState(false);
-  /**
-   * MEDIDO 2026-10-03: sin perfil elegido el comentario no se publica. Antes
-   * el botón se activaba, se pulsaba y el servidor respondía «Entra con el código
-   * de tu cliente». Ahora se explica antes de intentarlo.
-   */
-  const perfilActual = useSyncExternalStore(suscribirPerfil, perfilElegido, () => null);
-  const puedeComentar = esDelEquipo(perfilActual?.email ?? '', equipo);
   const [stage, setStage] = useState<AssetStage>('reference_brief');
   const [driveUrl, setDriveUrl] = useState('');
   const [driveFileName, setDriveFileName] = useState('');
@@ -383,8 +376,8 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
       )}
       {!puedeComentar && (
         <p className="mb-3 border-l-4 border-l-mostaza bg-mostaza-05 px-3 py-2 text-sm leading-6 text-mostaza">
-          Elige con qué perfil del equipo comentas. Sin perfil no se puede publicar
-          en el hilo.
+          Tu rol no puede comentar en el hilo. Elige un perfil con permiso o pide
+          acceso a quien administra el hub.
         </p>
       )}
 
@@ -407,7 +400,7 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
         </div>
         <div className="mt-2 flex justify-end">
           <button
-            disabled={busy || !text.trim() || (equipo.length > 0 && !puedeComentar)}
+            disabled={busy || !text.trim() || (!puedeComentar)}
             className="btn-brutal text-[10px] px-3 py-1.5 disabled:opacity-50 transition-transform hover:scale-[1.02]"
           >
             {busy ? 'ENVIANDO…' : 'ENVIAR COMENTARIO →'}

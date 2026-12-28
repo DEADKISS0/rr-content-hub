@@ -964,54 +964,44 @@ export async function POST(request: NextRequest) {
     // comentara quien no tenía sesión. Eso es una identidad que quien publica
     // escribe: poner el correo de otra persona en el cuerpo publicaba como ella.
     //
-    // Ahora `identidad` es el correo de la cookie, y la fila se sigue comprobando
-    // contra `rr_hub_profiles` (`is_team_member` e `is_active`): que exista la
-    // fila no basta para publicar en su nombre.
+    // Ahora `identidad` es el correo de la cookie. El perfil debe existir y estar
+    // activo, pero no hace falta que sea `is_team_member`: el permiso de comentar
+    // lo decide el rol canónico del proyecto (`PUEDE_COMENTAR`). La puerta de
+    // arriba ya comprobó cookie firmada, idea/proyecto en catálogo y acceso al
+    // proyecto con `resolverRol`.
     const text = str(body.body, 4000);
     if (!text) return error('El comentario está vacío.', 400);
 
     const identidad = email;
 
-    const { data: enEquipo } = await service
+    const { data: enEquipo, error: perfilError } = await service
       .from('rr_hub_profiles')
       .select('id, email, full_name, is_team_member, is_active')
       .ilike('email', identidad)
       .maybeSingle();
+    if (perfilError) return error(perfilError.message, 500);
     if (!enEquipo) return error('Ese correo no está en la lista del equipo.', 403);
-    if (!enEquipo.is_team_member) {
-      return error('Tu cuenta existe pero no eres del equipo. Pídeselo a quien administra el hub.', 403);
-    }
     if (!enEquipo.is_active) {
       return error('Tu fila está desactivada, así que por ahora no cuentan tus comentarios.', 403);
     }
 
+    // Solo un rol canónico incluido en `PUEDE_COMENTAR` escribe en el hilo. Un
+    // valor raro de la base no hereda el permiso por descarte.
+    if (!PUEDE_COMENTAR.includes(role)) {
+      return error('Tu rol no puede comentar en este proyecto.', 403);
+    }
+
     // La fila del proyecto se consulta por el id de la IDEA, no por el slug que
     // diga el cuerpo: `ctx.proyecto` es el cliente de la cookie, que no tiene por
-    // qué ser el dueño de esta idea, y consultar con ese slug devolvería el rol
-    // de otro cliente.
-    //
-    // El rol del proyecto se comprueba además aquí (la puerta de arriba ya exigió
-    // una fila de acceso): un rol que no puede comentar no escribe en el hilo
-    // aunque conserve el rol para leer.
+    // qué ser el dueño de esta idea. Se conserva la comprobación de existencia.
     const { data: idea } = await service
       .from('rr_hub_ideas').select('project_id').eq('id', ideaId).maybeSingle();
-    const { data: acceso } = idea?.project_id
-      ? await service
-        .from('rr_hub_access')
-        .select('role_in_project')
-        .eq('user_id', enEquipo.id)
-        .eq('project_id', idea.project_id)
-        .maybeSingle()
-      : { data: null as { role_in_project: string } | null };
-    const rolDelProyecto = (acceso?.role_in_project as RoleKey | undefined) ?? null;
-    if (rolDelProyecto && !PUEDE_COMENTAR.includes(rolDelProyecto)) {
-      return error('Tu rol no está en el equipo de este proyecto.', 403);
-    }
+    if (!idea?.project_id) return error('Esa idea no existe.', 404);
 
     const nombreAutor = (enEquipo.full_name as string | null) ?? enEquipo.email;
     const { error: insertError } = await service.from('rr_hub_comments').insert({
       idea_id: ideaId, body: text,
-      role_label: rolDelProyecto ? ROLE_LABEL[rolDelProyecto] : 'EQUIPO',
+      role_label: ROLE_LABEL[role],
       author_label: `${nombreAutor} · EQUIPO`,
     });
     if (insertError) return error(insertError.message, 500);

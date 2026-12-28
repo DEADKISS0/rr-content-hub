@@ -36,8 +36,8 @@ type OpcionesCliente = {
 };
 
 function clienteFalso({
-  idea = { id: 'idea-1', status: 'draft', title: 'Pieza X', archived_at: null },
-  perfil = { id: 'user-1' },
+  idea = { id: 'idea-1', status: 'draft', title: 'Pieza X', archived_at: null, project_id: 'proj-1' },
+  perfil = { id: 'user-1', email: 'ana@equipo.co', full_name: 'Ana', is_team_member: true, is_active: true },
   proyecto = { id: 'proj-1', slug: 'c2ls' },
 }: OpcionesCliente = {}) {
   const updates: Array<{ tabla: string; datos: Record<string, unknown>; filtros: Fila[] }> = [];
@@ -72,6 +72,7 @@ function clienteFalso({
           return { data: proyecto ? { project: proyecto } : null, error: null };
         }
         if (selectCampos.includes('archived_at')) return { data: idea, error: null };
+        if (selectCampos.includes('project_id')) return { data: idea, error: null };
       }
       return { data: null, error: null };
     };
@@ -267,6 +268,99 @@ describe('workspace update: limpiar campos explícitamente', () => {
     });
     expect(conTitulo.respuesta.status).toBe(200);
     expect(Object.keys(fake.updates[0].datos).sort()).toEqual(['title', 'updated_at']);
+  });
+});
+
+describe('workspace comment: autorización por rol canónico', () => {
+  const perfilCliente = {
+    id: 'user-cliente',
+    email: 'cliente@estudio.co',
+    full_name: 'Cliente Uno',
+    is_team_member: false,
+    is_active: true,
+  };
+
+  function prepararComentario(rol: RoleKey, perfil = perfilCliente) {
+    return preparar(
+      rol,
+      clienteFalso({
+        perfil,
+        idea: { id: 'idea-1', status: 'draft', title: 'Pieza X', archived_at: null, project_id: 'proj-1' },
+      }),
+    );
+  }
+
+  it('acepta el comentario de un perfil no-equipo con rol client_viewer o client_approver', async () => {
+    for (const rol of ['client_approver', 'client_viewer'] as const) {
+      const fake = prepararComentario(rol);
+
+      const { respuesta, json } = await accion('comment', {
+        ideaId: 'idea-1',
+        body: 'Comentario del cliente',
+        authorProfile: 'otro@equipo.co',
+      });
+
+      expect(respuesta.status, rol).toBe(200);
+      expect(json.success, rol).toBe(true);
+      expect(fake.inserts, rol).toHaveLength(1);
+      const insert = fake.inserts[0];
+      expect(insert.tabla, rol).toBe('rr_hub_comments');
+      expect(insert.datos, rol).toEqual(
+        expect.objectContaining({
+          idea_id: 'idea-1',
+          body: 'Comentario del cliente',
+          role_label: expect.any(String),
+          author_label: expect.stringContaining('Cliente Uno'),
+        }),
+      );
+      expect((insert.datos as Fila).author_label).not.toContain('otro@equipo.co');
+      expect((insert.datos as Fila).role_label).not.toBe('EQUIPO');
+    }
+  });
+
+  it('rechaza un rol que no pertenece a PUEDE_COMENTAR aunque el perfil esté activo', async () => {
+    const fake = prepararComentario('creative' as RoleKey, {
+      ...perfilCliente,
+      is_team_member: true,
+    });
+
+    const { respuesta } = await accion('comment', {
+      ideaId: 'idea-1',
+      body: 'No debería guardarse',
+    });
+
+    expect(respuesta.status).toBe(403);
+    expect(fake.inserts).toEqual([]);
+  });
+
+  it('rechaza un perfil inactivo aunque su rol pueda comentar', async () => {
+    const fake = prepararComentario('client_viewer', {
+      ...perfilCliente,
+      is_active: false,
+    });
+
+    const { respuesta } = await accion('comment', {
+      ideaId: 'idea-1',
+      body: 'No debería guardarse',
+    });
+
+    expect(respuesta.status).toBe(403);
+    expect(fake.inserts).toEqual([]);
+  });
+
+  it('rechaza un perfil sin acceso al proyecto (rol sin_rol)', async () => {
+    const fake = prepararComentario('sin_rol' as RoleKey, {
+      ...perfilCliente,
+      is_team_member: true,
+    });
+
+    const { respuesta } = await accion('comment', {
+      ideaId: 'idea-1',
+      body: 'No debería guardarse',
+    });
+
+    expect(respuesta.status).toBe(403);
+    expect(fake.inserts).toEqual([]);
   });
 });
 

@@ -297,6 +297,50 @@ describe('la página de material resuelve el rol antes de tocar datos', () => {
   });
 });
 
+describe('la colaboración decide los comentarios por rol canónico', () => {
+  async function renderColaboracion(role: string | undefined) {
+    const { EnhancedIdeaCollaboration } = await vi.importActual<
+      typeof import('@/components/collaboration-enhanced')
+    >('@/components/collaboration-enhanced');
+    return renderToStaticMarkup(
+      createElement(EnhancedIdeaCollaboration, {
+        projectSlug: 'c2ls',
+        ideaId: 'idea-1',
+        comentariosIniciales: [],
+        assetsIniciales: [],
+        timelineInicial: [],
+        equipo: [{ email: 'equipo@rr.co', nombre: 'Equipo' }],
+        role,
+      }),
+    );
+  }
+
+  it('habilita comentar a todos los roles de PUEDE_COMENTAR, incluso sin correo en equipo', async () => {
+    for (const rol of PUEDE_COMENTAR) {
+      const html = await renderColaboracion(rol);
+      expect(html, rol).toContain('ENVIAR COMENTARIO');
+      expect(html, rol).not.toMatch(/Elige con qué perfil del equipo comentas/i);
+      expect(html, rol).not.toMatch(/no puede comentar/i);
+    }
+  });
+
+  it('bloquea el comentario a roles fuera de PUEDE_COMENTAR o desconocidos', async () => {
+    for (const rol of ['sin_rol', 'rol-inventado', undefined]) {
+      const html = await renderColaboracion(rol);
+      expect(html, String(rol)).toMatch(/no puede comentar|no tienes permiso|sin permiso/i);
+      expect(html, String(rol)).toMatch(/<button[^>]*disabled/);
+    }
+  });
+
+  it('ya no usa la lista de correos del equipo como permiso de comentario', () => {
+    const comp = leer('src/components/collaboration-enhanced.tsx');
+    const codigo = comp.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(codigo).not.toMatch(/esDelEquipo/);
+    expect(codigo).toMatch(/puedeComentar\(role\)/);
+    expect(codigo).toContain('SelectorPerfil');
+  });
+});
+
 describe('la ficha conserva los datos que sí llegaron', () => {
   async function renderIdeaPage() {
     const { default: IdeaDetail } = await import('@/app/[projectSlug]/ideas/[ideaId]/page');
