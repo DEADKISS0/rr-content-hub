@@ -288,6 +288,7 @@ export function MaterialPanel({
         body: JSON.stringify({
           material,
           bytes: await blobABase64(blob),
+          cuentaGoogle: cuenta?.correo ?? null,
         }),
       });
       const datos = await respuesta.json();
@@ -345,11 +346,18 @@ export function MaterialPanel({
         fecha: new Date().toISOString(),
         entregado: false,
       };
-      await fetch('/api/material/registrar', {
+      const respuestaRegistro = await fetch('/api/material/registrar', {
         method: 'POST',
         headers: cabecera(),
-        body: JSON.stringify({ evento: 'subida', material }),
+        body: JSON.stringify({ evento: 'subida', material, cuentaGoogle: cuenta?.correo ?? null }),
       });
+      if (!respuestaRegistro.ok) {
+        const datos = await respuestaRegistro.json().catch(() => ({}));
+        setError(datos?.error ?? 'No se pudo registrar la subida.');
+        await refrescarRegistro();
+        await listar(carpeta.id, busqueda);
+        return;
+      }
       setAviso(`«${archivo.name}» quedó en la carpeta de Drive.`);
       await refrescarRegistro();
       await listar(carpeta.id, busqueda);
@@ -401,11 +409,15 @@ export function MaterialPanel({
       fecha: new Date().toISOString(),
       entregado: false,
     };
-    await fetch('/api/material/registrar', {
+    const respuestaRegistro = await fetch('/api/material/registrar', {
       method: 'POST',
       headers: cabecera(),
-      body: JSON.stringify({ evento: 'registro', material }),
+      body: JSON.stringify({ evento: 'registro', material, cuentaGoogle: cuenta?.correo ?? null }),
     });
+    if (!respuestaRegistro.ok) {
+      const datos = await respuestaRegistro.json().catch(() => ({}));
+      setError(datos?.error ?? 'La copia quedó en Drive, pero no se pudo registrar.');
+    }
     setAviso(`«${nombre}» quedó guardado como una nueva versión en Drive.`);
     try {
       const auditoria = await fetch('/api/material/auditoria', { cache: 'no-store' });

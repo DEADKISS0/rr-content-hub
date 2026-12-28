@@ -1,6 +1,7 @@
 import 'server-only';
 import { createServiceClient } from '@/lib/supabase/service';
 import { DEMO_MODE } from '@/lib/demo-mode';
+import { TIPOS_DE_IMAGEN } from '@/lib/firma-imagen';
 import {
   BUCKET_MATERIAL,
   TAMANO_MAX_ENTREGA,
@@ -42,6 +43,174 @@ import { filaDeEvento } from '@/lib/material';
  * editar y exportar en RR Motion pero todavía no se puede entregar aquí.
  */
 const TABLA_AUDITORIA = 'rr_hub_material';
+
+/** Límites de la metadata que llega del navegador. */
+export const LIMITES_MATERIAL = {
+  id: 64,
+  nombre: 200,
+  cliente: 80,
+  cuentaGoogle: 200,
+  detalle: 500,
+} as const;
+
+/** Tamaño máximo del base64 aceptado antes de decodificarlo (50 MB + margen). */
+export const MAX_BYTES_ENTREGA_BASE64 = Math.ceil((TAMANO_MAX_ENTREGA * 4) / 3) + 4096;
+
+export type MetaMaterialValidada = {
+  id: string;
+  nombre: string;
+  mimeType: string | null;
+  cliente: string;
+  detalle: string | null;
+};
+
+export type ResultadoMetaMaterial =
+  | { ok: true; meta: MetaMaterialValidada }
+  | { ok: false; status: number; error: string };
+
+/** Los eventos que el navegador puede registrar; `entrega` la escribe solo la ruta. */
+export function eventoRegistrable(valor: unknown): 'subida' | 'registro' | null {
+  return valor === 'subida' || valor === 'registro' ? valor : null;
+}
+
+/**
+ * Valida la metadata del material y fija el cliente al de la sesión.
+ *
+ * El `cliente` del cuerpo es solo una afirmación: si viene con otro cliente la
+ * petición se rechaza, y si falta se usa el de la cookie. Tampoco se acepta
+ * `persona` del cuerpo: el actor siempre sale de la sesión firmada.
+ */
+export function validarMetaMaterial(
+  crudo: unknown,
+  clienteSesion: string,
+  opciones: { requiereMime?: boolean } = {},
+): ResultadoMetaMaterial {
+  const clienteCanonico = clienteSesion.trim().toLowerCase();
+  if (!clienteCanonico) {
+    return { ok: false, status: 400, error: 'Falta el cliente de la sesión.' };
+  }
+  if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) {
+    return { ok: false, status: 400, error: 'Falta el material.' };
+  }
+  const material = crudo as Record<string, unknown>;
+
+  if (typeof material.id !== 'string') {
+    return { ok: false, status: 400, error: 'El material no tiene identificación.' };
+  }
+  const id = material.id.trim();
+  if (!id) return { ok: false, status: 400, error: 'El material no tiene identificación.' };
+  if (id.length > LIMITES_MATERIAL.id) {
+    return { ok: false, status: 400, error: 'La identificación del material es demasiado larga.' };
+  }
+
+  if (typeof material.nombre !== 'string') {
+    return { ok: false, status: 400, error: 'El material no tiene nombre.' };
+  }
+  const nombre = material.nombre.trim();
+  if (!nombre) return { ok: false, status: 400, error: 'El material no tiene nombre.' };
+  if (nombre.length > LIMITES_MATERIAL.nombre) {
+    return { ok: false, status: 400, error: 'El nombre del material es demasiado largo.' };
+  }
+
+  if (material.cliente !== undefined && material.cliente !== null) {
+    if (typeof material.cliente !== 'string') {
+      return { ok: false, status: 400, error: 'El cliente del material no es válido.' };
+    }
+    const cliente = material.cliente.trim();
+    if (cliente.length > LIMITES_MATERIAL.cliente) {
+      return { ok: false, status: 400, error: 'El cliente del material es demasiado largo.' };
+    }
+    if (cliente && cliente.toLowerCase() !== clienteCanonico) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Ese material es de otro cliente. Entra con su código.',
+      };
+    }
+  }
+
+  let mimeType: string | null = null;
+  if (opciones.requiereMime) {
+    const mime = typeof material.mimeType === 'string' ? material.mimeType.trim().toLowerCase() : '';
+    if (!mime || mime.length > 100) {
+      return { ok: false, status: 400, error: 'La versión final no tiene un tipo de archivo válido.' };
+    }
+    if (!(TIPOS_DE_IMAGEN as readonly string[]).includes(mime)) {
+      return {
+        ok: false,
+        status: 415,
+        error: 'El almacenamiento de entrega solo admite imágenes. El video va como «Próximamente».',
+      };
+    }
+    mimeType = mime;
+  }
+
+  let detalle: string | null = null;
+  if (material.detalle !== undefined && material.detalle !== null) {
+    if (typeof material.detalle !== 'string') {
+      return { ok: false, status: 400, error: 'El detalle del material no es válido.' };
+    }
+    const limpio = material.detalle.trim();
+    if (limpio.length > LIMITES_MATERIAL.detalle) {
+      return { ok: false, status: 400, error: 'El detalle del material es demasiado largo.' };
+    }
+    detalle = limpio || null;
+  }
+
+  return {
+    ok: true,
+    meta: { id, nombre, mimeType, cliente: clienteCanonico, detalle },
+  };
+}
+
+/** Valida la cuenta de Google opcional: es metadata, no identidad. */
+export function validarCuentaGoogle(
+  valor: unknown,
+): { ok: true; valor: string | null } | { ok: false; error: string } {
+  if (valor === undefined || valor === null) return { ok: true, valor: null };
+  if (typeof valor !== 'string') {
+    return { ok: false, error: 'La cuenta de Google no es válida.' };
+  }
+  const limpio = valor.trim();
+  if (!limpio) return { ok: true, valor: null };
+  if (limpio.length > LIMITES_MATERIAL.cuentaGoogle) {
+    return { ok: false, error: 'La cuenta de Google es demasiado larga.' };
+  }
+  return { ok: true, valor: limpio };
+}
+
+/** Decodifica la versión final en base64 con tope previo al decode. */
+export function decodificarEntregaBase64(
+  base64: unknown,
+): { ok: true; bytes: Uint8Array } | { ok: false; status: number; error: string } {
+  if (typeof base64 !== 'string' || !base64) {
+    return { ok: false, status: 400, error: 'La versión final llegó vacía.' };
+  }
+  if (base64.length > MAX_BYTES_ENTREGA_BASE64) {
+    return {
+      ok: false,
+      status: 413,
+      error: 'La versión final supera los 50 MB del almacenamiento de entrega.',
+    };
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(Buffer.from(base64, 'base64'));
+  } catch {
+    return { ok: false, status: 400, error: 'La versión final llegó corrupta.' };
+  }
+  if (!bytes.length) {
+    return { ok: false, status: 400, error: 'La versión final llegó vacía.' };
+  }
+  if (bytes.length > TAMANO_MAX_ENTREGA) {
+    return {
+      ok: false,
+      status: 413,
+      error: 'La versión final supera los 50 MB del almacenamiento de entrega.',
+    };
+  }
+  return { ok: true, bytes };
+}
 
 export type EntradaEvento = {
   evento: EventoMaterial;
