@@ -68,7 +68,7 @@ const PERFIL_DEL_EQUIPO: FilaDePerfil = {
 /** Las dos lecturas que la regla necesita, con espías para ver qué pidió. */
 function espia(
   perfil: FilaDePerfil | null,
-  proyecto: string | null = 'wundeer',
+  proyecto: string | null = 'c2ls',
 ): { consultas: Consultas; buscarPerfil: ReturnType<typeof vi.fn>; buscarProyecto: ReturnType<typeof vi.fn> } {
   const buscarPerfil = vi.fn(async () => perfil);
   const buscarProyecto = vi.fn(async () => proyecto);
@@ -90,7 +90,7 @@ describe('la regla que abre la sesión de un perfil', () => {
     // identidad, que es exactamente lo que S2 prohíbe.
     const { consultas, buscarPerfil } = espia(PERFIL_DEL_EQUIPO);
     const resultado = await sesionDePerfilPedido(
-      { email: '  Maria@Equipo.CO ', proyecto: 'wundeer' },
+      { email: '  Maria@Equipo.CO ', proyecto: 'c2ls' },
       consultas,
     );
 
@@ -105,7 +105,7 @@ describe('la regla que abre la sesión de un perfil', () => {
     // escribe el cuerpo. La sesión se firma con lo que devolvió la base.
     const { consultas } = espia({ ...PERFIL_DEL_EQUIPO, email: 'maria.perez@equipo.co' });
     const resultado = await sesionDePerfilPedido(
-      { email: 'maria@equipo.co', proyecto: 'wundeer' },
+      { email: 'maria@equipo.co', proyecto: 'c2ls' },
       consultas,
     );
 
@@ -115,9 +115,9 @@ describe('la regla que abre la sesión de un perfil', () => {
   });
 
   it('la cookie lleva el nombre, el proyecto y la vigencia que ya usa la puerta', async () => {
-    const { consultas } = espia(PERFIL_DEL_EQUIPO, 'wundeer');
+    const { consultas } = espia(PERFIL_DEL_EQUIPO, 'c2ls');
     const resultado = await sesionDePerfilPedido(
-      { email: 'maria@equipo.co', proyecto: 'wundeer' },
+      { email: 'maria@equipo.co', proyecto: 'c2ls' },
       consultas,
     );
 
@@ -125,7 +125,7 @@ describe('la regla que abre la sesión de un perfil', () => {
     if (!resultado.ok) return;
     const sesion = leerSesion(resultado.sesion.valor);
     expect(sesion?.nombre).toBe('María Pérez');
-    expect(sesion?.proyecto).toBe('wundeer');
+    expect(sesion?.proyecto).toBe('c2ls');
     // 30 días: lo mismo que `crearSesion` y que `/api/entrar`. Si esta ruta
     // emitiera una sesión más corta, votar caducaría antes de la reunión.
     expect(resultado.sesion.maxAge).toBe(30 * 24 * 60 * 60);
@@ -133,7 +133,7 @@ describe('la regla que abre la sesión de un perfil', () => {
 
   it('un correo que no está en la base recibe el error genérico y ninguna cookie', async () => {
     const { consultas } = espia(null);
-    const resultado = await sesionDePerfilPedido({ email: 'nadie@equipo.co', proyecto: 'wundeer' }, consultas);
+    const resultado = await sesionDePerfilPedido({ email: 'nadie@equipo.co', proyecto: 'c2ls' }, consultas);
 
     expect(resultado).toEqual({ ok: false, status: 403, error: MENSAJE_SIN_PERFIL });
   });
@@ -142,11 +142,11 @@ describe('la regla que abre la sesión de un perfil', () => {
     // Distinguirlos convierte esta ruta en un buscador de quién existe en la
     // base. El texto y el estado tienen que ser idénticos, no parecidos.
     const inexistente = await sesionDePerfilPedido(
-      { email: 'nadie@equipo.co', proyecto: 'wundeer' },
+      { email: 'nadie@equipo.co', proyecto: 'c2ls' },
       espia(null).consultas,
     );
     const inactivo = await sesionDePerfilPedido(
-      { email: 'maria@equipo.co', proyecto: 'wundeer' },
+      { email: 'maria@equipo.co', proyecto: 'c2ls' },
       espia({ ...PERFIL_DEL_EQUIPO, is_active: false }).consultas,
     );
 
@@ -155,7 +155,7 @@ describe('la regla que abre la sesión de un perfil', () => {
 
   it('un perfil activo que no es del equipo tampoco abre sesión', async () => {
     const resultado = await sesionDePerfilPedido(
-      { email: 'cliente@estudio.co', proyecto: 'wundeer' },
+      { email: 'cliente@estudio.co', proyecto: 'c2ls' },
       espia({ ...PERFIL_DEL_EQUIPO, email: 'cliente@estudio.co', is_team_member: false }).consultas,
     );
 
@@ -170,7 +170,7 @@ describe('la regla que abre la sesión de un perfil', () => {
     try {
       const fresco = await import('./perfil-sesion');
       const resultado = await fresco.sesionDePerfilPedido(
-        { email: 'jefe@equipo.co', proyecto: 'wundeer' },
+        { email: 'jefe@equipo.co', proyecto: 'c2ls' },
         espia({ ...PERFIL_DEL_EQUIPO, email: 'jefe@equipo.co', is_team_member: false }).consultas,
       );
 
@@ -192,7 +192,7 @@ describe('la regla que abre la sesión de un perfil', () => {
 
   it('un proyecto fuera del catálogo se rechaza SIN preguntar a la base', async () => {
     vi.resetModules();
-    process.env.HUB_CATALOGO_VISIBLE = 'wundeer';
+    process.env.HUB_CATALOGO_VISIBLE = 'c2ls';
     try {
       const fresco = await import('./perfil-sesion');
       const { consultas, buscarProyecto } = espia(PERFIL_DEL_EQUIPO);
@@ -478,7 +478,7 @@ const PERFILES: PerfilFalso[] = [
   { id: 'p5', email: 'cliente@boga.co', full_name: 'Cliente BOGA', is_team_member: false, is_active: true },
 ];
 
-const pedirEquipo = (slug = 'wundeer') =>
+const pedirEquipo = (slug = 'c2ls') =>
   equipoGET(new Request(`http://localhost/api/workspace/equipo?proyecto=${slug}`));
 
 describe('el equipo de votación se lee sin sesión, los clientes no', () => {
@@ -490,7 +490,7 @@ describe('el equipo de votación se lee sin sesión, los clientes no', () => {
   it('sin sesión devuelve 200 con el equipo activo y clientes vacío', async () => {
     // RED antes de este cambio: 401 «No has entrado.» y el selector, vacío.
     quienEsMock.mockResolvedValue(null);
-    const falso = clienteFalso({ proyecto: { id: 'proj-1', slug: 'wundeer' }, perfiles: PERFILES });
+    const falso = clienteFalso({ proyecto: { id: 'proj-1', slug: 'c2ls' }, perfiles: PERFILES });
     servicioMock.mockResolvedValue(falso.cliente);
 
     const respuesta = await pedirEquipo();
@@ -509,7 +509,7 @@ describe('el equipo de votación se lee sin sesión, los clientes no', () => {
   it('sin sesión NO lee rr_hub_access ni devuelve correos de clientes', async () => {
     quienEsMock.mockResolvedValue(null);
     const falso = clienteFalso({
-      proyecto: { id: 'proj-1', slug: 'wundeer' },
+      proyecto: { id: 'proj-1', slug: 'c2ls' },
       perfiles: PERFILES,
       accesos: [{ user_id: 'p5' }],
     });
@@ -524,7 +524,7 @@ describe('el equipo de votación se lee sin sesión, los clientes no', () => {
 
   it('sin sesión, un perfil desactivado o que no es del equipo no aparece', async () => {
     quienEsMock.mockResolvedValue(null);
-    const falso = clienteFalso({ proyecto: { id: 'proj-1', slug: 'wundeer' }, perfiles: PERFILES });
+    const falso = clienteFalso({ proyecto: { id: 'proj-1', slug: 'c2ls' }, perfiles: PERFILES });
     servicioMock.mockResolvedValue(falso.cliente);
 
     const cuerpo = (await (await pedirEquipo()).json()) as { equipo: Array<{ email: string }> };
@@ -537,7 +537,7 @@ describe('el equipo de votación se lee sin sesión, los clientes no', () => {
 
   it('sin sesión sigue validando el proyecto', async () => {
     quienEsMock.mockResolvedValue(null);
-    const falso = clienteFalso({ proyecto: { id: 'proj-1', slug: 'wundeer' }, perfiles: PERFILES });
+    const falso = clienteFalso({ proyecto: { id: 'proj-1', slug: 'c2ls' }, perfiles: PERFILES });
     servicioMock.mockResolvedValue(falso.cliente);
 
     expect((await pedirEquipo('')).status).toBe(400);
@@ -546,9 +546,9 @@ describe('el equipo de votación se lee sin sesión, los clientes no', () => {
 
   it('con sesión se conserva lo de antes: equipo + clientes con acceso', async () => {
     // PRESERVE: quien ya había entrado sigue viendo lo mismo, cliente incluido.
-    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'wundeer' });
+    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'c2ls' });
     const falso = clienteFalso({
-      proyecto: { id: 'proj-1', slug: 'wundeer' },
+      proyecto: { id: 'proj-1', slug: 'c2ls' },
       perfiles: PERFILES,
       accesos: [{ user_id: 'p5' }],
     });

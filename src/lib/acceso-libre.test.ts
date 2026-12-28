@@ -357,8 +357,9 @@ const quienEsMock = vi.mocked(quienEs);
 const servicioMock = vi.mocked(createServiceClient);
 
 const PROYECTOS: ProyectoFalso[] = [
-  { id: 'proj-wundeer', slug: 'wundeer', name: 'Wundeer', client_name: 'Wundeer', brand_primary_color: null, description: null },
-  { id: 'proj-candilejas', slug: 'candilejas', name: 'Candilejas', client_name: 'Candilejas', brand_primary_color: null, description: null },
+  { id: 'proj-c2ls', slug: 'c2ls', name: 'C2LS', client_name: 'C2LS', brand_primary_color: null, description: null },
+  { id: 'proj-mas-marcas', slug: 'mas-marcas', name: 'MAS MARCAS', client_name: 'MAS MARCAS', brand_primary_color: null, description: null },
+  { id: 'proj-pesquera', slug: 'pesquera-oro-del-mar', name: 'PESQUERA ORO DEL MAR', client_name: 'PESQUERA ORO DEL MAR', brand_primary_color: null, description: null },
 ];
 
 const PERFIL_MIEMBRO: PerfilFalso = { id: 'p-maria', email: 'maria@equipo.co', global_role: 'member' };
@@ -384,8 +385,9 @@ describe('la lista de clientes: catálogo entero, rol honesto', () => {
     expect(lista.actual).toBeNull();
     expect(lista.cerrados).toEqual([]);
     expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
-      ['wundeer', 'client_viewer'],
-      ['candilejas', 'client_viewer'],
+      ['c2ls', 'client_viewer'],
+      ['mas-marcas', 'client_viewer'],
+      ['pesquera-oro-del-mar', 'client_viewer'],
     ]);
     // Sin sesión no se consulta `rr_hub_access` con un uuid inventado.
     expect(falso.consultas).not.toContain('rr_hub_access');
@@ -394,49 +396,52 @@ describe('la lista de clientes: catálogo entero, rol honesto', () => {
   it('un miembro sin fila ve todos los clientes como client_viewer, no como owner', async () => {
     // RED medido: hoy esta lista devolvía `owner` para todo el que no tuviera
     // fila, que es dirección sobre un cliente donde no se tiene permiso.
-    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'wundeer' });
+    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'c2ls' });
     preparar({ perfil: PERFIL_MIEMBRO, accesos: [] });
 
     const lista = await getClientesDeLaPersona();
 
-    expect(lista.actual).toBe('wundeer');
+    expect(lista.actual).toBe('c2ls');
     expect(lista.cerrados).toEqual([]);
     expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
-      ['wundeer', 'client_viewer'],
-      ['candilejas', 'client_viewer'],
+      ['c2ls', 'client_viewer'],
+      ['mas-marcas', 'client_viewer'],
+      ['pesquera-oro-del-mar', 'client_viewer'],
     ]);
   });
 
   it('un miembro con fila ve su rol real en ese cliente y viewer en el resto', async () => {
-    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'wundeer' });
-    preparar({ perfil: PERFIL_MIEMBRO, accesos: [{ project_id: 'proj-candilejas', role_in_project: 'creator' }] });
+    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'c2ls' });
+    preparar({ perfil: PERFIL_MIEMBRO, accesos: [{ project_id: 'proj-mas-marcas', role_in_project: 'creator' }] });
 
     const lista = await getClientesDeLaPersona();
 
     expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
-      ['wundeer', 'client_viewer'],
-      ['candilejas', 'creator'],
+      ['c2ls', 'client_viewer'],
+      ['mas-marcas', 'creator'],
+      ['pesquera-oro-del-mar', 'client_viewer'],
     ]);
     expect(lista.cerrados).toEqual([]);
   });
 
   it('un super-admin sin fila entra como owner en todos', async () => {
-    quienEsMock.mockResolvedValue({ email: 'direccion@equipo.co', nombre: 'Dirección', proyecto: 'wundeer' });
+    quienEsMock.mockResolvedValue({ email: 'direccion@equipo.co', nombre: 'Dirección', proyecto: 'c2ls' });
     preparar({ perfil: { id: 'p-dir', email: 'direccion@equipo.co', global_role: 'admin' }, accesos: [] });
 
     const lista = await getClientesDeLaPersona();
 
     expect(lista.cerrados).toEqual([]);
     expect(lista.abiertos.map((c) => [c.slug, c.rol])).toEqual([
-      ['wundeer', 'owner'],
-      ['candilejas', 'owner'],
+      ['c2ls', 'owner'],
+      ['mas-marcas', 'owner'],
+      ['pesquera-oro-del-mar', 'owner'],
     ]);
   });
 
   it('una sesión sin fila de perfil sigue sin lista válida', async () => {
     // Lo que NO se abre: la lista de clientes necesita un perfil con rol global.
     // Sin esa fila no hay identidad contra la que resolver, y se devuelve vacío.
-    quienEsMock.mockResolvedValue({ email: 'nadie@equipo.co', nombre: 'Nadie', proyecto: 'wundeer' });
+    quienEsMock.mockResolvedValue({ email: 'nadie@equipo.co', nombre: 'Nadie', proyecto: 'c2ls' });
     preparar({ perfil: null, accesos: [] });
 
     const lista = await getClientesDeLaPersona();
@@ -446,13 +451,17 @@ describe('la lista de clientes: catálogo entero, rol honesto', () => {
 });
 
 describe('clienteEsVisible: el catálogo decide, no la cookie', () => {
-  it('deja ver cualquier cliente con o sin sesión', () => {
-    // RED medido: con sesión en `wundeer`, `candilejas` devolvía false y el
-    // tablero lo convertía en 404 aunque esté en el catálogo visible.
-    expect(clienteEsVisible('candilejas', 'wundeer')).toBe(true);
-    expect(clienteEsVisible('wundeer', 'candilejas')).toBe(true);
-    expect(clienteEsVisible('wundeer', null)).toBe(true);
-    expect(clienteEsVisible('satiro', undefined)).toBe(true);
+  it('deja ver los tres clientes activos con o sin sesión y oculta los viejos', () => {
+    // RED medido: con sesión en un cliente, otro del catálogo devolvía false y
+    // el tablero lo convertía en 404 aunque esté en el catálogo visible.
+    expect(clienteEsVisible('mas-marcas', 'c2ls')).toBe(true);
+    expect(clienteEsVisible('c2ls', 'mas-marcas')).toBe(true);
+    expect(clienteEsVisible('pesquera-oro-del-mar', null)).toBe(true);
+    expect(clienteEsVisible('c2ls', undefined)).toBe(true);
+    // Los clientes que ya no son actuales no se abren ni con sesión.
+    expect(clienteEsVisible('wundeer', 'c2ls')).toBe(false);
+    expect(clienteEsVisible('candilejas', null)).toBe(false);
+    expect(clienteEsVisible('satiro', undefined)).toBe(false);
   });
 
   it('un slug FUERA del catálogo visible no se abre, ni con sesión', async () => {

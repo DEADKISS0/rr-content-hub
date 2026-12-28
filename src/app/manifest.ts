@@ -20,7 +20,9 @@ import type { MetadataRoute } from 'next';
  * con mas margen, porque Android recorta en circulo o en squircle.
  *
  * `id` fija la identidad de la app. Si cambia, Android la trata como una app
- * DISTINTA y a quien ya la tenía instalada le aparece otra vez. No se toca.
+ * DISTINTA y a quien ya la tenía instalada le aparece otra vez. Se conserva el
+ * identificador histórico de la PWA; no es un cliente por defecto ni se anuncia
+ * como opción del catálogo.
  */
 export const dynamic = 'force-static';
 
@@ -36,7 +38,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'RR Content Hub',
     short_name: 'RR Hub',
     description:
-      'El banco de ideas de RR Aliados: piezas, voting, referencias y produccion, de Wundeer y Candilejas.',
+      'El banco de ideas de RR Aliados: piezas, voting, referencias y produccion.',
     lang: 'es',
     dir: 'ltr',
     /**
@@ -90,13 +92,14 @@ export default function manifest(): MetadataRoute.Manifest {
       { ...icono('maskable-192.png', '192x192'), purpose: 'maskable' },
       { ...icono('maskable-512.png', '512x512'), purpose: 'maskable' },
     ],
-    // Donde aparece el atajo si el usuario lo anade a mano. `/wundeer` es el
-    // cliente por defecto; a Candilejas se llega cambiando de cliente.
+    // Donde aparece el atajo si el usuario lo anade a mano. Apunta a la portada,
+    // que es donde se elige uno de los clientes del catálogo activo; no a un
+    // cliente viejo escrito a mano.
     shortcuts: [
       {
         name: 'Tablero de ideas',
         short_name: 'Tablero',
-        url: '/wundeer/ideas',
+        url: '/',
         icons: [icono('icono-96.png', '96x96')],
       },
       // Antes había aquí un acceso directo "Entrada" con `url: '/login'`, o sea

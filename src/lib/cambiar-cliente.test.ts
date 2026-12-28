@@ -376,9 +376,9 @@ const cambiar = (proyecto: string) =>
   );
 
 function responderCon(datos: { perfil: PerfilFalso | null; accesos: AccesoFalso[] }, email: string) {
-  const falso = baseFalsa({ proyectos: ['wundeer', 'candilejas'], perfil: datos.perfil, accesos: datos.accesos });
+  const falso = baseFalsa({ proyectos: ['c2ls', 'mas-marcas'], perfil: datos.perfil, accesos: datos.accesos });
   servicioMock.mockResolvedValue(falso);
-  quienEsMock.mockResolvedValue({ email, nombre: 'Nombre de la cookie', proyecto: 'wundeer' });
+  quienEsMock.mockResolvedValue({ email, nombre: 'Nombre de la cookie', proyecto: 'c2ls' });
 }
 
 const cookieDe = (respuesta: Response) => {
@@ -399,21 +399,21 @@ describe('cambiar de cliente con un perfil válido (S3)', () => {
     // ya lo resolvía como `owner`.
     responderCon({ perfil: { ...PERFIL_MIEMBRO, id: 'p-dir', email: 'direccion@equipo.co' }, accesos: [] }, 'direccion@equipo.co');
 
-    const respuesta = await cambiar('candilejas');
+    const respuesta = await cambiar('mas-marcas');
 
     expect(respuesta.status).toBe(200);
     expect(await respuesta.json()).toEqual({
       success: true,
-      proyecto: 'candilejas',
+      proyecto: 'mas-marcas',
       rol: 'owner',
-      desde: 'wundeer',
+      desde: 'c2ls',
       nombre: 'María Pérez',
     });
     // S4: la cookie lleva el mismo correo y nombre, y el slug de destino.
     expect(cookieDe(respuesta)).toMatchObject({
       email: 'direccion@equipo.co',
       nombre: 'María Pérez',
-      proyecto: 'candilejas',
+      proyecto: 'mas-marcas',
     });
   });
 
@@ -423,37 +423,37 @@ describe('cambiar de cliente con un perfil válido (S3)', () => {
     // navegación y no la escritura. Inventar `owner` aquí sería conceder de más.
     responderCon({ perfil: PERFIL_MIEMBRO, accesos: [] }, 'maria@equipo.co');
 
-    const respuesta = await cambiar('candilejas');
+    const respuesta = await cambiar('mas-marcas');
 
     expect(respuesta.status).toBe(200);
     expect(await respuesta.json()).toEqual({
       success: true,
-      proyecto: 'candilejas',
+      proyecto: 'mas-marcas',
       rol: 'client_viewer',
-      desde: 'wundeer',
+      desde: 'c2ls',
       nombre: 'María Pérez',
     });
-    expect(cookieDe(respuesta)).toMatchObject({ email: 'maria@equipo.co', proyecto: 'candilejas' });
+    expect(cookieDe(respuesta)).toMatchObject({ email: 'maria@equipo.co', proyecto: 'mas-marcas' });
   });
 
   it('con fila real manda la fila, aunque sea super-admin', async () => {
     // PRESERVE: la fila de `rr_hub_access` sigue decidiendo el rol del destino.
     responderCon({
       perfil: { ...PERFIL_MIEMBRO, id: 'p-dir', email: 'direccion@equipo.co' },
-      accesos: [{ role_in_project: 'creator', project: [{ slug: 'candilejas' }] }],
+      accesos: [{ role_in_project: 'creator', project: [{ slug: 'mas-marcas' }] }],
     }, 'direccion@equipo.co');
 
-    const respuesta = await cambiar('candilejas');
+    const respuesta = await cambiar('mas-marcas');
 
     expect(respuesta.status).toBe(200);
     expect(await respuesta.json()).toEqual({
       success: true,
-      proyecto: 'candilejas',
+      proyecto: 'mas-marcas',
       rol: 'creator',
-      desde: 'wundeer',
+      desde: 'c2ls',
       nombre: 'María Pérez',
     });
-    expect(cookieDe(respuesta)).toMatchObject({ email: 'direccion@equipo.co', proyecto: 'candilejas' });
+    expect(cookieDe(respuesta)).toMatchObject({ email: 'direccion@equipo.co', proyecto: 'mas-marcas' });
   });
 
   it('un perfil fuera del equipo o desactivado sigue recibiendo 403 y sin cookie', async () => {
@@ -468,7 +468,7 @@ describe('cambiar de cliente con un perfil válido (S3)', () => {
       servicioMock.mockReset();
       responderCon({ perfil, accesos: [] }, 'maria@equipo.co');
 
-      const respuesta = await cambiar('candilejas');
+      const respuesta = await cambiar('mas-marcas');
 
       expect(respuesta.status).toBe(403);
       expect(await respuesta.json()).toEqual({ error });
@@ -479,13 +479,13 @@ describe('cambiar de cliente con un perfil válido (S3)', () => {
 
   it('volver al mismo cliente sigue siendo un no-op sin cookie nueva', async () => {
     // PRESERVE (S4): pulsar el cliente que ya está abierto no es cambiar nada.
-    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'wundeer' });
-    servicioMock.mockResolvedValue(baseFalsa({ proyectos: ['wundeer'], perfil: PERFIL_MIEMBRO, accesos: [] }));
+    quienEsMock.mockResolvedValue({ email: 'maria@equipo.co', nombre: 'María Pérez', proyecto: 'c2ls' });
+    servicioMock.mockResolvedValue(baseFalsa({ proyectos: ['c2ls'], perfil: PERFIL_MIEMBRO, accesos: [] }));
 
-    const respuesta = await cambiar('wundeer');
+    const respuesta = await cambiar('c2ls');
 
     expect(respuesta.status).toBe(200);
-    expect(await respuesta.json()).toEqual({ success: true, proyecto: 'wundeer', rol: null });
+    expect(await respuesta.json()).toEqual({ success: true, proyecto: 'c2ls', rol: null });
     expect(cookieDe(respuesta)).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 /**
- * GET /api/workspace/equipo?proyecto=wundeer — quién puede votar en este cliente.
+ * GET /api/workspace/equipo?proyecto=c2ls — quién puede votar en este cliente.
  *
  * MEDIDO 2026-10-03. El selector de perfil solo vivía en la ficha de una pieza y en
  * la pantalla de votación, y en la barra había un ENLACE que llevava a la pantalla
@@ -25,6 +25,7 @@ import { NextResponse } from 'next/server';
 
 import { createServiceClient } from '@/lib/supabase/service';
 import { quienEs } from '@/lib/quien-es';
+import { catalogoIncluye } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +50,9 @@ export async function GET(request: Request): Promise<NextResponse> {
   const proyecto = new URL(request.url).searchParams.get('proyecto');
   if (!proyecto) {
     return NextResponse.json({ error: 'Falta el proyecto.' }, { status: 400 });
+  }
+  if (!catalogoIncluye(proyecto)) {
+    return NextResponse.json({ error: 'Ese cliente no existe.' }, { status: 404 });
   }
 
   const supabase = await createServiceClient();

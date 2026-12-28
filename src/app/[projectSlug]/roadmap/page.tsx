@@ -1,6 +1,8 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { RoadmapView } from '@/components/roadmap-view';
 import { planDe, todayIso } from '@/lib/roadmap';
+import { clienteEsVisible } from '@/lib/projects';
 
 /**
  * La fecha de hoy se resuelve aquí, en el servidor, y baja como dato.
@@ -18,6 +20,10 @@ import { planDe, todayIso } from '@/lib/roadmap';
  */
 export default async function RoadmapPage({ params }: { params: Promise<{ projectSlug: string }> }) {
   const { projectSlug } = await params;
+  // Un cliente fuera del catálogo activo no se abre por URL directa, aunque su
+  // plan exista en la tabla estática. El 404 es el mismo contrato que el resto
+  // de páginas de proyecto.
+  if (!clienteEsVisible(projectSlug, null)) notFound();
   const plan = planDe(projectSlug);
   const hoy = todayIso();
 

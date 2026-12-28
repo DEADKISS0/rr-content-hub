@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { crearSesion, NOMBRE_COOKIE } from '@/lib/hub-session';
+import { catalogoIncluye } from '@/lib/config';
 import { createServiceClient } from '@/lib/supabase/service';
 import { RESPUESTA_LIMITE, ipDePeticion } from '@/lib/rate-limit';
 import { checkDbLimit, recordDbFailure, recordDbSuccess, retryAfterDb } from '../_lib/rate-limit-db';
@@ -77,7 +78,7 @@ export async function POST(request: Request) {
     console.error('[entrar] no se pudo leer el cliente:', errorCliente.message);
     return NextResponse.json({ error: 'No pudimos comprobar el código.' }, { status: 500 });
   }
-  if (!slug) {
+  if (!slug || !catalogoIncluye(slug)) {
     await recordDbFailure(origen, path);
     return sinCookie();
   }

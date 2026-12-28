@@ -1,5 +1,5 @@
 /**
- * GET /api/workspace/votos?proyecto=wundeer — el estado de las votaciones, en vivo.
+ * GET /api/workspace/votos?proyecto=c2ls — el estado de las votaciones, en vivo.
  *
  * MEDIDO 2026-10-03. Lo que había: el contador de votos se leía al pintar la
  * página, con un Server Component. Votaba una persona, el número le llegaba a su
@@ -20,6 +20,7 @@
 import { NextResponse } from 'next/server';
 
 import { createServiceClient } from '@/lib/supabase/service';
+import { catalogoIncluye } from '@/lib/config';
 import { VOTOS_NECESARIOS } from '@/lib/flow';
 
 export const dynamic = 'force-dynamic';
@@ -46,6 +47,9 @@ export async function GET(request: Request): Promise<NextResponse> {
   const proyecto = new URL(request.url).searchParams.get('proyecto');
   if (!proyecto) {
     return NextResponse.json({ error: 'Falta el proyecto.' }, { status: 400 });
+  }
+  if (!catalogoIncluye(proyecto)) {
+    return NextResponse.json({ error: 'Ese cliente no existe.' }, { status: 404 });
   }
 
   const supabase = await createServiceClient();

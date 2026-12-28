@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { quienEs } from '@/lib/quien-es';
 import { createServiceClient } from '@/lib/supabase/service';
 import { getComentarios, getAssets, getTimeline } from '@/lib/data';
+import { clienteEsVisible } from '@/lib/projects';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,12 @@ export async function GET(request: NextRequest) {
   const slug = (idea as { projects?: { slug?: string } | { slug?: string }[] } | null)?.projects;
   const proyectoSlug = Array.isArray(slug) ? slug[0]?.slug : slug?.slug;
   if (!proyectoSlug) {
+    return NextResponse.json({ error: 'Esa pieza no existe.' }, { status: 404 });
+  }
+
+  // Un cliente fuera del catálogo activo no se lee aunque se conozca el id de
+  // una idea suya. El 404 es el mismo que para una pieza inexistente.
+  if (!clienteEsVisible(proyectoSlug, sesion?.proyecto)) {
     return NextResponse.json({ error: 'Esa pieza no existe.' }, { status: 404 });
   }
 

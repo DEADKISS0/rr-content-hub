@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/admin-guard';
+import { catalogoIncluye } from '@/lib/config';
 import { createServiceClient } from '@/lib/supabase/service';
 import { validarPilar } from '@/lib/pilares-estrategia';
 
@@ -72,13 +73,18 @@ export async function POST(request: Request): Promise<NextResponse> {
   // cliente dejaría escribir pilares en un proyecto que quien escribe no abrió.
   const { data: fila, error: errorProyecto } = await supabase
     .from('rr_hub_projects')
-    .select('id')
+    .select('id, slug')
     .eq('slug', proyecto)
     .maybeSingle();
   if (errorProyecto) {
     return NextResponse.json({ error: errorProyecto.message }, { status: 500 });
   }
   if (!fila) {
+    return NextResponse.json({ error: 'Ese cliente no existe.' }, { status: 404 });
+  }
+  // El catálogo activo también cierra el alta de estrategia: un cliente fuera
+  // de los tres activos no es un destino válido de escritura.
+  if (typeof fila.slug === 'string' && !catalogoIncluye(fila.slug)) {
     return NextResponse.json({ error: 'Ese cliente no existe.' }, { status: 404 });
   }
 

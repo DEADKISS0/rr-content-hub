@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { NewIdeaForm } from '@/components/new-idea-form';
 import { listarAnuncios, anunciosEnUso } from '@/lib/ad-library-server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
+import { clienteEsVisible } from '@/lib/projects';
 
 export async function generateMetadata({ params }: { params: Promise<{ projectSlug: string }> }): Promise<Metadata> {
   const { projectSlug } = await params;
@@ -14,6 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ projectSl
 
 export default async function NewIdea({ params }: { params: Promise<{ projectSlug: string }> }) {
   const { projectSlug } = await params;
+  if (!clienteEsVisible(projectSlug, null)) notFound();
 
   // La biblioteca se lee en el servidor, no en el navegador: es una lectura de
   // `rr_hub_ad_library`, que el guard de escritura no cubre, y el selector
@@ -29,15 +32,16 @@ export default async function NewIdea({ params }: { params: Promise<{ projectSlu
   if (supabase) {
     const { data: project } = await supabase
       .from('rr_hub_projects').select('id').eq('slug', projectSlug).maybeSingle();
-    if (project) {
-      try {
-        anuncios = await listarAnuncios(project.id);
-        for (const [id, n] of await anunciosEnUso(project.id)) usosPorAnuncio[id] = n;
-        projectId = project.id;
-      } catch {
-        anuncios = [];
-      }
+    if (!project) notFound();
+    try {
+      anuncios = await listarAnuncios(project.id);
+      for (const [id, n] of await anunciosEnUso(project.id)) usosPorAnuncio[id] = n;
+      projectId = project.id;
+    } catch {
+      anuncios = [];
     }
+  } else {
+    notFound();
   }
 
   return (

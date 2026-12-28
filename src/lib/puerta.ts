@@ -1,4 +1,5 @@
 import { createServiceClient } from '@/lib/supabase/service';
+import { catalogoIncluye } from '@/lib/config';
 
 /**
  * Los clientes que la puerta ofrece.
@@ -83,5 +84,9 @@ export async function getClientesParaLaPuerta(): Promise<ClientePuerta[]> {
 
   if (error || !data?.length) return [];
 
-  return puertaDesdeFilas(data as FilaProyecto[]);
+  // El catálogo activo también decide qué puertas se ofrecen: un cliente que no
+  // está en los tres activos no se anuncia como opción de entrada. La regla de
+  // `puertaDesdeFilas` (código/slug) se conserva intacta y el filtro de catálogo
+  // se aplica solo al leer las filas reales.
+  return puertaDesdeFilas(data as FilaProyecto[]).filter((cliente) => catalogoIncluye(cliente.slug));
 }

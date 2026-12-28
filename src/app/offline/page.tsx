@@ -43,7 +43,7 @@ export default function Offline() {
           unico que funciona cuando la pagina se ha servido desde la cache y el
           boton es un `<form>` de verdad. Un boton de React necesitaria JS, y
           este es justamente el caso sin JS. */}
-      <form action="/wundeer" className="mt-8 w-full">
+      <form action="/" className="mt-8 w-full">
         <button type="submit" className="btn-brutal w-full">
           RECARGAR
         </button>
