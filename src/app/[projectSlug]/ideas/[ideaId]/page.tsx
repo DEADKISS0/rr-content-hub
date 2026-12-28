@@ -11,6 +11,7 @@ import { IdeaVoting } from '@/components/idea-voting';
 import { PanelPresencia } from '@/components/presencia-equipo';
 import { SelectorPerfil } from '@/components/selector-perfil';
 import { ReferenceWithBrief } from '@/components/reference-with-brief';
+import { DrivePreview } from '@/components/drive-preview';
 import { fechaEs, cuantoPara } from '@/lib/fecha-salida';
 import { IdeaCoverFrame } from '@/components/ui/idea-cover-frame';
 import { IdeaOrigenChip } from '@/components/idea-origen';
@@ -61,11 +62,18 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
   // Estas dos solo necesitan `project.id`. El rol lo resuelve el servidor contra
   // `rr_hub_access`; el navegador solo lo muestra. Sin esto, `IdeaActions` caia a
   // su valor por defecto y ninguna ficha ofrecia una transicion real, ni con la
-  // puerta encendida.
-  const [{ rol }, idea]: any = await Promise.all([
+  // puerta encendida. Se resuelven por separado para que un fallo al leer el rol
+  // no oculte la pieza: en ese caso se pinta en lectura.
+  const [rolResultado, ideaResultado]: any = await Promise.allSettled([
     rolEnProyecto(project.id),
     getIdea(project.id, ideaId),
   ]);
+  if (rolResultado.status === 'rejected') {
+    console.error('[ideaId/page] Error cargando rol:', rolResultado.reason);
+  }
+  if (ideaResultado.status === 'rejected') throw ideaResultado.reason;
+  const rol = rolResultado.status === 'fulfilled' ? rolResultado.value.rol : 'client_viewer';
+  const idea = ideaResultado.value;
   if (!idea) notFound();
 
   // Lo que sigue son seis consultas que NO se miran entre si. Antes iban en dos
@@ -98,22 +106,41 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
   let assets: Awaited<ReturnType<typeof getAssets>> = [];
   let timeline: Awaited<ReturnType<typeof getTimeline>> = [];
   let coverAnuncio: Awaited<ReturnType<typeof getCoverDelAnuncio>> = null;
-  try {
-    const resultados = await Promise.all([
-      getVotos(ideaId),
-      getPresencia(),
-      getEquipoVotante(),
-      getComentarios(ideaId),
-      getAssets(ideaId),
-      getTimeline(ideaId),
-      getCoverDelAnuncio(idea.ad_id),
-    ]);
-    [votos, presencia, equipo, comentarios, assets, timeline, coverAnuncio] = resultados;
-  } catch (e) {
-    // AUDIT 2026-10-07: un fallo parcial no debe ocultar la ficha entera.
-    // Se deja el valor por defecto de cada variable y se continua.
-    console.error('[ideaId/page] Error cargando datos paralelos:', e);
-  }
+  // Cada lectura se asienta por separado: si una falla (timeout, red o columna
+  // inexistente) se conserva su valor por defecto y las demás siguen visibles.
+  // Antes un solo rechazo de `Promise.all` tiraba TODOS los datos exitosos.
+  const resultados = await Promise.allSettled([
+    getVotos(ideaId),
+    getPresencia(),
+    getEquipoVotante(),
+    getComentarios(ideaId),
+    getAssets(ideaId),
+    getTimeline(ideaId),
+    getCoverDelAnuncio(idea.ad_id),
+  ]);
+  const [
+    votosResultado,
+    presenciaResultado,
+    equipoResultado,
+    comentariosResultado,
+    assetsResultado,
+    timelineResultado,
+    coverResultado,
+  ] = resultados;
+  if (votosResultado.status === 'fulfilled') votos = votosResultado.value;
+  else console.error('[ideaId/page] Error cargando votos:', votosResultado.reason);
+  if (presenciaResultado.status === 'fulfilled') presencia = presenciaResultado.value;
+  else console.error('[ideaId/page] Error cargando presencia:', presenciaResultado.reason);
+  if (equipoResultado.status === 'fulfilled') equipo = equipoResultado.value;
+  else console.error('[ideaId/page] Error cargando equipo:', equipoResultado.reason);
+  if (comentariosResultado.status === 'fulfilled') comentarios = comentariosResultado.value;
+  else console.error('[ideaId/page] Error cargando comentarios:', comentariosResultado.reason);
+  if (assetsResultado.status === 'fulfilled') assets = assetsResultado.value;
+  else console.error('[ideaId/page] Error cargando assets:', assetsResultado.reason);
+  if (timelineResultado.status === 'fulfilled') timeline = timelineResultado.value;
+  else console.error('[ideaId/page] Error cargando timeline:', timelineResultado.reason);
+  if (coverResultado.status === 'fulfilled') coverAnuncio = coverResultado.value;
+  else console.error('[ideaId/page] Error cargando portada:', coverResultado.reason);
 
   // El responsable se resuelve en el servidor y se pasa como NOMBRE, no como
   // id: el navegador no necesita saber el uuid de nadie, y `created_by` es la
@@ -127,6 +154,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
   } catch (e) {
     console.error('[ideaId/page] Error cargando responsable:', e);
   }
+  const entregaDrive = [...assets].reverse().find((asset) => asset.externalUrl) ?? null;
   const raw = idea.reference_url ?? idea.ref ?? idea.reference_urls?.[0] ?? '';
   // La lista completa, no solo la primera: el editor tiene que ofrecer lo que hay
   // y poder quitarla. `reference_urls` es jsonb y siempre es una lista.
@@ -289,6 +317,12 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
         )}
       </section>
 
+      {entregaDrive?.externalUrl && (
+        <section className="mb-8 anim-rise">
+          <DrivePreview url={entregaDrive.externalUrl} title={idea.title ?? 'la pieza'} />
+        </section>
+      )}
+
       {/* El editor va pegado a la referencia, no escondido en un menú. Si lo que
           falta es el link, el botón tiene que estar donde se ve que falta. */}
       <div className="mb-8">
@@ -314,7 +348,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
 
       <div className="grid gap-6 lg:grid-cols-[1.25fr_.75fr]">
         <section className="space-y-5">
-          <ScriptEditor ideaId={ideaId} initialScript={idea.script_content ?? ''} />
+          <ScriptEditor ideaId={ideaId} initialScript={idea.script_content ?? ''} role={rol} />
           <div data-guia="comentarios">
             <EnhancedIdeaCollaboration
               projectSlug={projectSlug}
@@ -323,6 +357,7 @@ export default async function IdeaDetail({ params }: { params: Promise<{ project
               assetsIniciales={assets}
               timelineInicial={timeline}
               equipo={equipo}
+              role={rol}
             />
           </div>
         </section>

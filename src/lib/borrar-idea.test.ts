@@ -145,3 +145,40 @@ describe('comparar una columna con NULL', () => {
     expect(ofensas.map((m) => m[1])).toEqual([]);
   });
 });
+
+describe('archivar no se presenta como un borrado físico', () => {
+  const componente = readFileSync(
+    join(process.cwd(), 'src/components/idea-actions.tsx'),
+    'utf8',
+  );
+  const ruta = readFileSync(
+    join(process.cwd(), 'src/app/api/workspace/[action]/route.ts'),
+    'utf8',
+  );
+  const bloque = ruta.slice(
+    ruta.indexOf("if (action === 'borrar')"),
+    ruta.indexOf("if (action === 'assign')"),
+  );
+
+  it('la UI dice archivar/quitar del tablero y nunca promete un borrado físico', () => {
+    expect(componente).toMatch(/ARCHIVAR/);
+    expect(componente).toMatch(/QUITAR DEL TABLERO/);
+    expect(componente).not.toContain('BORRAR ESTA IDEA');
+    expect(componente).not.toContain('Idea borrada.');
+    expect(componente).not.toContain('No se pudo borrar la idea.');
+  });
+
+  it('la API responde archivada, conserva la fila y registra un evento honesto', () => {
+    expect(bloque).toMatch(/archivada:\s*true/);
+    expect(bloque).not.toMatch(/\bborrada:\s*true/);
+    expect(bloque).not.toMatch(/Borrada del tablero/);
+    expect(bloque).not.toMatch(/No pudimos borrar/);
+    expect(bloque).toMatch(/archived_at/);
+    expect(bloque).toMatch(/archivad[ao]\s+del\s+tablero|Archivada.*tablero/i);
+  });
+
+  it('la ruta interna /api/workspace/borrar sigue existiendo para compatibilidad', () => {
+    expect(ruta).toContain("if (action === 'borrar')");
+    expect(componente).toContain("fetch('/api/workspace/borrar'");
+  });
+});

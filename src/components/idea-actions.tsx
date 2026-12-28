@@ -223,31 +223,30 @@ export function IdeaActions({ projectSlug, ideaId, currentStatus = 'pending_appr
       </li>; })}</ol>
     </details>}
 
-    <BorrarIdea ideaId={ideaId} rol={activeRole} estado={status} onNotice={setNotice} />
+    <ArchivarIdea ideaId={ideaId} rol={activeRole} estado={status} onNotice={setNotice} />
   </div>;
 }
 
 /**
- * Borrar la pieza.
+ * Archivar la pieza (quitarla del tablero).
  *
- * Santiago lo pidió el 2026-09-29. Aparece solo a `owner` y solo mientras la
- * idea sea borrador o revisión interna: una vez que se votó, se archivó.
+ * Aparece solo a `owner` y solo mientras la idea sea borrador o revisión
+ * interna: una vez que se votó o salió, se conserva tal cual en su fase.
  *
  * Tres cosas que este botón NO es:
  *
  * 1. **No es un `DELETE`.** Marca `archived_at` y `archived_by`. La idea sigue
- *    en la base con sus votos y sus comentarios. La razón está en la migración.
+ *    en la base con sus votos y sus comentarios.
  * 2. **No es un clic.** Igual que los movimientos de fase, tiene dos pasos: el
- *    primero arma y explica, el segundo confirma. Borrar es la acción de la que
- *    más se arrepiente la gente.
+ *    primero arma y explica, el segundo confirma. Archivar es la acción de la
+ *    que más se arrepiente la gente.
  * 3. **No es para el que solo mira.** `PUEDE_BORRAR.includes(rol)`; el servidor
  *    vuelve a comprobarlo. Ocultar el botón es cortesía, no seguridad.
  *
- * Si la idea ya no está en un estado borrable, el servidor responde 409 y el
- * botón dice que se archive. Aquí solo se oculta para no ofrecer algo que va a
- * fallar.
+ * Si la idea ya no está en un estado archivable, el servidor responde 409.
+ * Aquí solo se oculta para no ofrecer algo que va a fallar.
  */
-function BorrarIdea({ ideaId, rol, estado, onNotice }: {
+function ArchivarIdea({ ideaId, rol, estado, onNotice }: {
   ideaId: string;
   rol: RoleKey;
   estado: WorkflowStatus;
@@ -257,10 +256,10 @@ function BorrarIdea({ ideaId, rol, estado, onNotice }: {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
 
-  const puedeBorrar = PUEDE_BORRAR.includes(rol) && PUEDE_BORRAR_ESTADOS.includes(estado);
-  if (!puedeBorrar) return null;
+  const puedeArchivar = PUEDE_BORRAR.includes(rol) && PUEDE_BORRAR_ESTADOS.includes(estado);
+  if (!puedeArchivar) return null;
 
-  async function borrar() {
+  async function archivar() {
     if (busy) return;
     setBusy(true);
     const res = await fetch('/api/workspace/borrar', {
@@ -273,10 +272,10 @@ function BorrarIdea({ ideaId, rol, estado, onNotice }: {
     setBusy(false);
     setArmado(false);
     if (!res.ok) {
-      onNotice(`⚠ ${cuerpo.error ?? 'No se pudo borrar la idea.'}`);
+      onNotice(`⚠ ${cuerpo.error ?? 'No se pudo archivar la idea.'}`);
       return;
     }
-    onNotice(`✓ ${cuerpo.mensaje ?? 'Idea borrada.'}`);
+    onNotice(`✓ ${cuerpo.mensaje ?? 'Idea archivada y fuera del tablero.'}`);
     // Al volver al tablero, la idea ya no está. Un `router.refresh()` deja claro
     // que el cambio ocurrió en el servidor y no solo en esta pantalla.
     router.refresh();
@@ -288,16 +287,16 @@ function BorrarIdea({ ideaId, rol, estado, onNotice }: {
         type="button"
         onClick={() => setArmado(true)}
         className="font-mono text-[10px] text-blanco-40 uppercase transition-colors hover:text-mostaza"
-      >[ BORRAR ESTA IDEA ]</button>
+      >[ ARCHIVAR IDEA ]</button>
       : <div className="anim-slide-down border border-mostaza-60 bg-mostaza-05 p-4">
-        <p className="mono-label text-mostaza">[ESTO QUITA LA IDEA DEL TABLERO]</p>
+        <p className="mono-label text-mostaza">[ESTO ARCHIVA LA IDEA Y LA QUITA DEL TABLERO]</p>
         <p className="mt-2 text-xs leading-5 text-blanco-70">
-          La idea desaparece del tablero. <strong className="text-blanco">No se borra de verdad</strong>:
-          queda guardada con su historial, sus votos y sus comentarios, por si hay que recuperarla.
+          La idea sale del tablero y queda <strong className="text-blanco">archivada</strong>:
+          conserva su historial, sus votos y sus comentarios, por si hay que recuperarla.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button type="button" disabled={busy} onClick={borrar} className="border border-mostaza px-4 py-2 font-display text-xs font-bold text-mostaza transition-colors hover:bg-mostaza hover:text-negro disabled:opacity-50">
-            {busy ? 'BORRANDO…' : 'SÍ, QUITAR DEL TABLERO'}
+          <button type="button" disabled={busy} onClick={archivar} className="border border-mostaza px-4 py-2 font-display text-xs font-bold text-mostaza transition-colors hover:bg-mostaza hover:text-negro disabled:opacity-50">
+            {busy ? 'ARCHIVANDO…' : 'SÍ, ARCHIVAR Y QUITAR DEL TABLERO'}
           </button>
           <button type="button" onClick={() => setArmado(false)} className="font-mono text-xs text-blanco-60 underline transition-colors hover:text-blanco">
             CANCELAR

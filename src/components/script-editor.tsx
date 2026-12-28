@@ -2,9 +2,21 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { getIdeaScriptVersions, saveIdeaScript } from '@/lib/workspace-client';
-import { RoleKey } from '@/lib/flow';
+import { puedeEscribirGuion } from '@/lib/role-labels';
 
-export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initialScript: string }) {
+export function ScriptEditor({
+  ideaId,
+  initialScript,
+  role,
+}: {
+  ideaId: string;
+  initialScript: string;
+  role?: string;
+}) {
+  // Sin fila en la lista canónica (`PUEDE_ESCRIBIR_GUION`) el guion se puede
+  // leer, pero ni el historial ni el guardado se piden al servidor: los dos
+  // responderían 403. La autoridad sigue siendo el servidor.
+  const rol = puedeEscribirGuion(role) ? role : null;
   const [content, setContent] = useState(initialScript ?? '');
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -13,14 +25,16 @@ export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initia
   const [versions, setVersions] = useState<Array<{ id: string; content: string; version_label: string; created_at: string }>>([]);
 
   useEffect(() => {
-    void getIdeaScriptVersions({ ideaId, role: 'owner' as RoleKey }).then((response) => {
+    if (!rol) return;
+    void getIdeaScriptVersions({ ideaId, role: rol }).then((response) => {
       if (response.versions) setVersions(response.versions);
     });
-  }, [ideaId]);
+  }, [ideaId, rol]);
 
   const handleSave = useCallback(async () => {
+    if (!rol) return;
     setSaving(true);
-    const { error } = await saveIdeaScript({ ideaId, script: content, role: 'owner' as RoleKey });
+    const { error } = await saveIdeaScript({ ideaId, script: content, role: rol });
     setSaving(false);
     if (error) {
       setNotice(`Error al guardar: ${error}`);
@@ -29,7 +43,7 @@ export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initia
     setNotice('✓ Guion guardado correctamente');
     setEditing(false);
     setTimeout(() => setNotice(''), 3000);
-  }, [content, ideaId]);
+  }, [content, ideaId, rol]);
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setContent(e.target.value);
@@ -38,18 +52,22 @@ export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initia
   return (
     <section className="border border-blanco-20 bg-blanco-05 p-5 sm:p-7 anim-rise">
       <div className="flex items-center justify-between">
-        <p className="mono-label text-blanco-50">[GUIÓN EDITABLE]</p>
-        <button
-          onClick={() => setEditing(!editing)}
-          className="font-mono text-[10px] text-blanco-60 border border-blanco-20 px-2 py-1 hover:border-blanco-40 hover:text-blanco"
-        >
-          {editing ? 'CANCELAR' : '✎ EDITAR GUION'}
-        </button>
+        <p className="mono-label text-blanco-50">
+          {rol ? '[GUIÓN EDITABLE]' : '[GUIÓN · SOLO LECTURA]'}
+        </p>
+        {rol && (
+          <button
+            onClick={() => setEditing(!editing)}
+            className="font-mono text-[10px] text-blanco-60 border border-blanco-20 px-2 py-1 hover:border-blanco-40 hover:text-blanco"
+          >
+            {editing ? 'CANCELAR' : '✎ EDITAR GUION'}
+          </button>
+        )}
       </div>
 
       <h2 className="mt-3 font-display text-2xl font-bold text-blanco sm:text-3xl">El plan de la pieza.</h2>
 
-      {editing ? (
+      {rol && editing ? (
         <div className="mt-6 space-y-4">
           <textarea
             ref={textareaRef}
@@ -73,8 +91,16 @@ export function ScriptEditor({ ideaId, initialScript }: { ideaId: string; initia
         </div>
       ) : (
         <div className="mt-6 whitespace-pre-wrap border-l-4 border-blanco-20 bg-negro/40 p-5 text-sm leading-7 text-blanco-60">
-          {content || 'Aún no hay guion registrado. Haz clic en "Editar Guion" para redactarlo.'}
+          {content || (rol
+            ? 'Aún no hay guion registrado. Haz clic en "Editar Guion" para redactarlo.'
+            : 'Aún no hay guion registrado.')}
         </div>
+      )}
+
+      {!rol && (
+        <p className="mt-3 border-l-4 border-l-mostaza bg-mostaza-05 px-3 py-2 text-sm leading-6 text-mostaza">
+          Tu rol es de solo lectura: puedes consultar el guion, pero no editarlo.
+        </p>
       )}
 
       {notice && (

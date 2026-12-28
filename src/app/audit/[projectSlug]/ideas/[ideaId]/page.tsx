@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { getAuditAssets, getAuditComments, getAuditIdea, getAuditProject, getAuditTimeline } from '@/lib/data';
 import { PHASES, STATUS_LABEL, allowedTransitions, phaseIndex, waitingOn, type WorkflowStatus } from '@/lib/flow';
 import { ReferenceWithBrief } from '@/components/reference-with-brief';
+import { DrivePreview } from '@/components/drive-preview';
 import { StatusBadge } from '@/components/status-badge';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { Chip } from '@/components/ui/chips';
@@ -26,12 +27,25 @@ export default async function AuditIdeaDetail({ params }: { params: Promise<{ pr
   const idea: any = await getAuditIdea(project.id as string, ideaId);
   if (!idea) notFound();
 
-  const [timeline, comments, assets] = await Promise.all([
+  // Cada lectura auxiliar se asienta por separado: un fallo de timeline,
+  // comentarios o archivos no puede tumbar la ficha de auditoría entera ni
+  // ocultar los datos que sí llegaron.
+  let timeline: Awaited<ReturnType<typeof getAuditTimeline>> = [];
+  let comments: Awaited<ReturnType<typeof getAuditComments>> = [];
+  let assets: Awaited<ReturnType<typeof getAuditAssets>> = [];
+  const [timelineResultado, commentsResultado, assetsResultado] = await Promise.allSettled([
     getAuditTimeline(ideaId),
     getAuditComments(ideaId),
     getAuditAssets(ideaId),
   ]);
+  if (timelineResultado.status === 'fulfilled') timeline = timelineResultado.value;
+  else console.error('[audit/ideaId] Error cargando timeline:', timelineResultado.reason);
+  if (commentsResultado.status === 'fulfilled') comments = commentsResultado.value;
+  else console.error('[audit/ideaId] Error cargando comentarios:', commentsResultado.reason);
+  if (assetsResultado.status === 'fulfilled') assets = assetsResultado.value;
+  else console.error('[audit/ideaId] Error cargando assets:', assetsResultado.reason);
 
+  const entregaDrive = [...assets].reverse().find((asset: any) => asset.externalUrl) ?? null;
   const status = idea.status as WorkflowStatus;
   const currentPhase = phaseIndex(status);
   const raw = idea.reference_url ?? idea.reference_urls?.[0] ?? '';
@@ -78,6 +92,12 @@ export default async function AuditIdeaDetail({ params }: { params: Promise<{ pr
         <PublicationPreview url={raw} code={idea.code} title={idea.title} format={formatOf(idea.category, idea.content_type).icon as IconName} size="lg" />
       </div>
     </header>
+
+    {entregaDrive?.externalUrl && (
+      <section className="mb-8">
+        <DrivePreview url={entregaDrive.externalUrl} title={idea.title ?? 'la pieza'} />
+      </section>
+    )}
 
     <div className="grid gap-6 lg:grid-cols-[1.25fr_.75fr]">
       <section className="space-y-5">

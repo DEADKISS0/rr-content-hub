@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { MaterialPanel } from '@/components/material-panel';
 import { driveDelProyecto, getProject, getProjects } from '@/lib/data';
 import { leerEventosMaterial } from '@/lib/material-server';
 import { credencialesDriveListas } from '@/lib/drive';
+import { rolEnProyecto } from '@/lib/project-guard';
+import { esRolEditable, etiquetaDeRol } from '@/lib/role-labels';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +40,31 @@ export default async function MaterialPage({ params }: { params: Promise<{ proje
   const { projectSlug } = await params;
   const { project } = await getProject(projectSlug);
   if (!project) notFound();
+
+  // Primero el rol: el material y la auditoría son para roles de edición
+  // (`PUEDE_EDITAR`). Un cliente de solo lectura no debe ni cargar las
+  // credenciales de Drive ni recibir el panel.
+  const veredicto = await rolEnProyecto(project.id);
+  if (!esRolEditable(veredicto.rol)) {
+    return (
+      <main className="min-h-screen bg-negro text-blanco">
+        <div className="mx-auto max-w-3xl px-5 py-10 md:px-10">
+          <Link href={`/${projectSlug}`} className="font-mono text-[10px] text-blanco-50 hover:text-blanco">
+            ← VOLVER AL TABLERO
+          </Link>
+          <div className="mt-8 border-l-4 border-l-mostaza bg-blanco-05 px-4 py-4">
+            <p className="mono-label text-mostaza">[MATERIAL · SOLO LECTURA]</p>
+            <h1 className="mt-3 font-display text-2xl font-bold text-blanco">Material no disponible para tu rol.</h1>
+            <p className="mt-3 text-sm leading-6 text-blanco-70">
+              Tu rol en {project.name} es {etiquetaDeRol(veredicto.rol)}. El material, la
+              carpeta de Drive y la auditoría solo están disponibles para los roles que
+              pueden editar la pieza.
+            </p>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   // Se lee del proyecto que ya trajo `getProject` (`select('*')`), no de una
   // consulta aparte: el vínculo es un dato del cliente, no de la pantalla.

@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateIdea, type EditableIdea } from '@/lib/workspace-client';
 import { Icon } from '@/components/ui/icons';
+import { esRolEditable } from '@/lib/role-labels';
 
 /**
  * Editar los datos de una pieza que ya existe.
@@ -54,7 +55,10 @@ export function IdeaEditor({
   const [edicion, setEdicion] = useState(initial.edit ?? '');
   const [referencia, setReferencia] = useState(initial.references[0] ?? '');
 
-  const soloLectura = role === 'client_viewer';
+  // La lista canónica es `PUEDE_EDITAR`: cualquier otro rol (incluido
+  // `client_approver` y `sin_rol`) ve la pieza en lectura y no un formulario
+  // que el servidor va a rechazar.
+  const soloLectura = !esRolEditable(role);
   const sinReferencia = initial.references.length === 0;
 
   const cerrar = useCallback(() => {
@@ -119,7 +123,7 @@ export function IdeaEditor({
       <div className="border border-blanco-20 p-5">
         <p className="mono-label text-blanco-50">[EDITAR PIEZA]</p>
         <p className="mt-3 text-sm leading-6 text-blanco-60">
-          Tu rol es de lectura: puedes consultar la pieza pero no corregir sus datos.
+          Tu rol no edita la pieza: puedes consultarla, pero no corregir sus datos.
         </p>
       </div>
     );

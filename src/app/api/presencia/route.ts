@@ -96,7 +96,12 @@ export async function POST(request: Request) {
  */
 export async function GET() {
   const sesion = await quienEs();
-  if (!sesion) return NextResponse.json({ error: 'Entra con el código de tu cliente.' }, { status: 401 });
+  if (!sesion) {
+    return NextResponse.json(
+      { error: 'No se pudo comprobar tu acceso. Elige tu perfil para consultar la presencia.' },
+      { status: 401 },
+    );
+  }
 
   const supabase = await createServiceClient();
   if (!supabase) return NextResponse.json({ error: 'Supabase no configurado.' }, { status: 503 });
