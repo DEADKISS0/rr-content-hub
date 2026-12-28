@@ -16,10 +16,10 @@ S5. The current live behavior must remain read-only for anonymous visitors unles
 
 ## Tasks
 
-T1 · S2 · gentle-ai-worker · done · enforce the exact three-client catalog and direct-route/API guards; keep `.five` alias unchanged. Evidence: RED 14 failures, GREEN 14/14, `npm run verify:all` 814/814. Commit: `9ccaa0e`.
+T1 · S2 · gentle-ai-worker · done · enforce the exact three-client catalog and direct-route/API guards; keep `.five` alias unchanged. Evidence: RED 14 failures, GREEN 14/14, `npm run verify:all` 814/814. Commit: `9ccaa0e`. Final regression-fix commit: `a3e2763` (catalog/homepage exposure).
 T2 · S3 · gentle-ai-worker · done · add secure Drive link attachment and client-facing iframe/fallback preview using existing `rr_hub_assets.external_url` where possible. Evidence: RED missing module, GREEN 19/19, parent spot check passed, `git diff --check` passed. Commit: `060e395`.
 T3 · S4 · gentle-ai-worker · done · restore material audit/delivery endpoints or remove dead calls in a coherent, tested slice. Evidence: focused 27/27, parent spot check passed, `git diff --check` passed, writer `verify:all` 860/860. Commit: `16ee68b`.
-T4 · S4 · gentle-ai-worker · done · align role labels and client/editor/comment/script UI gates with canonical `flow.ts` permissions; include authorized audit-ficha resilience. Evidence: focused 48/48, parent spot check passed, `git diff --check` passed, writer `verify:all` 889/889. Commit: `f7b905e`.
+T4 · S4 · gentle-ai-worker · done · align role labels and client/editor/comment/script UI gates with canonical `flow.ts` permissions; include authorized audit-ficha resilience. Evidence: focused 48/48, parent spot check passed, `git diff --check` passed, writer `verify:all` 889/889. Commit: `f7b905e`. Final regression-fix commit: `a3e2763` (comment-role alignment).
 T5 · S4 · gentle-ai-worker · done · make ficha reads resilient, fields clearable, and archive semantics consistent; covered by T4 implementation and tests. Commit: `f7b905e`.
 T6 · S1-S5 · inline · in_progress · run RED/GREEN checks, build, verify, previews, independent verification and report; only human approval permits merge/deploy.
 
@@ -44,3 +44,5 @@ L8: Human authorized expanding T4 to `src/app/audit/[projectSlug]/ideas/[ideaId]
 L9: T4/T5 completed: canonical role labels/capabilities, material/script/file/Drive UI gates, main and audit ficha `Promise.allSettled` defaults, explicit empty-field clearing with title validation, and honest archive wording were implemented. Focused tests passed 48/48; parent spot check and diff check passed; writer `verify:all` passed 889/889. No live Supabase/Drive/production mutation was run.
 
 L10: Commit boundaries recorded as evidence: T1 `9ccaa0e`, T2 `060e395`, T3 `16ee68b`, T4/T5 `f7b905e`. These four slices exceed the nominal ~400 authored-line budget because the authorized request spans catalog, Drive/material delivery, and role/ficha reliability; no requirement text changes.
+
+L11: Independent verifier found prior S2/S4 blockers: visible hidden client names/routes and raw role keys on the homepage, comment authorization tied to team membership instead of canonical project roles, and the server `comment` branch rejecting non-team profiles unless `is_team_member`. Bounded fix removed hidden client exposure and used canonical role labels on the homepage, gated comment UI on the resolved canonical role/`PUEDE_COMENTAR`, and aligned the server `comment` action with active profiles plus allowed project roles while preserving signed-cookie identity and audit fields. Recheck passed regression 10/10 and route/security 12/12. Vercel preview remains blocked by `Not authorized`.
