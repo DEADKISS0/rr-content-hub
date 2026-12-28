@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addComment,
+  attachDriveLink,
   resolveComment,
   signedAssetUrl,
   uploadAsset,
@@ -13,6 +14,7 @@ import {
   type TimelineEvent,
 } from '@/lib/workspace-client';
 import { statusMeta } from '@/lib/flow';
+import { esRolEditable } from '@/lib/role-labels';
 import { esDelEquipo, perfilElegido, suscribirPerfil } from '@/lib/perfil-votante';
 import { SelectorPerfil } from '@/components/selector-perfil';
 import { EditorEmbebido } from '@/components/editor-embebido';
@@ -48,6 +50,8 @@ interface EnhancedIdeaCollaborationProps {
    * sesión, y el hilo es justamente lo que el equipo usa sin ser cliente.
    */
   equipo?: { email: string; nombre: string }[];
+  /** Rol resuelto por el servidor: decide los controles de edición visibles. */
+  role?: string;
 }
 
 /**
@@ -57,7 +61,11 @@ interface EnhancedIdeaCollaborationProps {
  * - Barra de progreso básica
  * - Comentarios con estado en vivo
  */
-export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosIniciales, assetsIniciales, timelineInicial, equipo = [] }: EnhancedIdeaCollaborationProps) {
+export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosIniciales, assetsIniciales, timelineInicial, equipo = [], role }: EnhancedIdeaCollaborationProps) {
+  // La edición (subir archivos, adjuntar Drive y resolver comentarios) usa la
+  // lista canónica `PUEDE_EDITAR`. El servidor la vuelve a comprobar en cada
+  // mutación; aquí solo evitamos ofrecer botones que responderían 403.
+  const puedeEditar = esRolEditable(role);
   // Arrancan con lo que leyó el servidor, para que la ficha se pinte con su
   // contenido en el primer render y no con tres listas vacías.
   const [comments, setComments] = useState<IdeaComment[]>(comentariosIniciales);
@@ -72,6 +80,9 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
   const perfilActual = useSyncExternalStore(suscribirPerfil, perfilElegido, () => null);
   const puedeComentar = esDelEquipo(perfilActual?.email ?? '', equipo);
   const [stage, setStage] = useState<AssetStage>('reference_brief');
+  const [driveUrl, setDriveUrl] = useState('');
+  const [driveFileName, setDriveFileName] = useState('');
+  const [driveVersion, setDriveVersion] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
@@ -162,6 +173,10 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
   }
 
   async function toggleResolved(comment: IdeaComment) {
+    if (!puedeEditar) {
+      setNotice('Tu rol no edita la pieza: puedes comentar para pedir el cambio.');
+      return;
+    }
     const { error } = await resolveComment({ commentId: comment.id, ideaId, resolved: !comment.resolved });
     if (error) { setNotice(`No se pudo actualizar el comentario: ${error}`); return; }
     refresh();
@@ -180,6 +195,11 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
   }
 
   function elegirArchivo(event: React.ChangeEvent<HTMLInputElement>) {
+    if (!puedeEditar) {
+      setNotice('Tu rol no edita la pieza: no puedes subir archivos.');
+      event.target.value = '';
+      return;
+    }
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
@@ -194,6 +214,10 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
   }
 
   async function guardarVersion(archivo: File, etiqueta: string) {
+    if (!puedeEditar) {
+      setNotice('Tu rol no edita la pieza: no puedes subir archivos.');
+      return;
+    }
     setBusy(true);
     const { error } = await uploadAsset({ ideaId, projectSlug, stage, file: archivo, versionLabel: etiqueta });
     setBusy(false);
@@ -206,13 +230,45 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
     refresh();
   }
 
+  async function submitDriveLink(event: React.FormEvent) {
+    event.preventDefault();
+    if (!puedeEditar) {
+      setNotice('Tu rol no edita la pieza: no puedes adjuntar entregas de Drive.');
+      return;
+    }
+    const enlace = driveUrl.trim();
+    if (!enlace) {
+      setNotice('Pega el enlace de Google Drive de la entrega.');
+      return;
+    }
+    const etiqueta = driveVersion.trim() || `v${numeroVersion}`;
+    setBusy(true);
+    const { error } = await attachDriveLink({
+      ideaId,
+      stage,
+      fileName: driveFileName.trim() || 'Entrega en Drive',
+      versionLabel: etiqueta,
+      externalUrl: enlace,
+    });
+    setBusy(false);
+    if (error) {
+      setNotice(`No se adjuntó la entrega de Drive: ${error}`);
+      return;
+    }
+    setDriveUrl('');
+    setDriveFileName('');
+    setDriveVersion('');
+    setNotice(`✓ Entrega de Drive adjunta como ${etiqueta} en ${stageLabel(stage)}.`);
+    refresh();
+  }
+
   async function abrirExistente(asset: IdeaAsset) {
     const ruta = asset.url ?? '';
     const modo = modoDeArchivo(asset.kind, asset.name);
     // Solo una foto se edita aquí. Un guion, un documento, un enlace externo o
     // un video se abren como antes, por su URL: `/api/archivo?bytes=1` solo
     // sirve imágenes firmadas, así que un video por ahí daría 415.
-    if (!ruta || /^https?:\/\//.test(ruta) || modo !== 'foto') {
+    if (!puedeEditar || !ruta || /^https?:\/\//.test(ruta) || modo !== 'foto') {
       const url = await signedAssetUrl(ruta);
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
       else setNotice('No se pudo generar el enlace del archivo.');
@@ -297,12 +353,14 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
             </div>
             <p className="mt-2 text-sm leading-6 text-blanco-60">{comment.text}</p>
             <p className="mt-2 font-mono text-[10px] text-blanco-40">{comment.createdAt}</p>
-            <button 
-              onClick={() => toggleResolved(comment)} 
-              className="mt-3 font-mono text-[10px] text-blanco-60 underline hover:text-blanco"
-            >
-              {comment.resolved ? 'REABRIR' : 'MARCAR RESUELTO'}
-            </button>
+            {puedeEditar && (
+              <button
+                onClick={() => toggleResolved(comment)}
+                className="mt-3 font-mono text-[10px] text-blanco-60 underline hover:text-blanco"
+              >
+                {comment.resolved ? 'REABRIR' : 'MARCAR RESUELTO'}
+              </button>
+            )}
           </article>
         ))}
         
@@ -366,56 +424,122 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
       </p>
       
       <div className="mt-4 space-y-3">
-        {/* Controles de selección de tipo */}
-        <div>
-          <label className="block">
-            <span className="mono-label mb-1 block text-blanco-50">// TIPO DE ENTREGA</span>
-            <select 
-              value={stage} 
-              onChange={(e) => setStage(e.target.value as AssetStage)} 
-              className="input-brutal w-full"
-            >
-              {stageOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        
-        {/* Zona de carga de archivos por input */}
-        <label className="mt-3 flex min-h-32 cursor-pointer flex-col items-center justify-center border border-dashed border-blanco-20 p-4 text-center transition-all duration-200 hover:border-blanco-40 hover:bg-blanco-05">
-          <input
-            type="file"
-            className="sr-only"
-            onChange={elegirArchivo}
-            disabled={busy}
-            accept="image/*,application/pdf,text/plain,text/markdown,.pdf,.txt,.md"
-          />
-          <span className="font-display text-lg font-bold text-blanco-70">
-            {busy ? 'ABRIENDO…' : `+ EDITAR ${stageLabel(stage)} AQUÍ`}
-          </span>
-          <span className="mt-1 font-mono text-[10px] text-blanco-40">
-            FOTO O VIDEO · SE EDITA EN ESTA FICHA
-          </span>
-        </label>
+        {puedeEditar ? (
+          <>
+            {/* Controles de selección de tipo */}
+            <div>
+              <label className="block">
+                <span className="mono-label mb-1 block text-blanco-50">// TIPO DE ENTREGA</span>
+                <select
+                  value={stage}
+                  onChange={(e) => setStage(e.target.value as AssetStage)}
+                  className="input-brutal w-full"
+                >
+                  {stageOptions.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-        {editor && (
-          <EditorEmbebido
-            key={editor.url}
-            modo={editor.modo}
-            origen={editor.url}
-            nombre={editor.nombre}
-            numeroVersion={numeroVersion}
-            archivoOriginal={editor.archivoOriginal}
-            ocupado={busy}
-            onCerrar={cerrarEditor}
-            onGuardar={(archivo, etiqueta) => { void guardarVersion(archivo, etiqueta); }}
-          />
+            {/* Zona de carga de archivos por input */}
+            <label className="mt-3 flex min-h-32 cursor-pointer flex-col items-center justify-center border border-dashed border-blanco-20 p-4 text-center transition-all duration-200 hover:border-blanco-40 hover:bg-blanco-05">
+              <input
+                type="file"
+                className="sr-only"
+                onChange={elegirArchivo}
+                disabled={busy}
+                accept="image/*,application/pdf,text/plain,text/markdown,.pdf,.txt,.md"
+              />
+              <span className="font-display text-lg font-bold text-blanco-70">
+                {busy ? 'ABRIENDO…' : `+ EDITAR ${stageLabel(stage)} AQUÍ`}
+              </span>
+              <span className="mt-1 font-mono text-[10px] text-blanco-40">
+                FOTO O VIDEO · SE EDITA EN ESTA FICHA
+              </span>
+            </label>
+
+            {/* Entrega de contenido ya editado como enlace de Drive: se guarda
+                solo el enlace validado en `external_url`, sin bytes ni storage. */}
+            <form
+              onSubmit={submitDriveLink}
+              className="mt-3 border border-blanco-20 bg-blanco-05 p-3"
+              aria-label="Adjuntar entrega de Google Drive"
+            >
+              <p className="mono-label text-blanco-50">// ENTREGA EN GOOGLE DRIVE</p>
+              <label className="mt-2 block">
+                <span className="mb-1 block font-mono text-[10px] text-blanco-50">ENLACE DE DRIVE (ARCHIVO, NO CARPETA)</span>
+                <input
+                  type="url"
+                  value={driveUrl}
+                  onChange={(e) => setDriveUrl(e.target.value)}
+                  placeholder="https://drive.google.com/file/d/.../view"
+                  className="input-brutal w-full"
+                  disabled={busy}
+                  required
+                />
+              </label>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block font-mono text-[10px] text-blanco-50">NOMBRE DE LA ENTREGA</span>
+                  <input
+                    type="text"
+                    value={driveFileName}
+                    onChange={(e) => setDriveFileName(e.target.value)}
+                    placeholder="Video final editado"
+                    maxLength={200}
+                    className="input-brutal w-full"
+                    disabled={busy}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block font-mono text-[10px] text-blanco-50">VERSIÓN</span>
+                  <input
+                    type="text"
+                    value={driveVersion}
+                    onChange={(e) => setDriveVersion(e.target.value)}
+                    placeholder={`v${numeroVersion}`}
+                    maxLength={80}
+                    className="input-brutal w-full"
+                    disabled={busy}
+                  />
+                </label>
+              </div>
+              <div className="mt-3 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={busy || !driveUrl.trim()}
+                  className="btn-brutal text-[10px] px-3 py-1.5 disabled:opacity-50 transition-transform hover:scale-[1.02]"
+                >
+                  {busy ? 'GUARDANDO…' : 'ADJUNTAR ENLACE DE DRIVE →'}
+                </button>
+              </div>
+            </form>
+
+            {editor && (
+              <EditorEmbebido
+                key={editor.url}
+                modo={editor.modo}
+                origen={editor.url}
+                nombre={editor.nombre}
+                numeroVersion={numeroVersion}
+                archivoOriginal={editor.archivoOriginal}
+                ocupado={busy}
+                onCerrar={cerrarEditor}
+                onGuardar={(archivo, etiqueta) => { void guardarVersion(archivo, etiqueta); }}
+              />
+            )}
+          </>
+        ) : (
+          <p className="border-l-4 border-l-mostaza bg-mostaza-05 px-3 py-2 text-sm leading-6 text-mostaza">
+            Tu rol es de solo lectura: puedes consultar las versiones y el historial,
+            pero no subir archivos ni adjuntar enlaces de Drive.
+          </p>
         )}
 
         {notice && (
-          <p 
-            role="status" 
+          <p
+            role="status"
             className="mt-2 border border-blanco-20 bg-blanco-05 p-1 font-mono text-[10px] leading-4 text-blanco"
           >
             {notice}
@@ -436,7 +560,7 @@ export function EnhancedIdeaCollaboration({ projectSlug, ideaId, comentariosInic
             >
               <div className="flex items-center justify-between gap-1 mb-0.5">
                 <span className="truncate text-blanco-60">{asset.kind} // {asset.name}</span>
-                <span className="text-blanco-60">{asset.version} · EDITAR AQUÍ</span>
+                <span className="text-blanco-60">{asset.version} · {puedeEditar ? 'EDITAR AQUÍ' : 'VER ARCHIVO'}</span>
               </div>
               <span className="text-blanco-40 text-[10px]">{stageLabel(asset.stage)} · {asset.createdAt}</span>
             </button>

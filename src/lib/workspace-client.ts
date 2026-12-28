@@ -55,6 +55,16 @@ export type IdeaAsset = {
   version: string;
   createdAt: string;
   url: string | null;
+  /** Enlace externo validado (por ejemplo una entrega de Google Drive). */
+  externalUrl?: string | null;
+};
+
+export type DriveLinkInput = {
+  ideaId: string;
+  stage: AssetStage;
+  fileName: string;
+  versionLabel: string;
+  externalUrl: string;
 };
 
 const stamp = (value: string | null) =>
@@ -453,6 +463,26 @@ export async function getIdeaScriptVersions(input: { ideaId: string; role: RoleK
   if (typeof response.error === 'string') return { error: response.error };
   return { versions: Array.isArray(response.versions) ? response.versions as Array<{ id: string; content: string; version_label: string; created_at: string }> : [] };
 }
+/**
+ * Adjunta una entrega de Drive como fila de asset con `external_url` y sin
+ * `storage_path`. El servidor valida el rol, el cliente de la cookie y el
+ * enlace; esta función solo manda la intención y propaga su error.
+ */
+export async function attachDriveLink(input: DriveLinkInput): Promise<{ error?: string }> {
+  const response = await postWorkspaceAction('drive-link', {
+    ideaId: input.ideaId,
+    stage: input.stage,
+    fileName: input.fileName,
+    versionLabel: input.versionLabel,
+    externalUrl: input.externalUrl,
+  });
+  if (!response) return { error: 'No se pudo contactar al servidor.' };
+  if (response.success !== true) {
+    return { error: String(response.error ?? 'El servidor no confirmó la entrega de Drive.') };
+  }
+  return {};
+}
+
 export async function uploadAsset(input: {
   ideaId: string;
   projectSlug: string;

@@ -79,6 +79,20 @@ function tipoDelMensaje(datos: unknown): string | null {
   return null;
 }
 
+/**
+ * Drive no manda `postMessage` como Instagram: su vista previa es un documento
+ * cruzado. Se reconoce por el host exacto para no dejarla en «sin señal» cuando
+ * en realidad cargó, y el enlace de respaldo sigue visible fuera del marco.
+ */
+function esPreviewDrive(src: string): boolean {
+  try {
+    const host = new URL(src).hostname.toLowerCase();
+    return host === 'drive.google.com' || host === 'docs.google.com';
+  } catch {
+    return false;
+  }
+}
+
 export function ReferenceEmbed({
   src,
   title,
@@ -99,6 +113,26 @@ export function ReferenceEmbed({
 
   useEffect(() => {
     let vivo = true;
+
+    if (esPreviewDrive(src)) {
+      const marco = iframe.current;
+      const marcarVivo = () => {
+        if (vivo) setEstado('vivo');
+      };
+      marco?.addEventListener('load', marcarVivo);
+      const t1 = window.setTimeout(() => {
+        if (vivo) setEstado((actual) => (actual === 'vivo' ? actual : 'tardando'));
+      }, MS_PINTADO);
+      const t2 = window.setTimeout(() => {
+        if (vivo) setEstado((actual) => (actual === 'vivo' ? actual : 'sin-senal'));
+      }, MS_ULTIMO_INTENTO);
+      return () => {
+        vivo = false;
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+        marco?.removeEventListener('load', marcarVivo);
+      };
+    }
 
     // La señal de Meta: el post ya está pintado dentro del marco.
     const alMensaje = (evento: MessageEvent) => {

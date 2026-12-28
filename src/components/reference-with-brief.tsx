@@ -1,7 +1,21 @@
 import Link from 'next/link';
 import { ReferenceEmbed } from './reference-embed';
+import { parsearEnlaceDrive } from '@/lib/drive-enlace';
 
 export type VisualBrief = { intention?: string; camera?: string; talent?: string; edit?: string; avoid?: string };
+
+function hostDe(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function esHostDrive(url: string): boolean {
+  const host = hostDe(url);
+  return host === 'drive.google.com' || host === 'docs.google.com';
+}
 
 /** Detects the source platform from a URL, for the header label. */
 function platform(url: string) {
@@ -9,7 +23,7 @@ function platform(url: string) {
   if (url.includes('facebook')) return 'FACEBOOK';
   if (url.includes('tiktok')) return 'TIKTOK';
   if (url.includes('youtube') || url.includes('youtu.be')) return 'YOUTUBE';
-  if (url.includes('drive.google.com')) return 'GOOGLE DRIVE';
+  if (esHostDrive(url)) return 'GOOGLE DRIVE';
   return 'EXTERNA';
 }
 
@@ -51,15 +65,16 @@ function instagramEmbed(url: string) {
 }
 function youtubeEmbed(url: string) { const match = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{6,})/); return match ? `https://www.youtube.com/embed/${match[1]}` : null; }
 function tiktokEmbed(url: string) { const match = url.match(/video\/(\d+)/); return match ? `https://www.tiktok.com/embed/v2/${match[1]}` : null; }
-function driveEmbed(url: string) { const match = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|file\/d\/e\/)([\w-]+)/); if (!match) return null; const id = match[1]; return `https://drive.google.com/file/d/${id}/preview`; }
+function driveEmbed(url: string) {
+  return parsearEnlaceDrive(url)?.embedUrl ?? null;
+}
 
 function embedSource(url: string) {
   if (url.includes('instagram.com')) return instagramEmbed(url);
   if (url.includes('youtube.com') || url.includes('youtu.be')) return youtubeEmbed(url);
   if (url.includes('tiktok.com')) return tiktokEmbed(url);
   if (url.includes('facebook.com')) return `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(url)}&show_text=false&width=500`;
-  if (url.includes('drive.google.com')) return driveEmbed(url);
-  return null;
+  return driveEmbed(url);
 }
 
 function aPintar0(lista: string[]): string {
@@ -105,7 +120,7 @@ function encuadre(url: string): Encuadre {
     return { ratio: 'aspect-video', ancho: 'w-full', alto: 'max-h-[320px] sm:max-h-[420px]' };
   }
 
-  if (url.includes('drive.google.com')) {
+  if (esHostDrive(url)) {
     // Drive guarda el video en un reproductor con sus propios controles, y ese
     // reproductor sale 16:9 SIEMPRE, aunque el archivo sea vertical. Aun
     // angostando el marco, el video queda con flanco negro a los lados: medido

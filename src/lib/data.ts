@@ -188,7 +188,12 @@ export async function getProject(slug: string) {
   // comprobación previa `clienteExiste(slug)` era la MISMA fila pedida dos veces
   // en cada render de cada página de proyecto. Sin el guard el resultado es
   // idéntico: sin service key cae al anon y el RLS devuelve cero filas.
-  if (!slug) return { project: null, access: null, supabase: null };
+  //
+  // El catálogo es otra cosa: un slug fuera del contrato activo no se abre ni
+  // por URL directa ni con una cookie válida. Se corta antes de consultar.
+  if (!slug || !clienteEsVisible(slug, null)) {
+    return { project: null, access: null, supabase: null };
+  }
 
   // SIN PUERTA (2026-10-02). Antes estas cuatro líneas exigían que el slug fuera
   // el del código con el que se entró, y sin cookie devolvían null. Con la puerta
@@ -862,7 +867,10 @@ export async function getAuditRoster() {
 }
 
 export async function getAuditProject(slug: string) {
+  if (!clienteEsVisible(slug, null)) return null;
   if (!(await clienteExiste(slug))) return null;
+  const sesion = await quienEs();
+  if (sesion && !clienteEsVisible(slug, sesion.proyecto)) return null;
 
   // SIN PUERTA (2026-10-02): sin sesión se ve la auditoría de cualquier cliente.
   //
@@ -874,8 +882,6 @@ export async function getAuditProject(slug: string) {
   // Esto no abre nada que antes no se pudiera ver: la auditoría es de SOLO LECTURA y
   // su propia cabecera lo dice. Lo que sigue igual es el filtro para quien tiene
   // sesión, porque su fila de acceso es la que dice a qué clientes pertenece.
-  const sesion = await quienEs();
-  if (sesion && !clienteEsVisible(slug, sesion.proyecto)) return null;
   const supabase = await createServiceClient() ?? await createClient();
   if (!supabase) { requireSupabase(); return null; }
   const { data, error } = await supabase
@@ -972,6 +978,7 @@ export async function getAuditAssets(ideaId: string) {
     stage: row.asset_stage as string,
     version: (row.version_label as string) ?? 'v1',
     createdAt: row.created_at as string,
+    externalUrl: (row.external_url as string) || null,
   }));
 }
 
@@ -1035,6 +1042,10 @@ export async function getAssets(ideaId: string) {
     // fuera una URL relativa y no cargaba nada — 200 OK, marco vacío, sin error
     // en consola. `external_url` es la que sí abre el CDN.
     url: (f.external_url as string) || (f.storage_path as string) || null,
+    // Campo explícito para distinguir una entrega externa (Drive) de un
+    // archivo subido: `url` sigue siendo el primero de los dos para el resto
+    // de la interfaz.
+    externalUrl: (f.external_url as string) || null,
   }));
 }
 

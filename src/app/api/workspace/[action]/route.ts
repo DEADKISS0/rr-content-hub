@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { allowedTransitions, ganoLaVotacion, perdioLaVotacion, estadoVotacion, VOTOS_NECESARIOS, votosParaDecidir, ROLE_LABEL, salidaDeLaVotacion, caidaDeLaVotacion, hayCambioPedido, frenaLaVotacion, salidaDelCambioPedido, DECISIONES_VOTO, type DecisionVoto, type RoleKey, type WorkflowStatus, PUEDE_EDITAR, PUEDE_ESCRIBIR_GUION, PUEDE_COMENTAR, PUEDE_BORRAR, PUEDE_BORRAR_ESTADOS } from '@/lib/flow';
 import { rolEnProyecto } from '@/lib/project-guard';
 import { quienEs } from '@/lib/quien-es';
+import { catalogoIncluye } from '@/lib/config';
+import { parsearEnlaceDrive } from '@/lib/drive-enlace';
 
 export const dynamic = 'force-dynamic';
 
@@ -165,10 +167,18 @@ async function projectIdDeIdea(supabase: SupabaseClient, ideaId: string): Promis
  * acceso no hay nada que conceder, y la respuesta es el mismo 403 que "no
  * entraste" (no se distingue quién tiene acceso a qué).
  */
+async function proyectoEnCatalogo(supabase: SupabaseClient, projectId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('rr_hub_projects').select('slug').eq('id', projectId).maybeSingle();
+  const slug = (data as { slug?: unknown } | null)?.slug;
+  return typeof slug === 'string' && catalogoIncluye(slug);
+}
+
 async function resolverRol(ctx: Ctx, ideaId: string): Promise<RoleKey | null> {
   if (!ctx.userId || !ctx.email) return null;
   const projectId = await projectIdDeIdea(ctx.supabase, ideaId);
   if (!projectId) return null;
+  if (!(await proyectoEnCatalogo(ctx.supabase, projectId))) return null;
   const veredicto = await rolEnProyecto(projectId);
   return veredicto.rol === 'sin_rol' ? null : veredicto.rol;
 }
@@ -189,7 +199,7 @@ type Ctx = {
   userId: string | null;
   email: string | null;
   /**
-   * Slug del cliente con el que entraste, ej. 'wundeer'. MEDIDO 2026-10-03:
+   * Slug del cliente con el que entraste, ej. 'c2ls'. MEDIDO 2026-10-03:
    * faltaba aquí y por eso `asset` no podía comprobar que una idea fuera del
    * cliente de quien llama — el bypass está documentado en la acción.
    */
@@ -206,6 +216,11 @@ type Ctx = {
 export const CABEZA_ORIGEN = 'x-rr-origen';
 
 const str = (value: unknown, max = 4000) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+
+/** Las etapas reales de `rr_hub_assets.asset_stage` (CHECK de la tabla). */
+const ETAPAS_ASSET = new Set([
+  'reference_brief', 'script', 'raw', 'edit_v1', 'edit_v2', 'edit_final', 'publication_evidence',
+]);
 
 /** POST /api/workspace/transition — move an idea between states. */
 export async function POST(request: NextRequest) {
@@ -373,8 +388,11 @@ export async function POST(request: NextRequest) {
     // enlace). Sin él en el tipo, no se puede limpiar nada.
     const cambios: Record<string, string | string[] | null> = {};
 
-    const titulo = str(body.title, 200);
-    if (titulo) cambios.title = titulo;
+    if ('title' in body) {
+      const titulo = str(body.title, 200);
+      if (!titulo) return error('El título no puede quedar vacío.', 400);
+      cambios.title = titulo;
+    }
 
     for (const [campo, largo] of [
       ['description', 2000],
@@ -384,8 +402,13 @@ export async function POST(request: NextRequest) {
       ['edit_brief', 2000],
     ] as const) {
       if (campo in body) {
-        const valor = str(body[campo], largo);
-        if (valor) cambios[campo] = valor;
+        const bruto = body[campo];
+        if (bruto !== null && typeof bruto !== 'string') {
+          return error(`El campo ${campo} debe ser texto.`, 400);
+        }
+        const valor = typeof bruto === 'string' ? bruto.trim().slice(0, largo) : '';
+        // Un vacío explícito limpia el campo; un campo omitido ni se toca.
+        cambios[campo] = valor || null;
       }
     }
 
@@ -784,46 +807,21 @@ export async function POST(request: NextRequest) {
    * alguien como responsable de una pieza es una decisión de dirección.
    */
   /**
-   * Borrar una idea.
+   * Archivar una idea (quitarla del tablero).
    *
-   * "Borrar" aquí significa ARCHIVAR: la fila se queda, con `archived_at` y
-   * `archived_by`, y desaparece del tablero. No es un `DELETE`.
+   * La ruta interna conserva el nombre histórico `borrar` por compatibilidad,
+   * pero la operación es ARCHIVAR: la fila se queda, con `archived_at` y
+   * `archived_by`, y desaparece del tablero. No es un `DELETE` físico.
    *
-   * Por qué no un DELETE de verdad, aunque el botón se llame borrar:
+   * - Un `DELETE` en cascada se llevaría los votos y los comentarios. Una pieza
+   *  que se aprobó con tres sí y luego desaparece deja de tener resultado, y nadie
+   *  puede reconstruir por qué salió.
+   * - Nadie puede deshacer un `DELETE`. Con varias personas trabajando, archivar
+   *  conserva la historia y permite recuperarla.
    *
-   * - Un `DELETE` en cascada borra también los votos y los comentarios. Votos que
-   * Contaron tres aprobaciones y luego desaparecen. Eso rompe la regla de que la
-   *   votación tiene memoria, y hace que el resultado de una pieza sea
-   *   indefendible después.
-   * - Nadie puede deshacer un `DELETE`. Con varias personas trabajando, el
-   *   "borra esto que se me coló" llega siempre tarde.
-   *
-   * El borrado real se reserva para ideas que no han salido de casa. Lo decide
-   * `PUEDE_BORRAR_ESTADOS` en `flow.ts`: solo `draft` e `internal_review`. Si la
-   * pieza ya se votó o salió, el endpoint responde que se archive, y para eso está
-   * `archive`.
-   *
-   * El permiso NO viene del body. Es el rol que el servidor resolvió de
-   * `rr_hub_access`, y solo `owner` pasa la lista.
-   */
-  /**
-   * Borrar una idea.
-   *
-   * "Borrar" aquí significa ARCHIVAR: la fila se queda, con `archived_at` y
-   * `archived_by`, y desaparece del tablero. No es un `DELETE`.
-   *
-   * Por qué no un DELETE de verdad, aunque el botón se llame borrar:
-   *
-   * - Un `DELETE` en cascada se lleva los votos y los comentarios. Una pieza que
-   *  se aprobó con tres sí y luego desaparece deja de tener resultado, y nadie
-   *  puede reconstruir por qué salió. Eso rompe la regla de que la votación tiene
-   *  memoria.
-   * - Nadie puede deshacer un `DELETE`. Con varias personas trabajando, el
-   *  "borra esto que se me coló" llega siempre tarde.
-   *
-   * El borrado real se reserva para ideas que no han salido de casa. Lo decide
-   * `PUEDE_BORRAR_ESTADOS` en `flow.ts`: solo `draft` e `internal_review`. Si la
-   * pieza ya se votó, se produjo o salió, responde 409 y la vía es archivar.
+   * Solo se archiva mientras la pieza es de la casa: lo decide
+   * `PUEDE_BORRAR_ESTADOS` en `flow.ts` (`draft` e `internal_review`). Si la
+   * pieza ya se votó, se produjo o salió, responde 409.
    *
    * El permiso NO viene del body: es el rol que el servidor resolvió con
    * `resolverRol` desde la cookie firmada, y solo `owner` pasa `PUEDE_BORRAR`.
@@ -833,7 +831,7 @@ export async function POST(request: NextRequest) {
     if (!ideaId) return error('Falta la idea.', 400);
 
     if (!PUEDE_BORRAR.includes(role)) {
-      return error('Solo Dirección borra ideas. Si una pieza sobra, avísame y la archivo.', 403);
+      return error('Solo Dirección puede archivar ideas (quitarlas del tablero). Si una pieza sobra, avísame y la archivo.', 403);
     }
 
     const { data: idea, error: errorIdea } = await service
@@ -850,26 +848,26 @@ export async function POST(request: NextRequest) {
 
     if (!PUEDE_BORRAR_ESTADOS.includes(idea.status as WorkflowStatus)) {
       return error(
-        `"${idea.title}" ya no es un borrador: está en ${idea.status}. Se archiva en vez de borrarse, para no perder los votos ni los comentarios.`,
+        `"${idea.title}" ya no está en borrador ni en revisión interna: está en ${idea.status}. Se archiva para no perder los votos ni los comentarios; la idea sigue guardada.`,
         409,
       );
     }
 
-    const { data: borrada, error: errorBorrar } = await service
+    const { data: archivada, error: errorArchivar } = await service
       .from('rr_hub_ideas')
       .update({ archived_at: new Date().toISOString(), archived_by: userId })
       .eq('id', ideaId)
       // `.is()`, NO `.eq(..., null)`. PostgREST traduce `.eq(col, null)` a
       // `col=eq.null`, que busca la cadena de texto "null" y no casa con el valor
       // NULL. Con `.eq` no se actualizaba ninguna fila, `maybeSingle()` devolvía
-      // null y la API respondía 500 sin borrar nada. `.is()` sí genera
+      // null y la API respondía 500 sin archivar nada. `.is()` sí genera
       // `col=is.null`, que es lo que hace falta para el "solo si sigue viva".
       .is('archived_at', null)
       .select('id, archived_at')
       .maybeSingle();
-    if (errorBorrar || !borrada) {
-      console.error('[borrar] no se pudo archivar:', errorBorrar?.message);
-      return error('No pudimos borrar la idea.', 500);
+    if (errorArchivar || !archivada) {
+      console.error('[borrar] no se pudo archivar:', errorArchivar?.message);
+      return error('No pudimos archivar la idea.', 500);
     }
 
     // La trazabilidad necesita un evento. Sin él, la idea desaparece del tablero
@@ -886,13 +884,13 @@ export async function POST(request: NextRequest) {
       actor_label: `${email} · ${ROLE_LABEL[role]}`,
       from_status: idea.status,
       to_status: idea.status,
-      comment: `Borrada del tablero por ${email}`,
+      comment: `Archivada del tablero por ${email}`,
     });
 
     return NextResponse.json({
       ok: true,
-      borrada: true,
-      mensaje: `"${idea.title}" está fuera del tablero. La idea y su historial siguen guardados.`,
+      archivada: true,
+      mensaje: `"${idea.title}" quedó archivada y fuera del tablero. La idea y su historial siguen guardados.`,
     });
   }
 
@@ -907,6 +905,7 @@ export async function POST(request: NextRequest) {
     // acceso a ESTE proyecto", y para eso hace falta el id del proyecto.
     const slug = str(body.projectSlug, 60);
     if (!slug) return error('Falta projectSlug.', 400);
+    if (!catalogoIncluye(slug)) return error('Ese proyecto no existe.', 404);
     const { data: proyecto } = await service
       .from('rr_hub_projects').select('id').eq('slug', slug).maybeSingle();
     if (!proyecto) return error('Ese proyecto no existe.', 404);
@@ -1089,6 +1088,57 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, path: check.assetPath });
   }
 
+  if (action === 'drive-link') {
+    // Entrega de contenido ya editado como enlace de Google Drive. El rol lo
+    // exige la lista canónica de edición, no un valor que mande el navegador.
+    if (!PUEDE_EDITAR.includes(role)) {
+      return error('Tu rol no adjunta entregas de Drive. Pídeselo a quien edite la pieza.', 403);
+    }
+
+    // Misma protección cross-client que `asset`: la idea tiene que pertenecer
+    // al cliente de la cookie firmada, no solo al que dice el cuerpo.
+    const { data: ideaConProyecto, error: ideaProyectoError } = await supabase
+      .from('rr_hub_ideas')
+      .select('project:rr_hub_projects!inner(slug)')
+      .eq('id', ideaId)
+      .maybeSingle();
+    if (ideaProyectoError) return error('No se pudo comprobar el cliente de la idea.', 500);
+    const proyectoRelacionado = ideaConProyecto?.project as { slug?: string } | { slug?: string }[] | undefined;
+    const slugIdea = Array.isArray(proyectoRelacionado) ? proyectoRelacionado[0]?.slug : proyectoRelacionado?.slug;
+    if (!slugIdea) return error('Esa idea no existe.', 404);
+    if (slugIdea !== ctx.proyecto) {
+      return error('Esa idea no es de tu cliente.', 403);
+    }
+
+    const stage = str(body.stage, 40);
+    if (!stage || !ETAPAS_ASSET.has(stage)) {
+      return error('El tipo de entrega no es válido.', 400);
+    }
+    const fileName = str(body.fileName, 200);
+    if (!fileName) return error('Falta el nombre de la entrega.', 400);
+    const versionLabel = str(body.versionLabel, 80);
+    if (!versionLabel) return error('Falta la versión de la entrega.', 400);
+
+    const enlace = parsearEnlaceDrive(body.externalUrl);
+    if (!enlace) {
+      return error('El enlace debe ser una URL HTTPS válida de un archivo de Google Drive, no una carpeta.', 400);
+    }
+
+    // Solo se guarda la URL canónica validada en `external_url`; no hay bytes
+    // proxeados ni `storage_path` que apunte a un objeto inexistente.
+    const { error: insertError } = await service.from('rr_hub_assets').insert({
+      idea_id: ideaId,
+      asset_stage: stage as never,
+      storage_path: null,
+      external_url: enlace.fallbackUrl,
+      file_name: fileName,
+      mime_type: null,
+      version_label: versionLabel,
+    });
+    if (insertError) return error(insertError.message, 500);
+    return NextResponse.json({ success: true, url: enlace.fallbackUrl });
+  }
+
   return error('Acción desconocida.', 404);
 }
 
@@ -1132,6 +1182,7 @@ function validateAssetPath(
 async function miRol(body: Body, ctx: Ctx): Promise<NextResponse> {
   const slug = str(body.projectSlug, 60);
   if (!slug) return error('Falta projectSlug.', 400);
+  if (!catalogoIncluye(slug)) return error('Ese proyecto no existe.', 404);
 
   const { data: proyecto } = await ctx.service
     .from('rr_hub_projects').select('id').eq('slug', slug).maybeSingle();
@@ -1167,6 +1218,7 @@ async function miRol(body: Body, ctx: Ctx): Promise<NextResponse> {
 async function roster(body: Body, ctx: Ctx): Promise<NextResponse> {
   const slug = str(body.projectSlug, 60);
   if (!slug) return error('Falta projectSlug.', 400);
+  if (!catalogoIncluye(slug)) return error('Ese proyecto no existe.', 404);
 
   const { data: proyecto } = await ctx.service
     .from('rr_hub_projects').select('id').eq('slug', slug).maybeSingle();
@@ -1230,6 +1282,7 @@ async function createIdea(body: Body, ctx: Ctx): Promise<NextResponse> {
   // y un `actor_label` verificable, y sin cookie no hay ninguno de los dos.
   if (!userId || !email) return unauthorized();
   const projectSlug = str(body.projectSlug, 60);
+  if (!catalogoIncluye(projectSlug)) return error('Ese proyecto no existe.', 404);
   const { data: project } = await supabase
     .from('rr_hub_projects').select('id').eq('slug', projectSlug).maybeSingle();
   if (!project) return error('Ese proyecto no existe.', 404);
